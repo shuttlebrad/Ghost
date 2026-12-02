@@ -358,7 +358,7 @@ async function initAppService() {
  * These services should all be part of core, frontend services should be loaded with the frontend
  * We are working towards this being a service loader, with the ability to make certain services optional
  */
-async function initServices({ ghostServer, config, prometheusClient, jobsService }) {
+async function initServices({ ghostServer, config, prometheusClient, jobsService, eventBus }) {
   debug('Begin: initServices');
 
   debug('Begin: Services');
@@ -498,6 +498,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Member welcome emails captures the ready Email address and Link tracking instances during
   // initialization, and automation polling sends through it once jobs start.
   await memberWelcomeEmails.init();
+
+  debug('Begin: Register event subscribers');
+  const { registerInInitServices } = require('./register-event-subscribers');
+  registerInInitServices({ eventBus });
+  debug('End: Register event subscribers');
 
   debug('Begin: Register job handlers');
   const registerJobHandlers =
@@ -757,6 +762,14 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
+    debug('Begin: Event Bus');
+    const { afterCommit } = require('./server/lib/after-commit');
+    const eventBus = require('./shared/event-bus').init({
+      logger: logging,
+      afterCommit,
+    });
+    debug('End: Event Bus');
+
     await initCore({ ghostServer, config });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
@@ -781,7 +794,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     const knex = require('./server/data/db').knex;
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
-    await initServices({ ghostServer, config, prometheusClient, jobsService });
+    await initServices({ ghostServer, config, prometheusClient, jobsService, eventBus });
 
     debug('End: Load Ghost Services & Apps');
 

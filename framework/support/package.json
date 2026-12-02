@@ -19,6 +19,11 @@
       "source": "./src/async/index.ts",
       "types": "./build/async/index.d.ts",
       "default": "./build/async/index.js"
+    },
+    "./events": {
+      "source": "./src/events/index.ts",
+      "types": "./build/events/index.d.ts",
+      "default": "./build/events/index.js"
     }
   },
   "scripts": {
@@ -31,7 +36,8 @@
     "lint": "pnpm run '/^lint:/'"
   },
   "dependencies": {
-    "@tryghost/errors": "catalog:"
+    "@tryghost/errors": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

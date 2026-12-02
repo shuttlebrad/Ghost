@@ -26,6 +26,12 @@ same package exports.
 | Category | Exports                                     |
 | -------- | ------------------------------------------- |
 | `async`  | `promisePool()`, `validateMaxConcurrency()` |
+| `events` | `defineEvent()`, `opaque()`, `EventBus`     |
+
+`defineEvent({ name, schema })` creates a frozen event definition, `opaque<T>()`
+marks non-plain fields for compile-time rejection on serializable routes, and
+`EventBus` delivers validated payloads synchronously or via an injected
+`afterCommit` handler.
 
 `promisePool(tasks, maxConcurrency)` runs promise-returning tasks with at most
 `maxConcurrency` running at once and resolves with nothing once all have

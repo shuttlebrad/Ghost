@@ -78,6 +78,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
   '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
+  '^#support/events$|^framework/support/(src|build)/events/index\\.(ts|js)$', // Support's typed event bus primitives: defineEvent, opaque and EventBus.
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
@@ -358,6 +359,7 @@ const serviceDependencyDecisions = {
     '^ghost/core/server/models/index\\.js$', // Models.
     '^ghost/core/server/data/db/', // The database connection.
     '^@tryghost/domain-events$|^packages/domain-events/(src|build)/index\\.(ts|js)$|^ghost/core/server/lib/common/events\\.js$|^ghost/core/shared/events(-ts)?/index\\.(js|ts)$', // Event buses.
+    '^ghost/core/shared/event-bus\\.ts$', // Typed event bus instance.
     `^${servicesRoot}/`, // Other services, including the events and helpers they own.
     '^ghost/core/shared/url-utils\\.ts$', // URL utils, built from config.
     '^ghost/core/shared/labs\\.js$', // Labs flags, read from settings and config.

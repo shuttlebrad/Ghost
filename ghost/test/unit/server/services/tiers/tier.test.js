@@ -2,7 +2,9 @@ const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const Tier = require('../../../../../core/server/services/tiers/tier');
 const TierNameChangeEvent = require('../../../../../core/server/services/tiers/tier-name-change-event');
-const TierPriceChangeEvent = require('../../../../../core/server/services/tiers/tier-price-change-event');
+const {
+  TierPriceChangeEvent,
+} = require('../../../../../core/server/services/tiers/tier-price-change-event');
 
 async function assertError(fn, checkError) {
   let error;
@@ -198,7 +200,7 @@ describe('Tier', function () {
       assert(tier.yearlyPrice === 6000);
       assert(
         tier.events.find((event) => {
-          return event instanceof TierPriceChangeEvent;
+          return event.event === TierPriceChangeEvent && event.payload.tier === tier;
         }),
       );
     });
@@ -238,7 +240,7 @@ describe('Tier', function () {
       });
       assert(
         !tier.events.find((event) => {
-          return event instanceof TierPriceChangeEvent;
+          return event.event === TierPriceChangeEvent;
         }),
       );
     });

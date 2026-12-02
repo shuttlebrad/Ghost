@@ -390,4 +390,31 @@ describe('PaymentsService', function () {
       sinon.assert.notCalled(getPriceForTierCadence);
     });
   });
+
+  describe('handleTierPriceChange', function () {
+    it('ensures monthly and yearly Stripe prices for paid tiers', async function () {
+      const service = new PaymentsService({});
+      const getPriceForTierCadence = sinon
+        .stub(service, 'getPriceForTierCadence')
+        .resolves({ id: 'price_1' });
+      const tier = { type: 'paid' };
+
+      await service.handleTierPriceChange({ tier });
+
+      sinon.assert.calledTwice(getPriceForTierCadence);
+      sinon.assert.calledWithExactly(getPriceForTierCadence.firstCall, tier, 'month');
+      sinon.assert.calledWithExactly(getPriceForTierCadence.secondCall, tier, 'year');
+    });
+
+    it('does nothing for free tiers', async function () {
+      const service = new PaymentsService({});
+      const getPriceForTierCadence = sinon
+        .stub(service, 'getPriceForTierCadence')
+        .resolves({ id: 'price_1' });
+
+      await service.handleTierPriceChange({ tier: { type: 'free' } });
+
+      sinon.assert.notCalled(getPriceForTierCadence);
+    });
+  });
 });

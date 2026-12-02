@@ -71,13 +71,17 @@ import {
   type EmailSuppressedEventPayload,
 } from '../../core/shared/events/email-suppressed-event';
 import {
-  LabelAddedToMembersEvent,
-  type LabelAddedToMembersEventPayload,
-} from '../../core/shared/events/label-added-to-members-event';
-import {
   TierCreatedEvent,
   type TierCreatedEventPayload,
 } from '../../core/server/services/tiers/tier-created-event';
+import {
+  TierPriceChangeEvent,
+  type TierPriceChangeEventPayload,
+} from '../../core/server/services/tiers/tier-price-change-event';
+import {
+  LabelAddedToMembersEvent,
+  type LabelAddedToMembersEventPayload,
+} from '../../core/shared/events/label-added-to-members-event';
 import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
@@ -172,6 +176,7 @@ function createInitServicesDeps<
     recordSegmentChanges: sinon.stub().resolves(),
     paymentsService: {
       handleTierCreated: sinon.stub().resolves(),
+      handleTierPriceChange: sinon.stub().resolves(),
     },
     staffService: {
       handleMemberCreated: sinon.stub().resolves(),
@@ -638,6 +643,35 @@ describe('register-event-subscribers', function () {
       sinon.match.same(payload),
     );
   });
+
+  it('registers TierPriceChangeEvent and forwards the original payload to paymentsService', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: TierPriceChangeEventPayload = {
+      tier: {
+        id: { toHexString: () => 'tier-1' },
+        name: 'Gold',
+        type: 'paid',
+        currency: 'USD',
+        getPrice: () => 500,
+      },
+    };
+    eventBus.emit(TierPriceChangeEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.paymentsService.handleTierPriceChange,
+      sinon.match.same(payload),
+    );
+  });
+
   it('registers MemberCreatedEvent with staffService first and verificationTrigger when unverified', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },

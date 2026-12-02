@@ -3,7 +3,7 @@ const { ValidationError } = require('@tryghost/errors');
 
 const { TierCreatedEvent } = require('./tier-created-event');
 const TierNameChangeEvent = require('./tier-name-change-event');
-const TierPriceChangeEvent = require('./tier-price-change-event');
+const { TierPriceChangeEvent } = require('./tier-price-change-event');
 
 module.exports = class Tier {
   /** @type {BaseEvent[]} */
@@ -164,11 +164,12 @@ module.exports = class Tier {
     this.#monthlyPrice = newMonthlyPrice;
     this.#yearlyPrice = newYearlyPrice;
 
-    this.events.push(
-      TierPriceChangeEvent.create({
+    this.events.push({
+      event: TierPriceChangeEvent,
+      payload: {
         tier: this,
-      }),
-    );
+      },
+    });
   }
 
   /** @type {Date} */

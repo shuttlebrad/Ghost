@@ -15,6 +15,10 @@ import {
   type TierCreatedEventPayload,
 } from './server/services/tiers/tier-created-event';
 import {
+  TierPriceChangeEvent,
+  type TierPriceChangeEventPayload,
+} from './server/services/tiers/tier-price-change-event';
+import {
   LabelAddedToMembersEvent,
   type LabelAddedToMembersEventPayload,
 } from './shared/events/label-added-to-members-event';
@@ -161,6 +165,7 @@ export interface MembersApiEventHandlers {
 
 export interface PaymentsEventHandlers {
   handleTierCreated(event: TierCreatedEventPayload): Promise<void>;
+  handleTierPriceChange(event: TierPriceChangeEventPayload): Promise<void>;
 }
 
 export interface StaffEventHandlers {
@@ -399,6 +404,9 @@ export function registerInInitServices({
 
   eventBus.register(TierCreatedEvent, {
     afterCommit: [(event) => paymentsService.handleTierCreated(event)],
+  });
+  eventBus.register(TierPriceChangeEvent, {
+    afterCommit: [(event) => paymentsService.handleTierPriceChange(event)],
   });
   const memberCreatedHandlers: Array<(event: MemberCreatedEventPayload) => Promise<void>> = [
     (event) => staffService.handleMemberCreated(event),

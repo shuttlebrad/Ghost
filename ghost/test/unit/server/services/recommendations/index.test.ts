@@ -12,8 +12,6 @@ const {
   RecommendationService,
 }: typeof import('../../../../../core/server/services/recommendations/service') = require('../../../../../core/server/services/recommendations/service');
 const SettingsBREADService = require('../../../../../core/server/services/settings/settings-bread-service');
-const MentionCreatedEvent = require('../../../../../core/server/services/mentions/mention-created-event');
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
@@ -30,7 +28,6 @@ const ROOT_PATH = require.resolve('../../../../../core/server/services/recommend
 
 type Root = (typeof import('../../../../../core/server/services/recommendations'))['default'];
 type Mention = Parameters<IncomingService['sendRecommendationEmail']>[0];
-type MentionEventHandler = (event: { data: { mention: Mention } }) => Promise<void>;
 type UrlMapper = (url: URL) => URL | undefined;
 
 const DISABLED_MESSAGE = '[Recommendations] Background refreshes are disabled via config';
@@ -63,7 +60,6 @@ describe('Recommendations service root', function () {
   let sendingService: { sendAll: sinon.SinonStub };
   let mentionsReady: boolean;
   let addMapper: sinon.SinonStub;
-  let subscribe: sinon.SinonStub;
   let getConfig: sinon.SinonStub;
   let getSetting: sinon.SinonStub;
   let info: sinon.SinonStub;
@@ -99,7 +95,6 @@ describe('Recommendations service root', function () {
       }
       return { api: mentionsApi, sendingService, metadata: { addMapper } };
     });
-    subscribe = sandbox.stub(DomainEvents, 'subscribe');
     getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('services:recommendations:enabled').returns(undefined);
     getSetting = sandbox.stub(settingsCache, 'get').callThrough();
@@ -127,27 +122,21 @@ describe('Recommendations service root', function () {
     return addMapper.firstCall.args[0];
   }
 
-  function installedHandler(): MentionEventHandler {
-    sinon.assert.calledOnce(subscribe);
-    assert.equal(subscribe.firstCall.args[0], MentionCreatedEvent);
-    return subscribe.firstCall.args[1];
-  }
-
   it('exports one root whose service is unavailable before init', function () {
     assert.equal(require(ROOT_PATH).default, root);
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(addMapper);
-    sinon.assert.notCalled(subscribe);
     sinon.assert.notCalled(outgoingInit);
   });
 
   it('publishes repositories, services and controllers wired to the shared models and helpers', async function () {
     assert.equal(await root.init(), undefined);
 
-    // Consumers read only the three controllers; the graph behind them is reached through them.
+    // Consumers read only the three controllers and event handler; the graph behind them is reached through them.
     const published = root.service;
     assert.deepEqual(Object.keys(published).sort(), [
       'controller',
+      'handleMentionCreated',
       'incomingRecommendationController',
       'wellknownController',
     ]);
@@ -182,7 +171,6 @@ describe('Recommendations service root', function () {
 
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(addMapper);
-    sinon.assert.notCalled(subscribe);
     sinon.assert.notCalled(outgoingInit);
     sinon.assert.notCalled(incomingInit);
 
@@ -206,7 +194,6 @@ describe('Recommendations service root', function () {
 
       assert.throws(() => root.service, IncorrectUsageError);
       sinon.assert.notCalled(addMapper);
-      sinon.assert.notCalled(subscribe);
       sinon.assert.notCalled(outgoingInit);
       sinon.assert.notCalled(incomingInit);
 
@@ -259,7 +246,6 @@ describe('Recommendations service root', function () {
     sinon.assert.calledOnceWithExactly(info, DISABLED_MESSAGE);
     assert.ok(root.service.controller.service instanceof RecommendationService);
     installedMapper();
-    installedHandler();
   });
 
   it('logs a background initializer rejection instead of failing init', async function () {
@@ -274,7 +260,7 @@ describe('Recommendations service root', function () {
     assert.ok(root.service.controller.service instanceof RecommendationService);
   });
 
-  it('retains the first graph and installs the mapper and subscriber once across repeated init', async function () {
+  it('retains the first graph and installs the mapper once across repeated init', async function () {
     await root.init();
     const published = root.service;
 
@@ -282,7 +268,6 @@ describe('Recommendations service root', function () {
 
     assert.equal(root.service, published);
     sinon.assert.calledOnce(addMapper);
-    sinon.assert.calledOnce(subscribe);
     sinon.assert.calledOnce(outgoingInit);
     sinon.assert.calledOnce(incomingInit);
   });
@@ -324,7 +309,6 @@ describe('Recommendations service root', function () {
 
       assert.throws(() => root.service, IncorrectUsageError);
       sinon.assert.notCalled(addMapper);
-      sinon.assert.notCalled(subscribe);
       sinon.assert.notCalled(outgoingInit);
       sinon.assert.notCalled(incomingInit);
       sinon.assert.notCalled(info);
@@ -339,7 +323,6 @@ describe('Recommendations service root', function () {
           IncomingRecommendationService,
       );
       sinon.assert.calledOnce(addMapper);
-      sinon.assert.calledOnce(subscribe);
       sinon.assert.calledOnce(outgoingInit);
       sinon.assert.calledOnce(incomingInit);
     });
@@ -362,13 +345,12 @@ describe('Recommendations service root', function () {
 
   it('emails a verified recommendation mention through the published incoming service', async function () {
     await root.init();
-    const handler = installedHandler();
     const sendRecommendationEmail = sandbox
       .stub(root.service.incomingRecommendationController.service, 'sendRecommendationEmail')
       .resolves();
     const received = mention(RECOMMENDATION_SOURCE);
 
-    await handler({ data: { mention: received } });
+    await root.service.handleMentionCreated({ mention: received });
 
     sinon.assert.calledOnceWithExactly(sendRecommendationEmail, received);
     sinon.assert.calledOnceWithExactly(
@@ -383,12 +365,11 @@ describe('Recommendations service root', function () {
   ] as const) {
     it(`does not email ${description}`, async function () {
       await root.init();
-      const handler = installedHandler();
       const sendRecommendationEmail = sandbox
         .stub(root.service.incomingRecommendationController.service, 'sendRecommendationEmail')
         .resolves();
 
-      await handler({ data: { mention: ignored } });
+      await root.service.handleMentionCreated({ mention: ignored });
 
       sinon.assert.notCalled(sendRecommendationEmail);
       sinon.assert.notCalled(info);

@@ -60,6 +60,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   };
   const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
   const paymentsService = { handleTierCreated: sinon.stub() };
+  const recommendationsService = { handleMentionCreated: sinon.stub() };
   const register = sinon.stub();
   const memberJobsInit = sinon.stub();
   const signingKeys = {};
@@ -112,7 +113,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
           service: { controller: {}, sendingService: mentionsSendingService },
         },
       },
-      './server/services/recommendations': { default: { init: recommendations } },
+      './server/services/recommendations': {
+        default: { init: recommendations, service: recommendationsService },
+      },
       './server/services/email-analytics': {
         getGifts: () => ({}),
         getAutomations: () => ({}),
@@ -206,6 +209,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     membersApi,
     lastSeenAtUpdater,
     paymentsService,
+    recommendationsService,
     staffService,
     verificationTrigger,
     registerEventSubscribers,
@@ -565,6 +569,7 @@ it('registers event subscribers after services initialize and before jobs start'
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
     linkClickTracking: sinon.match.same(boot.linkTrackingService),
     paymentsService: sinon.match.same(boot.paymentsService),
+    recommendations: sinon.match.same(boot.recommendationsService),
     staffService: sinon.match.same(boot.staffService),
     verificationTrigger: sinon.match.same(boot.verificationTrigger),
     stripe: sinon.match.same(boot.stripeService),

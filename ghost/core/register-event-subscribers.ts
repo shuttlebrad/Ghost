@@ -89,6 +89,10 @@ import {
   type SettingsEditedEventPayload,
 } from './server/models/events/settings-events';
 import {
+  MentionCreatedEvent,
+  type MentionCreatedEventPayload,
+} from './server/services/mentions/mention-created-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
@@ -275,6 +279,10 @@ export interface PostSchedulingEventHandlers {
   handleUnscheduled(resource: 'post' | 'page', event: PostEventPayload): Promise<void> | void;
 }
 
+export interface RecommendationsEventHandlers {
+  handleMentionCreated(event: MentionCreatedEventPayload): Promise<void>;
+}
+
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   automationsService: AutomationsEventHandlers;
@@ -285,6 +293,7 @@ export interface RegisterInInitServicesDependencies {
   recordSegmentChanges: OnSegmentUpdated;
   linkClickTracking: LinkClickTrackingEventHandlers;
   paymentsService: PaymentsEventHandlers;
+  recommendations: RecommendationsEventHandlers;
   staffService: StaffEventHandlers;
   verificationTrigger: VerificationTriggerEventHandlers;
   stripe: StripeSettingEventHandlers;
@@ -416,8 +425,8 @@ export function registerInInitDynamicRouting({
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
  * before this call. None of `email.suppressed`, `member.commented`, `member.created`,
- * `segment.*`, `stripe_*key` edits, `locale` edits, `member.*` events, `tag.*` events, or
- * `site.changed` are emitted during `initServices`.
+ * `mention.created`, `segment.*`, `stripe_*key` edits, `locale` edits, `member.*` events,
+ * `tag.*` events, or `site.changed` are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
@@ -429,6 +438,7 @@ export function registerInInitServices({
   recordSegmentChanges,
   linkClickTracking,
   paymentsService,
+  recommendations,
   staffService,
   verificationTrigger,
   stripe,
@@ -475,6 +485,9 @@ export function registerInInitServices({
     });
   }
 
+  eventBus.register(MentionCreatedEvent, {
+    afterCommit: [(event) => recommendations.handleMentionCreated(event)],
+  });
   if (lastSeenAtUpdater.shouldUpdateForClickTracking()) {
     eventBus.register(MemberLinkClickEvent, {
       afterCommit: [(event) => lastSeenAtUpdater.handleMemberLinkClick(event)],

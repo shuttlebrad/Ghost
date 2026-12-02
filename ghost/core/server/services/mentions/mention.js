@@ -1,6 +1,6 @@
 const ObjectID = require('bson-objectid').default;
 const { ValidationError } = require('@tryghost/errors');
-const MentionCreatedEvent = require('./mention-created-event');
+const { MentionCreatedEvent } = require('./mention-created-event');
 
 module.exports = class Mention {
   /** @type {Array} */
@@ -347,7 +347,10 @@ module.exports = class Mention {
     mention.setSourceMetadata(data);
 
     if (isNew) {
-      mention.events.push(MentionCreatedEvent.create({ mention }));
+      mention.events.push({
+        event: MentionCreatedEvent,
+        payload: { mention },
+      });
     }
     return mention;
   }

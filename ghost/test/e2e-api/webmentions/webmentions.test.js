@@ -13,6 +13,7 @@ const sinon = require('sinon');
 const supertest = require('supertest');
 const mentionsService = require('../../../core/server/services/mentions').default;
 const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 
 let processedJobs;
 let waiters;
@@ -67,6 +68,7 @@ async function waitForWebmention(source, count = 1, { timeoutMs = 5000 } = {}) {
     });
   }
   await DomainEvents.allSettled();
+  await allSettledIfInitialized();
 }
 
 async function receiveWebmention(agent, body, count = 1) {
@@ -85,6 +87,7 @@ describe('Webmentions (receiving)', function () {
 
   beforeEach(async function () {
     await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     processedJobs = [];
     waiters = [];
     trackWebmentionProcessing();
@@ -93,6 +96,7 @@ describe('Webmentions (receiving)', function () {
 
   afterEach(async function () {
     await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     mockManager.restore();
     await dbUtils.truncate('rate_limits');
   });

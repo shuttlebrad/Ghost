@@ -112,6 +112,10 @@ import {
   type SpamComplaintEventPayload,
 } from '../../core/shared/events/spam-complaint-event';
 import {
+  MentionCreatedEvent,
+  type MentionCreatedEventPayload,
+} from '../../core/server/services/mentions/mention-created-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -229,6 +233,9 @@ function createInitServicesDeps<
       handleTierCreated: sinon.stub().resolves(),
       handleTierNameChange: sinon.stub().resolves(),
       handleTierPriceChange: sinon.stub().resolves(),
+    },
+    recommendations: {
+      handleMentionCreated: sinon.stub().resolves(),
     },
     staffService: {
       handleMemberCreated: sinon.stub().resolves(),
@@ -746,6 +753,37 @@ describe('register-event-subscribers', function () {
     sinon.assert.notCalled(afterCommitSpy);
   });
 
+  it('registers MentionCreatedEvent and forwards the original payload to recommendations', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: MentionCreatedEventPayload = {
+      mention: {
+        id: 'mention-1',
+        source: new URL('https://source.example/.well-known/recommendations.json'),
+        verified: true,
+        sourceTitle: 'Source Title',
+        sourceSiteTitle: 'Source Site',
+        sourceAuthor: null,
+        sourceExcerpt: null,
+        sourceFavicon: null,
+        sourceFeaturedImage: null,
+      },
+    };
+    eventBus.emit(MentionCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.recommendations.handleMentionCreated,
+      sinon.match.same(payload),
+    );
+  });
   it('registers MemberPageViewEvent and forwards the original payload to lastSeenAtUpdater', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
@@ -1497,6 +1535,7 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));
       assert.ok(definedNames.includes('segment.deleted'));
+      assert.ok(definedNames.includes('mention.created'));
 
       const eventBus = new EventBus<Knex.Transaction, RequestContext>({
         logger: { error: () => {}, warn: () => {} },

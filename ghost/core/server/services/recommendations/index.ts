@@ -1,4 +1,5 @@
 import { defineService } from '../../../support/define-service';
+import type { MentionCreatedEventPayload } from '../mentions/mention-created-event';
 import { isRecommendationUrl, PATH_SUFFIX } from './recommendation-url';
 import type {
   IncomingRecommendationController,
@@ -13,11 +14,12 @@ export type RecommendationsService = {
   controller: RecommendationController;
   wellknownController: WellknownController;
   incomingRecommendationController: IncomingRecommendationController;
+  handleMentionCreated(event: MentionCreatedEventPayload): Promise<void>;
 };
 
 // Boot awaits oEmbed and Mentions before this root, so both are ready here. Every
-// construction failure happens before the detached refreshes, the mentions mapper
-// and the event subscription, so a failed attempt leaves nothing to release.
+// construction failure happens before the detached refreshes and the mentions mapper,
+// so a failed attempt leaves nothing to release.
 export default defineService('Recommendations', (): RecommendationsService => {
   const {
     BookshelfRecommendationRepository,
@@ -39,8 +41,6 @@ export default defineService('Recommendations', (): RecommendationsService => {
   const models = require('../../models');
   const mail = require('../../lib/mail');
   const externalRequest = require('../../lib/request-external');
-  const DomainEvents = require('@tryghost/domain-events');
-  const MentionCreatedEvent = require('../mentions/mention-created-event');
   const mentions = require('../mentions').default;
   const oembedService = require('../oembed').default.service;
   const settings = require('../settings');
@@ -109,12 +109,21 @@ export default defineService('Recommendations', (): RecommendationsService => {
     logging,
   });
 
-  const result = {
+  const result: RecommendationsService = {
     controller: new RecommendationController({ service }),
     wellknownController: new WellknownController({ service }),
     incomingRecommendationController: new IncomingRecommendationController({
       service: incomingRecommendationService,
     }),
+    async handleMentionCreated(event: MentionCreatedEventPayload) {
+      if (event.mention.verified && isRecommendationUrl(event.mention.source)) {
+        logging.info(
+          '[INCOMING RECOMMENDATION] Received recommendation from ' + event.mention.source,
+        );
+        // Runtime Mention#id is a bson-objectid while IncomingRecommendationService types it as string (#3).
+        await incomingRecommendationService.sendRecommendationEmail(event.mention as Mention);
+      }
+    },
   };
 
   // Side effects come last, in this order; nothing above needs unwinding when it throws.
@@ -132,18 +141,6 @@ export default defineService('Recommendations', (): RecommendationsService => {
       return newUrl;
     }
   });
-
-  DomainEvents.subscribe(
-    MentionCreatedEvent,
-    async (event: { data: { mention: Mention & { verified: boolean } } }) => {
-      if (event.data.mention.verified && isRecommendationUrl(event.data.mention.source)) {
-        logging.info(
-          '[INCOMING RECOMMENDATION] Received recommendation from ' + event.data.mention.source,
-        );
-        await incomingRecommendationService.sendRecommendationEmail(event.data.mention);
-      }
-    },
-  );
 
   return result;
 });

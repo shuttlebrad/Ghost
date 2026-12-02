@@ -15,7 +15,6 @@ import {
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads at init.
 const ObjectID = require('bson-objectid').default;
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
 const models = require('../../../../../core/server/models');
@@ -32,7 +31,9 @@ const WebmentionMetadata = require('../../../../../core/server/services/mentions
 const MentionsAPI = require('../../../../../core/server/services/mentions/mentions-api');
 const BookshelfMentionRepository = require('../../../../../core/server/services/mentions/bookshelf-mention-repository');
 const MentionSendingService = require('../../../../../core/server/services/mentions/mention-sending-service');
-const MentionCreatedEvent = require('../../../../../core/server/services/mentions/mention-created-event');
+const {
+  MentionCreatedEvent,
+} = require('../../../../../core/server/services/mentions/mention-created-event');
 const ProcessWebmentionJob =
   require('../../../../../core/server/services/mentions/process-webmention-job').default;
 const SendWebmentionsJob =
@@ -68,6 +69,7 @@ describe('Mentions service root', function () {
   const sandbox = sinon.createSandbox();
   const rootPath = require.resolve('../../../../../core/server/services/mentions');
   const jobsServicePath = require.resolve('../../../../../core/server/services/jobs-service');
+  const eventBusPath = require.resolve('../../../../../core/shared/event-bus');
   const knex = createKnex({
     client: 'better-sqlite3',
     connection: { filename: ':memory:' },
@@ -84,7 +86,7 @@ describe('Mentions service root', function () {
   let mentionFindOne: sinon.SinonStub;
   let mentionAdd: sinon.SinonStub;
   let fetchOembedData: sinon.SinonStub;
-  let dispatchDomainEvent: sinon.SinonStub;
+  let emitEvent: sinon.SinonStub;
   let busLogger: ReturnType<typeof createLoggingFake>;
 
   function loadRoot() {
@@ -108,8 +110,10 @@ describe('Mentions service root', function () {
     // The unit project shares one module registry, so each test loads a fresh
     // root and jobs service, and restores the originals for the files that
     // captured them. The root reads the jobs instance when init runs.
-    savedModules = [rootPath, jobsServicePath].map((modulePath) => require.cache[modulePath]);
-    for (const modulePath of [rootPath, jobsServicePath]) {
+    savedModules = [rootPath, jobsServicePath, eventBusPath].map(
+      (modulePath) => require.cache[modulePath],
+    );
+    for (const modulePath of [rootPath, jobsServicePath, eventBusPath]) {
       delete require.cache[modulePath];
     }
     busLogger = createLoggingFake();
@@ -148,7 +152,11 @@ describe('Mentions service root', function () {
       body: `<p>Read <a href="${targetUrl.href}">this</a>.</p>`,
       contentType: 'text/html',
     });
-    dispatchDomainEvent = sandbox.stub(DomainEvents, 'dispatch');
+    const eventBus = require(eventBusPath).init({
+      logger: logging,
+      afterCommit: (_tx: unknown, fn: () => unknown) => fn(),
+    });
+    emitEvent = sandbox.stub(eventBus, 'emit');
     root = loadRoot();
   });
 
@@ -157,7 +165,7 @@ describe('Mentions service root', function () {
       await backend.shutdown({ timeoutMs: 0 });
     } finally {
       sandbox.restore();
-      [rootPath, jobsServicePath].forEach((modulePath, index) => {
+      [rootPath, jobsServicePath, eventBusPath].forEach((modulePath, index) => {
         delete require.cache[modulePath];
         if (savedModules[index]) {
           require.cache[modulePath] = savedModules[index];
@@ -357,11 +365,11 @@ describe('Mentions service root', function () {
     assert.equal(row.source_favicon, 'https://source.example/favicon.ico');
     assert.equal(row.verified, true);
     assert.equal(row.deleted, false);
-    sinon.assert.calledOnce(dispatchDomainEvent);
-    const event = dispatchDomainEvent.firstCall.args[0];
-    assert.ok(event instanceof MentionCreatedEvent);
-    assert.equal(event.data.mention.verified, true);
-    assert.equal(event.data.mention.source.href, sourceUrl.href);
+    sinon.assert.calledOnce(emitEvent);
+    assert.equal(emitEvent.firstCall.args[0], MentionCreatedEvent);
+    const payload = emitEvent.firstCall.args[1];
+    assert.equal(payload.mention.verified, true);
+    assert.equal(payload.mention.source.href, sourceUrl.href);
     sinon.assert.notCalled(logging.error);
   });
 

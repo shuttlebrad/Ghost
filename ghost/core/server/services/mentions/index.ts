@@ -11,7 +11,6 @@ export default defineService('Mentions', () => {
   const ResourceService = require('./resource-service');
   const RoutingService = require('./routing-service');
   const { createPostUrlHelpers } = require('./post-urls');
-  const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
   const models = require('../../models');
   const externalRequest = require('../../lib/request-external.js');
@@ -21,10 +20,11 @@ export default defineService('Mentions', () => {
   const urlService = require('../url');
   const oembedService = require('../oembed').default.service;
   const jobsService = require('../jobs-service').getInstance();
+  const eventBus = require('../../../shared/event-bus').getInstance();
 
   const repository = new BookshelfMentionRepository({
     MentionModel: models.Mention,
-    DomainEvents,
+    eventBus,
     logging,
   });
   const metadata = new WebmentionMetadata({ oembedService });

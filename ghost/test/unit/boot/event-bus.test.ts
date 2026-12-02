@@ -94,6 +94,7 @@ describe('Boot event bus wiring', function () {
     const registerInInitServicesForFrontend = sinon.stub();
     const registerInInitExpressApps = sinon.stub();
     const registerInInitDynamicRouting = sinon.stub();
+    const recommendations = { handleMentionCreated: sinon.stub() };
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
     const recordSegmentHistory = sinon.stub();
@@ -185,6 +186,9 @@ describe('Boot event bus wiring', function () {
         './server/services/email-suppression-list': emailSuppressionList,
         './server/services/gifts': giftService,
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
+        './server/services/recommendations': {
+          default: { init: async () => {}, service: recommendations },
+        },
         './server/services/staff': { default: { init: async () => {}, service: staffService } },
         './server/services/members': {
           init: async () => {},
@@ -258,6 +262,7 @@ describe('Boot event bus wiring', function () {
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),
       linkClickTracking: sinon.match.same(linkClickTracking),
       paymentsService: sinon.match.same(paymentsService),
+      recommendations: sinon.match.same(recommendations),
       staffService: sinon.match.same(staffService),
       verificationTrigger: sinon.match.same(verificationTrigger),
       stripe: sinon.match.same(stripe),

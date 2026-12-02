@@ -21,8 +21,8 @@ module.exports = class BookshelfMentionRepository {
   /** @type {Object} */
   #MentionModel;
 
-  /** @type {import('@tryghost/domain-events')} */
-  #DomainEvents;
+  /** @type {import('#support/events').EventBus} */
+  #eventBus;
 
   /** @type {import('@tryghost/logging').GhostLogger} */
   #logging;
@@ -30,12 +30,12 @@ module.exports = class BookshelfMentionRepository {
   /**
    * @param {object} deps
    * @param {object} deps.MentionModel Bookshelf Model
-   * @param {import('@tryghost/domain-events')} deps.DomainEvents
+   * @param {import('#support/events').EventBus} deps.eventBus
    * @param {import('@tryghost/logging').GhostLogger} deps.logging
    */
   constructor(deps) {
     this.#MentionModel = deps.MentionModel;
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
     this.#logging = deps.logging;
   }
 
@@ -155,8 +155,8 @@ module.exports = class BookshelfMentionRepository {
         id: data.id,
       });
     }
-    for (const event of mention.events) {
-      this.#DomainEvents.dispatch(event);
+    for (const pending of mention.events) {
+      this.#eventBus.emit(pending.event, pending.payload);
     }
   }
 };

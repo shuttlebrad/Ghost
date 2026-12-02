@@ -4,7 +4,7 @@ const mentionsService = require('../../../core/server/services/mentions').defaul
 const recommendationsService = require('../../../core/server/services/recommendations').default;
 
 let agent;
-const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const { Recommendation } = require('../../../core/server/services/recommendations/service');
 const Mention = require('../../../core/server/services/mentions/mention');
 
@@ -48,7 +48,7 @@ describe('Incoming Recommendation Emails', function () {
     // Save to repository
     await mentionsService.service.repository.save(webmention);
 
-    await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     emailMockReceiver
       .assertSentEmailCount(2)
@@ -102,7 +102,7 @@ describe('Incoming Recommendation Emails', function () {
     // Save to repository
     await mentionsService.service.repository.save(webmention);
 
-    await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     emailMockReceiver
       .assertSentEmailCount(2)
@@ -141,7 +141,7 @@ describe('Incoming Recommendation Emails', function () {
     // Save to repository
     await mentionsService.service.repository.save(webmention);
 
-    await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     emailMockReceiver.assertSentEmailCount(0);
   });
@@ -169,7 +169,7 @@ describe('Incoming Recommendation Emails', function () {
     // Save to repository
     await mentionsService.service.repository.save(webmention);
 
-    await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     emailMockReceiver.assertSentEmailCount(0);
   });

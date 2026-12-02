@@ -1,8 +1,6 @@
 const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const Tier = require('../../../../../core/server/services/tiers/tier');
-const TierActivatedEvent = require('../../../../../core/server/services/tiers/tier-activated-event');
-const TierArchivedEvent = require('../../../../../core/server/services/tiers/tier-archived-event');
 const TierNameChangeEvent = require('../../../../../core/server/services/tiers/tier-name-change-event');
 const TierPriceChangeEvent = require('../../../../../core/server/services/tiers/tier-price-change-event');
 
@@ -205,37 +203,26 @@ describe('Tier', function () {
       );
     });
 
-    it('Can archive tier and adds an event', async function () {
+    it('Can archive tier', async function () {
       const tier = await Tier.create(validInput);
+      const initialEventCount = tier.events.length;
 
       tier.status = 'archived';
-      assert(
-        tier.events.find((event) => {
-          return event instanceof TierArchivedEvent;
-        }),
-      );
+      assert.equal(tier.status, 'archived');
+      assert.equal(tier.events.length, initialEventCount);
     });
 
-    it('Can activate tier and adds an event', async function () {
+    it('Can activate tier', async function () {
       const tier = await Tier.create({ ...validInput, status: 'archived' });
+      const initialEventCount = tier.events.length;
 
       tier.status = 'active';
-      assert(
-        tier.events.find((event) => {
-          return event instanceof TierActivatedEvent;
-        }),
-      );
+      assert.equal(tier.status, 'active');
+      assert.equal(tier.events.length, initialEventCount);
     });
 
     it('Does not add event if values not changed', async function () {
       const tier = await Tier.create(validInput);
-
-      tier.status = 'active';
-      assert(
-        !tier.events.find((event) => {
-          return event instanceof TierActivatedEvent;
-        }),
-      );
 
       tier.name = 'Tier Name';
       assert(

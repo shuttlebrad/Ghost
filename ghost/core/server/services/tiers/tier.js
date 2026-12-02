@@ -1,8 +1,6 @@
 const ObjectID = require('bson-objectid').default;
 const { ValidationError } = require('@tryghost/errors');
 
-const TierActivatedEvent = require('./tier-activated-event');
-const TierArchivedEvent = require('./tier-archived-event');
 const TierCreatedEvent = require('./tier-created-event');
 const TierNameChangeEvent = require('./tier-name-change-event');
 const TierPriceChangeEvent = require('./tier-price-change-event');
@@ -73,11 +71,6 @@ module.exports = class Tier {
     const newStatus = validateStatus(value);
     if (newStatus === this.#status) {
       return;
-    }
-    if (newStatus === 'active') {
-      this.events.push(TierActivatedEvent.create({ tier: this }));
-    } else {
-      this.events.push(TierArchivedEvent.create({ tier: this }));
     }
     this.#status = newStatus;
   }

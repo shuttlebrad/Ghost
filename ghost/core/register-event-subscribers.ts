@@ -18,6 +18,8 @@ import {
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
+  PageTagAttachedEvent,
+  PageTagDetachedEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
   PostAddedEvent,
@@ -27,6 +29,8 @@ import {
   PostPublishedEvent,
   PostRescheduledEvent,
   PostScheduledEvent,
+  PostTagAttachedEvent,
+  PostTagDetachedEvent,
   PostUnpublishedEvent,
   PostUnscheduledEvent,
   type PostEventPayload,
@@ -341,16 +345,20 @@ export function registerInInitServices({
       (event) => webhooks.handleEvent(PageUnscheduledEvent.name, event),
     ],
   });
-  for (const crudEvent of [
+  for (const webhookOnlyEvent of [
     PostAddedEvent,
     PostDeletedEvent,
     PostEditedEvent,
     PageAddedEvent,
     PageDeletedEvent,
     PageEditedEvent,
+    PostTagAttachedEvent,
+    PostTagDetachedEvent,
+    PageTagAttachedEvent,
+    PageTagDetachedEvent,
   ]) {
-    eventBus.register(crudEvent, {
-      afterCommit: [(event) => webhooks.handleEvent(crudEvent.name, event)],
+    eventBus.register(webhookOnlyEvent, {
+      afterCommit: [(event) => webhooks.handleEvent(webhookOnlyEvent.name, event)],
     });
   }
 }

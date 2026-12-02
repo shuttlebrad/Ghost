@@ -12,6 +12,8 @@ import {
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
+  PageTagAttachedEvent,
+  PageTagDetachedEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
   PostAddedEvent,
@@ -21,6 +23,8 @@ import {
   PostPublishedEvent,
   PostRescheduledEvent,
   PostScheduledEvent,
+  PostTagAttachedEvent,
+  PostTagDetachedEvent,
   PostUnpublishedEvent,
   PostUnscheduledEvent,
 } from '../../../../../core/server/models/events/post-events';
@@ -48,10 +52,6 @@ const LEGACY_WEBHOOKS = [
   'member.added',
   'member.deleted',
   'member.edited',
-  'post.tag.attached',
-  'post.tag.detached',
-  'page.tag.attached',
-  'page.tag.detached',
 ];
 
 const PORTED_WEBHOOK_EVENTS = [
@@ -73,6 +73,10 @@ const PORTED_WEBHOOK_EVENTS = [
   PageScheduledEvent,
   PageRescheduledEvent,
   PageUnscheduledEvent,
+  PostTagAttachedEvent,
+  PostTagDetachedEvent,
+  PageTagAttachedEvent,
+  PageTagDetachedEvent,
 ];
 
 const LISTENER_NAME = 'processWebhookTrigger';

@@ -17,6 +17,8 @@ import {
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
+  PageTagAttachedEvent,
+  PageTagDetachedEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
   PostAddedEvent,
@@ -26,6 +28,8 @@ import {
   PostPublishedEvent,
   PostRescheduledEvent,
   PostScheduledEvent,
+  PostTagAttachedEvent,
+  PostTagDetachedEvent,
   PostUnpublishedEvent,
   PostUnscheduledEvent,
   type PostEventPayload,
@@ -745,7 +749,7 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledWithExactly(postScheduling.handleUnscheduled.secondCall, 'page', payload);
   });
 
-  it('registers post and page CRUD events for webhooks', async function () {
+  it('registers post and page CRUD and tag relation events for webhooks', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
@@ -780,23 +784,27 @@ describe('register-event-subscribers', function () {
       },
       options: { context: { user: 'user-1' } },
     };
-    const crudEvents = [
+    const webhookOnlyEvents = [
       PostAddedEvent,
       PostDeletedEvent,
       PostEditedEvent,
       PageAddedEvent,
       PageDeletedEvent,
       PageEditedEvent,
+      PostTagAttachedEvent,
+      PostTagDetachedEvent,
+      PageTagAttachedEvent,
+      PageTagDetachedEvent,
     ];
 
-    for (const eventDef of crudEvents) {
+    for (const eventDef of webhookOnlyEvents) {
       eventBus.emit(eventDef, payload);
     }
     await eventBus.forTests().allSettled();
 
     assert.deepEqual(
       webhooks.handleEvent.getCalls().map((call) => call.args),
-      crudEvents.map((eventDef) => [eventDef.name, payload]),
+      webhookOnlyEvents.map((eventDef) => [eventDef.name, payload]),
     );
   });
 

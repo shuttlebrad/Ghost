@@ -8,11 +8,6 @@ const WEBHOOKS = [
   'member.added',
   'member.deleted',
   'member.edited',
-
-  'post.tag.attached',
-  'post.tag.detached',
-  'page.tag.attached',
-  'page.tag.detached',
 ];
 
 // Registers the webhook dispatch listeners on the model event system. The

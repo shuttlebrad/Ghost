@@ -22,6 +22,8 @@ const {
   PostScheduledEvent,
   PostUnscheduledEvent,
   PostRescheduledEvent,
+  PostTagAttachedEvent,
+  PostTagDetachedEvent,
   PageAddedEvent,
   PageDeletedEvent,
   PageEditedEvent,
@@ -31,6 +33,8 @@ const {
   PageScheduledEvent,
   PageUnscheduledEvent,
   PageRescheduledEvent,
+  PageTagAttachedEvent,
+  PageTagDetachedEvent,
 } = require('../../events/post-events');
 
 const buildPostPayload = (model, options) => ({
@@ -133,6 +137,22 @@ const PORTED_MODEL_EVENTS = {
   },
   'page.edited': {
     event: PageEditedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.tag.attached': {
+    event: PostTagAttachedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.tag.detached': {
+    event: PostTagDetachedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.tag.attached': {
+    event: PageTagAttachedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.tag.detached': {
+    event: PageTagDetachedEvent,
     buildPayload: buildPostPayload,
   },
 };

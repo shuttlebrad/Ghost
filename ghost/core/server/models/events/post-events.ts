@@ -109,4 +109,24 @@ export const PageEditedEvent = defineEvent({
   schema: postEventPayloadSchema,
 });
 
+export const PostTagAttachedEvent = defineEvent({
+  name: 'post.tag.attached',
+  schema: postEventPayloadSchema,
+});
+
+export const PostTagDetachedEvent = defineEvent({
+  name: 'post.tag.detached',
+  schema: postEventPayloadSchema,
+});
+
+export const PageTagAttachedEvent = defineEvent({
+  name: 'page.tag.attached',
+  schema: postEventPayloadSchema,
+});
+
+export const PageTagDetachedEvent = defineEvent({
+  name: 'page.tag.detached',
+  schema: postEventPayloadSchema,
+});
+
 export type PostEventPayload = EventPayload<typeof PostPublishedEvent>;

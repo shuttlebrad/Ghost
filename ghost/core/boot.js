@@ -501,7 +501,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
 
   debug('Begin: Register event subscribers');
   const { registerInInitServices } = require('./register-event-subscribers');
-  registerInInitServices({ eventBus });
+  assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  registerInInitServices({
+    eventBus,
+    lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+  });
   debug('End: Register event subscribers');
 
   debug('Begin: Register job handlers');

@@ -1,7 +1,16 @@
 import type { EventBus } from '#support/events';
+import {
+  MemberCommentEvent,
+  type MemberCommentEventPayload,
+} from './shared/events/member-comment-event';
+
+export interface LastSeenAtUpdaterEventHandlers {
+  handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
+}
 
 export interface RegisterInInitServicesDependencies {
   eventBus: EventBus;
+  lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
 }
 
 /**
@@ -14,6 +23,11 @@ export interface RegisterInInitServicesDependencies {
  * must check its events for emits during boot and either state the exception or
  * move the registration call.
  */
-export function registerInInitServices(_deps: RegisterInInitServicesDependencies): void {
-  // Subscribers for services initialized in `initServices` are wired here.
+export function registerInInitServices({
+  eventBus,
+  lastSeenAtUpdater,
+}: RegisterInInitServicesDependencies): void {
+  eventBus.register(MemberCommentEvent, {
+    afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
+  });
 }

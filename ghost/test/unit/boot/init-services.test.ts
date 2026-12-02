@@ -30,6 +30,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
   const webhooks = sinon.stub();
   const registerEventSubscribers = sinon.stub();
+  const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
   const register = sinon.stub();
   const signingKeys = {};
   const start = sinon.stub().resolves();
@@ -81,6 +82,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/tiers': { default: { init: tiers } },
       './server/services/member-attribution': { default: { init: memberAttribution } },
       './server/services/staff': { default: { init: staff } },
+      './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
       './server/services/link-tracking': { init: linkTracking },
       './server/services/member-welcome-emails': { default: { init: memberWelcomeEmails } },
       './server/services/webhooks': { listen: webhooks },
@@ -123,6 +125,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     slack,
     slackStop,
     eventBus,
+    lastSeenAtUpdater,
     registerEventSubscribers,
     register,
     signingKeys,
@@ -463,6 +466,7 @@ it('registers event subscribers after services initialize and before jobs start'
 
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
+    lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

@@ -16,6 +16,10 @@ import {
 } from './shared/events/email-bounced-event';
 import { EmailOpenedEvent, type EmailOpenedEventPayload } from './shared/events/email-opened-event';
 import {
+  SpamComplaintEvent,
+  type SpamComplaintEventPayload,
+} from './shared/events/spam-complaint-event';
+import {
   RedirectEvent,
   type RedirectEventPayload,
 } from './server/services/link-redirection/redirect-event';
@@ -184,6 +188,7 @@ export interface GiftEventHandlers {
 
 export interface EmailSuppressionListEventHandlers {
   handleEmailBounced(event: EmailBouncedEventPayload): Promise<void>;
+  handleSpamComplaint(event: SpamComplaintEventPayload): Promise<void>;
 }
 
 export interface LastSeenAtUpdaterEventHandlers {
@@ -448,6 +453,9 @@ export function registerInInitServices({
   });
   eventBus.register(EmailOpenedEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleEmailOpened(event)],
+  });
+  eventBus.register(SpamComplaintEvent, {
+    afterCommit: [(event) => emailSuppressionList.handleSpamComplaint(event)],
   });
   eventBus.register(LabelAddedToMembersEvent, {
     afterCommit: [(event) => automationsService.handleLabelAdded(event)],

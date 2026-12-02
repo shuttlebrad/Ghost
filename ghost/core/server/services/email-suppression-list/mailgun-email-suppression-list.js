@@ -1,7 +1,5 @@
 const { EmailSuppressionData } = require('./email-suppression-list');
 const { EmailSuppressedEvent } = require('../../../shared/events/email-suppressed-event');
-const { SpamComplaintEvent } = require('../email-service/events/spam-complaint-event');
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../models');
 /** @import {IEmailSuppressionList} from './email-suppression-list' */
@@ -143,7 +141,6 @@ class MailgunEmailSuppressionList {
     if (eventBus) {
       this.eventBus = eventBus;
     }
-    DomainEvents.subscribe(SpamComplaintEvent, (event) => this.#recordSuppression('spam', event));
   }
 
   /**
@@ -198,6 +195,13 @@ class MailgunEmailSuppressionList {
       return;
     }
     await this.#recordSuppression('bounce', event);
+  }
+
+  /**
+   * @param {import('../../../shared/events/spam-complaint-event').SpamComplaintEventPayload} event
+   */
+  async handleSpamComplaint(event) {
+    await this.#recordSuppression('spam', event);
   }
 
   /**

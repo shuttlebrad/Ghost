@@ -108,6 +108,10 @@ import {
   type EmailOpenedEventPayload,
 } from '../../core/shared/events/email-opened-event';
 import {
+  SpamComplaintEvent,
+  type SpamComplaintEventPayload,
+} from '../../core/shared/events/spam-complaint-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -203,6 +207,7 @@ function createInitServicesDeps<
     },
     emailSuppressionList: {
       handleEmailBounced: sinon.stub().resolves(),
+      handleSpamComplaint: sinon.stub().resolves(),
     },
     giftService: {
       handleSubscriptionActivated: sinon.stub().resolves(),
@@ -534,6 +539,31 @@ describe('register-event-subscribers', function () {
 
     sinon.assert.calledOnceWithExactly(
       deps.lastSeenAtUpdater.handleEmailOpened,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('registers SpamComplaintEvent and forwards the original payload to emailSuppressionList', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: SpamComplaintEventPayload = {
+      email: 'member@example.com',
+      memberId: 'member-1',
+      emailId: 'email-1',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(SpamComplaintEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.emailSuppressionList.handleSpamComplaint,
       sinon.match.same(payload),
     );
   });
@@ -1462,6 +1492,7 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('email.suppressed'));
       assert.ok(definedNames.includes('email.bounced'));
       assert.ok(definedNames.includes('email.opened'));
+      assert.ok(definedNames.includes('email.spam_complained'));
       assert.ok(definedNames.includes('member.commented'));
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));

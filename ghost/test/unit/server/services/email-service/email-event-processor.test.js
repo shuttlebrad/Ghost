@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const EmailEventProcessor = require('../../../../../core/server/services/email-service/email-event-processor');
 const { EmailOpenedEvent } = require('../../../../../core/shared/events/email-opened-event');
 const { EmailBouncedEvent } = require('../../../../../core/shared/events/email-bounced-event');
+const { SpamComplaintEvent } = require('../../../../../core/shared/events/spam-complaint-event');
 const { createDb, createPrometheusClient } = require('./utils');
 const sinon = require('sinon');
 
@@ -217,8 +218,15 @@ describe('Email Event Processor', function () {
       });
       sinon.assert.calledOnce(eventStorage.handleComplained);
       const event = eventStorage.handleComplained.firstCall.args[0];
+      sinon.assert.calledOnceWithExactly(
+        eventBus.emit,
+        SpamComplaintEvent,
+        sinon.match.same(event),
+      );
       assert.equal(event.email, 'example@example.com');
-      assert.equal(event.constructor.name, 'SpamComplaintEvent');
+      assert.equal(event.memberId, 'member-id');
+      assert.equal(event.emailId, 'email-id');
+      assert.ok(event.timestamp instanceof Date);
     });
   });
 

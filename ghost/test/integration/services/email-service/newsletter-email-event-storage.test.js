@@ -1186,6 +1186,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
+      await getEventBusForTests().allSettled();
       await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 

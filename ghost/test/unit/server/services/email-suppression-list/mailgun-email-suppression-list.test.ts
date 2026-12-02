@@ -13,14 +13,10 @@ const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-cl
 const MailgunEmailSuppressionList = require('../../../../../core/server/services/email-suppression-list/mailgun-email-suppression-list');
 // Required, not imported, so the test shares the event definitions and classes the service requires.
 const {
-  SpamComplaintEvent,
-} = require('../../../../../core/server/services/email-service/events/spam-complaint-event');
-const {
   EmailSuppressedEvent,
 } = require('../../../../../core/shared/events/email-suppressed-event');
 
 type Row = { email?: string; reason?: string; created_at?: unknown };
-type Handler = (event: unknown) => Promise<void>;
 
 function row(data: Row) {
   return { get: (key: keyof Row) => data[key] };
@@ -367,11 +363,6 @@ describe('MailgunEmailSuppressionList', function () {
     let trx: { id: string };
     let sharedSuppression: ReturnType<typeof createSuppressionModel>;
 
-    function handlerFor(Event: unknown, index = 0): Handler {
-      const calls = subscribe.getCalls().filter((call) => call.args[0] === Event);
-      return calls[index].args[1];
-    }
-
     function bounce(error: unknown): EmailBouncedEventPayload {
       return {
         email: 'a@example.com',
@@ -403,25 +394,12 @@ describe('MailgunEmailSuppressionList', function () {
       assert.equal(list.eventBus, eventBus);
     });
 
-    it('subscribes once to spam complaints', async function () {
+    it('does not subscribe to legacy domain events on init', async function () {
+      await list.init({ eventBus });
       await list.init({ eventBus });
 
-      sinon.assert.calledOnce(subscribe);
-      assert.deepEqual(
-        subscribe.getCalls().map((call) => call.args[0]),
-        [SpamComplaintEvent],
-      );
+      sinon.assert.notCalled(subscribe);
       sinon.assert.notCalled(eventBus.emitInTransaction);
-    });
-
-    it('subscribes again on every init', async function () {
-      // Incidental, pinned so a change is deliberate: there is no guard or
-      // unsubscribe, so each init adds another handler.
-      await list.init({ eventBus });
-      await list.init({ eventBus });
-
-      sinon.assert.calledTwice(subscribe);
-      assert.notEqual(handlerFor(SpamComplaintEvent, 0), handlerFor(SpamComplaintEvent, 1));
     });
 
     it('stores a spam complaint, then emits EmailSuppressedEvent in transaction with its time', async function () {
@@ -435,14 +413,12 @@ describe('MailgunEmailSuppressionList', function () {
         order.push('emitInTransaction');
       });
 
-      await handlerFor(SpamComplaintEvent)(
-        SpamComplaintEvent.create({
-          email: 'a@example.com',
-          memberId: 'member-id',
-          emailId: 'email-id',
-          timestamp,
-        }),
-      );
+      await list.handleSpamComplaint({
+        email: 'a@example.com',
+        memberId: 'member-id',
+        emailId: 'email-id',
+        timestamp,
+      });
 
       sinon.assert.calledOnce(sharedSuppression.transaction);
       sinon.assert.calledOnceWithExactly(
@@ -474,9 +450,12 @@ describe('MailgunEmailSuppressionList', function () {
       const later = createSuppressionModel();
       list.Suppression = later;
 
-      await handlerFor(SpamComplaintEvent)(
-        SpamComplaintEvent.create({ email: 'a@example.com', memberId: 'm', emailId: 'e' }),
-      );
+      await list.handleSpamComplaint({
+        email: 'a@example.com',
+        memberId: 'm',
+        emailId: 'e',
+        timestamp: new Date('2020-01-01T00:00:00Z'),
+      });
 
       sinon.assert.calledOnce(later.add);
       sinon.assert.notCalled(sharedSuppression.add);
@@ -564,9 +543,12 @@ describe('MailgunEmailSuppressionList', function () {
       const failure = Object.assign(new Error('storage failed'), { code: 'ER_LOCK_DEADLOCK' });
       sharedSuppression.add.rejects(failure);
 
-      await handlerFor(SpamComplaintEvent)(
-        SpamComplaintEvent.create({ email: 'a@example.com', memberId: 'm', emailId: 'e' }),
-      );
+      await list.handleSpamComplaint({
+        email: 'a@example.com',
+        memberId: 'm',
+        emailId: 'e',
+        timestamp: new Date('2020-01-01T00:00:00Z'),
+      });
 
       sinon.assert.calledOnceWithExactly(loggedError, failure);
       sinon.assert.notCalled(eventBus.emitInTransaction);

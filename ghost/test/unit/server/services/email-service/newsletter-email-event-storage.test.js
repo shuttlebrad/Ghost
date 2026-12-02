@@ -16,9 +16,6 @@ const {
 const {
   EmailUnsubscribedEvent,
 } = require('../../../../../core/server/services/email-service/events/email-unsubscribed-event');
-const {
-  SpamComplaintEvent,
-} = require('../../../../../core/server/services/email-service/events/spam-complaint-event');
 
 const createEventStorage = (dependencies = {}) =>
   new NewsletterEmailEventStorage({ config, ...dependencies });
@@ -882,12 +879,12 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles complaints', async function () {
-    const event = SpamComplaintEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
       timestamp: new Date(0),
-    });
+    };
 
     const EmailSpamComplaintEvent = {
       add: sinon.stub().resolves(),
@@ -910,12 +907,12 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles duplicate complaints', async function () {
-    const event = SpamComplaintEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
       timestamp: new Date(0),
-    });
+    };
 
     const EmailSpamComplaintEvent = {
       add: sinon.stub().rejects({ code: 'ER_DUP_ENTRY' }),
@@ -937,12 +934,12 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles logging failed complaint storage', async function () {
-    const event = SpamComplaintEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
       timestamp: new Date(0),
-    });
+    };
 
     const EmailSpamComplaintEvent = {
       add: sinon.stub().rejects(new Error('Some database error')),

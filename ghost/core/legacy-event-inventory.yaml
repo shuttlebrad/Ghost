@@ -23,11 +23,6 @@ domainEvents:
     subscribe: 2
   server/services/email-analytics/index.ts:
     typeImports: 1
-  server/services/email-service/email-event-processor.js:
-    dispatch: 1
-  server/services/email-suppression-list/mailgun-email-suppression-list.js:
-    imports: 1
-    subscribe: 1
   server/services/gifts/gift-delivery-service.ts:
     imports: 1
     dispatch: 1

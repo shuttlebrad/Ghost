@@ -5,7 +5,7 @@ const { EmailOpenedEvent } = require('../../../shared/events/email-opened-event'
 const { EmailBouncedEvent } = require('../../../shared/events/email-bounced-event');
 const { EmailTemporaryBouncedEvent } = require('./events/email-temporary-bounced-event');
 const { EmailUnsubscribedEvent } = require('./events/email-unsubscribed-event');
-const { SpamComplaintEvent } = require('./events/spam-complaint-event');
+const { SpamComplaintEvent } = require('../../../shared/events/spam-complaint-event');
 
 async function waitForEvent() {
   return new Promise((resolve) => {
@@ -34,7 +34,7 @@ async function waitForEvent() {
  * @property {(event: import('../../../shared/events/email-bounced-event').EmailBouncedEventPayload) => Promise<number>} handlePermanentFailed
  * @property {(event: EmailTemporaryBouncedEvent) => Promise<void>} handleTemporaryFailed
  * @property {(event: EmailUnsubscribedEvent) => Promise<void>} handleUnsubscribed
- * @property {(event: SpamComplaintEvent) => Promise<void>} handleComplained
+ * @property {(event: import('../../../shared/events/spam-complaint-event').SpamComplaintEventPayload) => Promise<void>} handleComplained
  */
 
 /**
@@ -188,15 +188,15 @@ class EmailEventProcessor {
   async handleComplained(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = SpamComplaintEvent.create({
+      const event = {
         email: emailIdentification.email,
         memberId: recipient.memberId,
         emailId: recipient.emailId,
-        timestamp,
-      });
+        timestamp: timestamp || new Date(),
+      };
       await this.#eventStorage.handleComplained(event);
 
-      this.#domainEvents.dispatch(event);
+      this.#eventBus.emit(SpamComplaintEvent, event);
       await waitForEvent(); // Avoids knex connection pool to run dry
     }
     return recipient;

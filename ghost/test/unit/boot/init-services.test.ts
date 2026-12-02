@@ -18,6 +18,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const emailSuppressionList = {
     init: sinon.stub().resolves(),
     handleEmailBounced: sinon.stub(),
+    handleSpamComplaint: sinon.stub(),
   };
   const oembed = sinon.stub().resolves();
   const mentions = sinon.stub().resolves();

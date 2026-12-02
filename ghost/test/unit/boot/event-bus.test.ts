@@ -60,6 +60,7 @@ describe('Boot event bus wiring', function () {
       init() {},
       deliveryService: {},
       service: {},
+      handleReminderFlush: sinon.stub(),
       handleSubscriptionActivated: sinon.stub(),
     };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };

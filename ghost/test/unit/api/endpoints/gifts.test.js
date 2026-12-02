@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const domainEvents = require('@tryghost/domain-events');
+const { initTestEventBus } = require('../../../utils/event-bus');
 const giftsController = require('../../../../core/server/api/endpoints/gifts');
-const StartGiftReminderFlushEvent = require('../../../../core/server/services/gifts/events/start-gift-reminder-flush-event');
+const {
+  StartGiftReminderFlushEvent,
+} = require('../../../../core/shared/events/start-gift-reminder-flush-event');
 
 describe('Gifts controller', function () {
   afterEach(function () {
@@ -10,15 +13,13 @@ describe('Gifts controller', function () {
   });
 
   describe('flushReminders', function () {
-    it('dispatches a StartGiftReminderFlushEvent', function () {
-      const dispatchStub = sinon.stub(domainEvents, 'dispatch');
+    it('emits a StartGiftReminderFlushEvent', function () {
+      const bus = initTestEventBus();
+      const emitStub = sinon.stub(bus, 'emit');
 
       const result = giftsController.flushReminders.query({});
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartGiftReminderFlushEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartGiftReminderFlushEvent, {});
       assert.equal(result, undefined);
     });
   });

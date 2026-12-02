@@ -11,7 +11,7 @@ domainEvents:
     imports: 1
   server/api/endpoints/gifts.js:
     imports: 1
-    dispatch: 2
+    dispatch: 1
   server/services/automations/service.ts:
     typeImports: 1
   server/services/email-analytics/index.ts:
@@ -21,7 +21,7 @@ domainEvents:
     dispatch: 1
   server/services/gifts/index.ts:
     imports: 1
-    subscribe: 3
+    subscribe: 2
   server/services/members-events/index.js:
     imports: 1
   server/services/members/members-api/repositories/member-repository.js:
@@ -38,6 +38,9 @@ eventBusAccessors:
     imports: 1
     getInstance: 2
   frontend/web/site.js:
+    imports: 1
+    getInstance: 1
+  server/api/endpoints/gifts.js:
     imports: 1
     getInstance: 1
   server/api/endpoints/slack.js:

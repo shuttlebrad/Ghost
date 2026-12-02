@@ -55,7 +55,6 @@ export function init(options: GiftServiceInitOptions): void {
   const staffService = require('../staff').default;
   const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
-  const StartGiftReminderFlushEvent = require('./events/start-gift-reminder-flush-event');
   const { StartGiftDeliveryFlushEvent } = require('./events/start-gift-delivery-flush-event');
   const emailAnalyticsJobs = require('../email-analytics/jobs');
 
@@ -151,23 +150,6 @@ export function init(options: GiftServiceInitOptions): void {
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
   controller = new GiftController({ service: giftService });
 
-  DomainEvents.subscribe(StartGiftReminderFlushEvent, async () => {
-    const start = Date.now();
-    logging.info('[Background Job] send-gift-reminders started');
-    try {
-      const { remindedCount, skippedCount, failedCount } = await giftService.processReminders();
-
-      logging.info(
-        `[Background Job] send-gift-reminders completed in ${Date.now() - start}ms: ${remindedCount} sent, ${skippedCount} not due, ${failedCount} rejected`,
-      );
-    } catch (err) {
-      logging.error(
-        err,
-        `[Background Job] send-gift-reminders failed after ${Date.now() - start}ms`,
-      );
-    }
-  });
-
   DomainEvents.subscribe(StartGiftDeliveryFlushEvent, async () => {
     const start = Date.now();
     try {
@@ -206,6 +188,28 @@ export async function handleSubscriptionActivated(
     await service.handlePaidSubscriptionActivation(event.memberId);
   } catch (err) {
     logging.error(err, 'Failed to consume gift on paid subscription activation');
+  }
+}
+
+/**
+ * Handles scheduled gift reminder flushes.
+ */
+export async function handleReminderFlush(): Promise<void> {
+  if (!service) {
+    return;
+  }
+
+  const logging = require('@tryghost/logging');
+  const start = Date.now();
+  logging.info('[Background Job] send-gift-reminders started');
+  try {
+    const { remindedCount, skippedCount, failedCount } = await service.processReminders();
+
+    logging.info(
+      `[Background Job] send-gift-reminders completed in ${Date.now() - start}ms: ${remindedCount} sent, ${skippedCount} not due, ${failedCount} rejected`,
+    );
+  } catch (err) {
+    logging.error(err, `[Background Job] send-gift-reminders failed after ${Date.now() - start}ms`);
   }
 }
 

@@ -1,5 +1,8 @@
 const domainEvents = require('@tryghost/domain-events');
-const StartGiftReminderFlushEvent = require('../../services/gifts/events/start-gift-reminder-flush-event');
+const eventBus = require('../../../shared/event-bus');
+const {
+  StartGiftReminderFlushEvent,
+} = require('../../../shared/events/start-gift-reminder-flush-event');
 const {
   StartGiftDeliveryFlushEvent,
 } = require('../../services/gifts/events/start-gift-delivery-flush-event');
@@ -15,7 +18,7 @@ const controller = {
     },
     permissions: true,
     query() {
-      domainEvents.dispatch(StartGiftReminderFlushEvent.create());
+      eventBus.getInstance().emit(StartGiftReminderFlushEvent, {});
     },
   },
 

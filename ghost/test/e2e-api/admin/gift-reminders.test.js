@@ -1,5 +1,5 @@
 const sinon = require('sinon');
-const domainEvents = require('@tryghost/domain-events');
+const { getEventBus } = require('../../utils/event-bus');
 const models = require('../../../core/server/models');
 const { getSignedAdminToken } = require('../../../core/server/adapters/scheduling/utils');
 const {
@@ -8,7 +8,9 @@ const {
   matchers,
   assertions,
 } = require('../../utils/e2e-framework');
-const StartGiftReminderFlushEvent = require('../../../core/server/services/gifts/events/start-gift-reminder-flush-event');
+const {
+  StartGiftReminderFlushEvent,
+} = require('../../../core/shared/events/start-gift-reminder-flush-event');
 
 const { anyContentVersion, anyEtag, anyErrorId } = matchers;
 const { cacheInvalidateHeaderNotSet } = assertions;
@@ -37,10 +39,10 @@ describe('Gift Reminders API', function () {
 
   describe('flushReminders', function () {
     /** @type {sinon.SinonStub} */
-    let dispatchStub;
+    let emitStub;
 
     beforeEach(function () {
-      dispatchStub = sinon.stub(domainEvents, 'dispatch');
+      emitStub = sinon.stub(getEventBus(), 'emit');
     });
 
     it('does not flush when request lacks a token', async function () {
@@ -61,7 +63,7 @@ describe('Gift Reminders API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('does not flush when request token is invalid', async function () {
@@ -87,7 +89,7 @@ describe('Gift Reminders API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('dispatches a flush event with a valid scheduler integration token', async function () {
@@ -101,10 +103,7 @@ describe('Gift Reminders API', function () {
           etag: anyEtag,
         });
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartGiftReminderFlushEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartGiftReminderFlushEvent, {});
     });
   });
 });

@@ -12,6 +12,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     init: gifts,
     deliveryService: {},
     service: {},
+    handleReminderFlush: sinon.stub(),
     handleSubscriptionActivated: sinon.stub(),
   };
   const analytics = sinon.stub();

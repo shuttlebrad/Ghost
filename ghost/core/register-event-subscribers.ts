@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
 import { StartAutomationsPollEvent } from './shared/events/start-automations-poll-event';
+import { StartGiftReminderFlushEvent } from './shared/events/start-gift-reminder-flush-event';
 import {
   SegmentAddedEvent,
   SegmentDeletedEvent,
@@ -194,6 +195,7 @@ export interface AutomationsEventHandlers {
 }
 
 export interface GiftEventHandlers {
+  handleReminderFlush(): Promise<void>;
   handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
 }
 
@@ -511,6 +513,9 @@ export function registerInInitServices({
       () => automationsService.handleAutomationsPoll(),
       () => automationsService.handleWelcomeEmailAutomationPoll(),
     ],
+  });
+  eventBus.register(StartGiftReminderFlushEvent, {
+    afterCommit: [() => giftService.handleReminderFlush()],
   });
   eventBus.register(MilestoneCreatedEvent, {
     afterCommit: [(event) => staffService.handleMilestoneCreated(event)],

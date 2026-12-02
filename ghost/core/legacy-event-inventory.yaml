@@ -30,7 +30,7 @@ domainEvents:
   server/services/email-analytics/index.ts:
     typeImports: 1
   server/services/email-service/email-event-processor.js:
-    dispatch: 6
+    dispatch: 3
   server/services/email-suppression-list/mailgun-email-suppression-list.js:
     imports: 1
     subscribe: 2

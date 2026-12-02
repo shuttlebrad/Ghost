@@ -79,7 +79,6 @@ class EmailEventProcessor {
       });
       const storedCount = await this.#eventStorage.handleDelivered(event);
 
-      this.#domainEvents.dispatch(event);
       this.recordEventProcessed('delivered');
       return { ...recipient, storedCount };
     }
@@ -127,8 +126,6 @@ class EmailEventProcessor {
         timestamp,
       });
       await this.#eventStorage.handleTemporaryFailed(event);
-
-      this.#domainEvents.dispatch(event);
     }
     return recipient;
   }
@@ -174,8 +171,6 @@ class EmailEventProcessor {
         timestamp,
       });
       await this.#eventStorage.handleUnsubscribed(event);
-
-      this.#domainEvents.dispatch(event);
     }
     return recipient;
   }

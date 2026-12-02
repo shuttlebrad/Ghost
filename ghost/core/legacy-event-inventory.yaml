@@ -13,12 +13,6 @@ domainEvents:
     typeImports: 1
   server/services/email-analytics/index.ts:
     typeImports: 1
-  server/services/gifts/gift-delivery-service.ts:
-    imports: 1
-    dispatch: 1
-  server/services/gifts/index.ts:
-    imports: 1
-    subscribe: 1
   server/services/members-events/index.js:
     imports: 1
   server/services/members/members-api/repositories/member-repository.js:

@@ -1,5 +1,6 @@
 import ObjectID from 'bson-objectid';
 import logging from '@tryghost/logging';
+import type { EventBus } from '#support/events';
 import type { GiftRepository, RepositoryTransactionOptions } from './gift-bookshelf-repository';
 import type {
   GiftDeliveryOutcomeRecordResult,
@@ -9,10 +10,8 @@ import type { GiftDeliveryData } from './gift-delivery-schema';
 import type { GiftCadence } from './gift-schema';
 import type { Gift } from './gift';
 import type { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
-import { SendGiftDeliveryEvent } from './events/send-gift-delivery-event';
+import { SendGiftDeliveryEvent } from '../../../shared/events/send-gift-delivery-event';
 import { GIFT_DELIVERY_STALE_AFTER_MS } from './constants';
-
-const DomainEvents = require('@tryghost/domain-events');
 
 const RECOVERY_CONCURRENCY = 10;
 
@@ -78,6 +77,7 @@ interface GiftDeliveryServiceDeps {
     schedule(): Promise<void>;
   };
   giftDeliveryScheduler: Pick<SignedFlushScheduler, 'scheduleAt' | 'rescheduleAll'>;
+  eventBus: Pick<EventBus, 'emit'>;
 }
 
 export interface GiftDeliveryRecoveryResult {
@@ -157,7 +157,7 @@ export class GiftDeliveryService {
       }
     }
 
-    DomainEvents.dispatch(SendGiftDeliveryEvent.create({ deliveryId: delivery.id }));
+    this.deps.eventBus.emit(SendGiftDeliveryEvent, { deliveryId: delivery.id });
     return { recipientEmail: delivery.recipientEmail, scheduledAt: delivery.scheduledAt };
   }
 

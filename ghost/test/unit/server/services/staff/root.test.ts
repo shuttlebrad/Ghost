@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
+import { initTestEventBus } from '../../../../utils/event-bus';
 
 const DomainEvents = require('@tryghost/domain-events');
 const handlebars = require('handlebars');
@@ -282,6 +283,7 @@ describe('Staff service root', function () {
     });
 
     it('gives Gifts the staff emails read at each access', async function () {
+      initTestEventBus();
       const gifts = require('../../../../../core/server/services/gifts');
       gifts.init({
         apiUrl: 'https://site.example/ghost/api/admin/',

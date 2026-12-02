@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import { SendGiftDeliveryEvent } from '../../../../core/server/services/gifts/events/send-gift-delivery-event';
+import { SendGiftDeliveryEvent } from '../../../../core/shared/events/send-gift-delivery-event';
 
-const DomainEvents = require('@tryghost/domain-events');
+const { getEventBus, getEventBusForTests } = require('../../../utils/event-bus');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
 const models = require('../../../../core/server/models');
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
@@ -26,7 +26,7 @@ describe('Gift delivery processing', function () {
   });
 
   afterEach(async function () {
-    await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     await models.GiftDelivery.query().del();
     await models.Gift.query().del();
     mockManager.restore();
@@ -88,8 +88,8 @@ describe('Gift delivery processing', function () {
     const requested = await createPendingEmailGift();
     const untouched = await createPendingEmailGift();
 
-    DomainEvents.dispatch(SendGiftDeliveryEvent.create({ deliveryId: requested.delivery.id }));
-    await DomainEvents.allSettled();
+    getEventBus().emit(SendGiftDeliveryEvent, { deliveryId: requested.delivery.id });
+    await getEventBusForTests().allSettled();
 
     sinon.assert.calledOnce(deliverySend);
     assert.deepEqual(deliverySend.firstCall.args[1], {
@@ -122,8 +122,8 @@ describe('Gift delivery processing', function () {
       return { id: '<provider-123>' };
     });
 
-    DomainEvents.dispatch(SendGiftDeliveryEvent.create({ deliveryId: delivery.id }));
-    await DomainEvents.allSettled();
+    getEventBus().emit(SendGiftDeliveryEvent, { deliveryId: delivery.id });
+    await getEventBusForTests().allSettled();
 
     sinon.assert.calledOnce(deliverySend);
     const reloaded = await models.GiftDelivery.findOne({ gift_id: gift.id }, { require: true });
@@ -140,8 +140,8 @@ describe('Gift delivery processing', function () {
       scheduledAt: new Date(now - 60 * 60 * 1000),
     });
 
-    DomainEvents.dispatch(SendGiftDeliveryEvent.create({ deliveryId: delivery.id }));
-    await DomainEvents.allSettled();
+    getEventBus().emit(SendGiftDeliveryEvent, { deliveryId: delivery.id });
+    await getEventBusForTests().allSettled();
 
     sinon.assert.calledOnce(deliverySend);
     emailMockReceiver.assertSentEmailCount(1);

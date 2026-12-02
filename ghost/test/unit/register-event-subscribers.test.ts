@@ -121,6 +121,10 @@ import {
   type MilestoneCreatedEventPayload,
 } from '../../core/server/services/milestones/milestone-created-event';
 import { StartAutomationsPollEvent } from '../../core/shared/events/start-automations-poll-event';
+import {
+  SendGiftDeliveryEvent,
+  type SendGiftDeliveryEventPayload,
+} from '../../core/shared/events/send-gift-delivery-event';
 import { StartGiftDeliveryFlushEvent } from '../../core/shared/events/start-gift-delivery-flush-event';
 import { StartGiftReminderFlushEvent } from '../../core/shared/events/start-gift-reminder-flush-event';
 import {
@@ -226,6 +230,7 @@ function createInitServicesDeps<
     giftService: {
       handleDeliveryFlush: sinon.stub().resolves(),
       handleReminderFlush: sinon.stub().resolves(),
+      handleSendGiftDelivery: sinon.stub().resolves(),
       handleSubscriptionActivated: sinon.stub().resolves(),
     },
     lastSeenAtUpdater: {
@@ -1629,6 +1634,28 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(deps.giftService.handleDeliveryFlush);
+  });
+
+  it('registers SendGiftDeliveryEvent and forwards the original payload to giftService.handleSendGiftDelivery', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: SendGiftDeliveryEventPayload = {
+      deliveryId: 'delivery-1',
+    };
+    eventBus.emit(SendGiftDeliveryEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.giftService.handleSendGiftDelivery,
+      sinon.match.same(payload),
+    );
   });
 
   it(

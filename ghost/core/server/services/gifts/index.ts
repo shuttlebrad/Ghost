@@ -9,7 +9,7 @@ import { GiftService } from './gift-service';
 import { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
 import { GiftEmailService } from './gift-email-service';
 import { GiftController } from './gift-controller';
-import { SendGiftDeliveryEvent } from './events/send-gift-delivery-event';
+import type { SendGiftDeliveryEventPayload } from '../../../shared/events/send-gift-delivery-event';
 
 export interface GiftServiceInitOptions {
   apiUrl: string;
@@ -53,9 +53,8 @@ export function init(options: GiftServiceInitOptions): void {
     },
   };
   const staffService = require('../staff').default;
-  const DomainEvents = require('@tryghost/domain-events');
-  const logging = require('@tryghost/logging');
   const emailAnalyticsJobs = require('../email-analytics/jobs');
+  const eventBus = require('../../../shared/event-bus').getInstance();
 
   const { GhostMailer } = require('../../lib/mail');
   const MailgunClient = require('../../lib/mailgun/mailgun-client');
@@ -112,6 +111,7 @@ export function init(options: GiftServiceInitOptions): void {
       schedule: () => emailAnalyticsJobs.scheduleRecurringGiftDeliveriesJob(true),
     },
     giftDeliveryScheduler,
+    eventBus,
   });
 
   const giftReminderScheduler = new SignedFlushScheduler({
@@ -148,16 +148,6 @@ export function init(options: GiftServiceInitOptions): void {
   deliveryService = giftDeliveryService;
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
   controller = new GiftController({ service: giftService });
-
-  DomainEvents.subscribe(SendGiftDeliveryEvent, async (event: { data: { deliveryId: string } }) => {
-    const start = Date.now();
-    try {
-      const result = await giftDeliveryService.send(event.data.deliveryId);
-      logging.info(`Gift delivery ${event.data.deliveryId} ${result} in ${Date.now() - start}ms`);
-    } catch (err) {
-      logging.error(err, `Failed to process gift delivery ${event.data.deliveryId}`);
-    }
-  });
 }
 
 /**
@@ -214,6 +204,21 @@ export async function handleDeliveryFlush(): Promise<void> {
     );
   } catch (err) {
     logging.error(err, 'Failed to process due gift deliveries');
+  }
+}
+
+export async function handleSendGiftDelivery(event: SendGiftDeliveryEventPayload): Promise<void> {
+  if (!deliveryService) {
+    return;
+  }
+
+  const logging = require('@tryghost/logging');
+  const start = Date.now();
+  try {
+    const result = await deliveryService.send(event.deliveryId);
+    logging.info(`Gift delivery ${event.deliveryId} ${result} in ${Date.now() - start}ms`);
+  } catch (err) {
+    logging.error(err, `Failed to process gift delivery ${event.deliveryId}`);
   }
 }
 

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import logging from '@tryghost/logging';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { SendGiftDeliveryEvent } from '../../../../../core/shared/events/send-gift-delivery-event';
 import { GiftDeliveryService } from '../../../../../core/server/services/gifts/gift-delivery-service';
 import type { GiftDeliveryRepository } from '../../../../../core/server/services/gifts/gift-delivery-bookshelf-repository';
 import { buildGift, buildGiftDelivery } from './utils';
 
-const DomainEvents = require('@tryghost/domain-events');
 const transacting = 'trx' as unknown as Knex.Transaction;
 
 describe('GiftDeliveryService', function () {
@@ -30,7 +30,9 @@ describe('GiftDeliveryService', function () {
     scheduleAt: sinon.SinonStub;
     rescheduleAll: sinon.SinonStub;
   };
-  let dispatchDelivery: sinon.SinonStub;
+  let eventBus: {
+    emit: sinon.SinonStub;
+  };
   let tiersService: {
     api: {
       read: sinon.SinonStub;
@@ -75,7 +77,9 @@ describe('GiftDeliveryService', function () {
       scheduleAt: sinon.stub().resolves(undefined),
       rescheduleAll: sinon.stub().resolves(undefined),
     };
-    dispatchDelivery = sinon.stub(DomainEvents, 'dispatch');
+    eventBus = {
+      emit: sinon.stub(),
+    };
     tiersService = {
       api: {
         read: sinon.stub().resolves({
@@ -94,6 +98,7 @@ describe('GiftDeliveryService', function () {
       giftEmailService,
       giftEmailAnalytics,
       giftDeliveryScheduler,
+      eventBus,
     });
   }
 
@@ -147,7 +152,9 @@ describe('GiftDeliveryService', function () {
       recipientEmail: 'recipient@example.com',
       scheduledAt: null,
     });
-    assert.deepEqual(dispatchDelivery.firstCall.firstArg.data, { deliveryId: 'delivery_1' });
+    sinon.assert.calledOnceWithExactly(eventBus.emit, SendGiftDeliveryEvent, {
+      deliveryId: 'delivery_1',
+    });
   });
 
   it('schedules a future delivery instead of dispatching it immediately', async function () {
@@ -164,7 +171,7 @@ describe('GiftDeliveryService', function () {
     sinon.assert.calledOnceWithExactly(giftDeliveryScheduler.scheduleAt, scheduledAt.getTime(), {
       deliveryId: 'delivery_1',
     });
-    sinon.assert.notCalled(dispatchDelivery);
+    sinon.assert.notCalled(eventBus.emit);
   });
 
   it('sends immediately when the scheduled time passes while the flush is being armed', async function () {
@@ -182,7 +189,9 @@ describe('GiftDeliveryService', function () {
       recipientEmail: 'recipient@example.com',
       scheduledAt,
     });
-    assert.deepEqual(dispatchDelivery.firstCall.firstArg.data, { deliveryId: 'delivery_1' });
+    sinon.assert.calledOnceWithExactly(eventBus.emit, SendGiftDeliveryEvent, {
+      deliveryId: 'delivery_1',
+    });
     clock.restore();
   });
 
@@ -223,7 +232,7 @@ describe('GiftDeliveryService', function () {
       sinon.match.date,
       1000,
     );
-    sinon.assert.notCalled(dispatchDelivery);
+    sinon.assert.notCalled(eventBus.emit);
     sinon.assert.calledTwice(giftEmailService.sendGiftDelivery);
     assert.equal(maxInFlight, 2);
     sinon.assert.notCalled(giftRepository.getById);
@@ -415,6 +424,7 @@ describe('GiftDeliveryService', function () {
       giftEmailService,
       giftEmailAnalytics,
       giftDeliveryScheduler,
+      eventBus,
     });
     lateBoundTiers.api = tiersService.api;
 

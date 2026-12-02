@@ -15,6 +15,7 @@ import {
   MemberDeletedEvent,
   MemberEditedEvent,
 } from './server/models/events/member-events';
+import { TagAddedEvent, TagDeletedEvent, TagEditedEvent } from './server/models/events/tag-events';
 import {
   PageAddedEvent,
   PageDeletedEvent,
@@ -235,7 +236,8 @@ export function registerInInitDynamicRouting({
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
  * before this call. None of `email.suppressed`, `member.commented`, `segment.*`,
- * `stripe_*key` edits, `locale` edits, or `member.*` events are emitted during `initServices`.
+ * `stripe_*key` edits, `locale` edits, `member.*` events, or `tag.*` events are emitted during
+ * `initServices`.
  */
 export function registerInInitServices({
   eventBus,
@@ -368,6 +370,9 @@ export function registerInInitServices({
     MemberAddedEvent,
     MemberDeletedEvent,
     MemberEditedEvent,
+    TagAddedEvent,
+    TagDeletedEvent,
+    TagEditedEvent,
   ]) {
     eventBus.register(webhookOnlyEvent, {
       afterCommit: [(event) => webhooks.handleEvent(webhookOnlyEvent.name, event)],

@@ -10,6 +10,11 @@ import {
   MemberEditedEvent,
 } from '../../../../../core/server/models/events/member-events';
 import {
+  TagAddedEvent,
+  TagDeletedEvent,
+  TagEditedEvent,
+} from '../../../../../core/server/models/events/tag-events';
+import {
   PageAddedEvent,
   PageDeletedEvent,
   PageEditedEvent,
@@ -49,7 +54,7 @@ const { Member } = require('../../../../../core/server/models/member');
 const configUtils = require('../../../../utils/config-utils');
 const { fixtureManager } = require('../../../../utils/e2e-framework');
 
-const LEGACY_WEBHOOKS = ['site.changed', 'tag.added', 'tag.edited', 'tag.deleted'];
+const LEGACY_WEBHOOKS = ['site.changed'];
 
 const PORTED_WEBHOOK_EVENTS = [
   PostAddedEvent,
@@ -77,6 +82,9 @@ const PORTED_WEBHOOK_EVENTS = [
   MemberAddedEvent,
   MemberDeletedEvent,
   MemberEditedEvent,
+  TagAddedEvent,
+  TagDeletedEvent,
+  TagEditedEvent,
 ];
 
 const LISTENER_NAME = 'processWebhookTrigger';
@@ -291,13 +299,14 @@ describe('Webhooks service root', function () {
       toJSON: () => ({}),
     };
 
-    events.emit('tag.added', { attributes: {} }, { importing: true });
+    events.emit('site.changed', { attributes: {} }, { importing: true });
+    bus.emit(TagAddedEvent, { model: stubModel, options: { importing: true } });
     bus.emit(PostAddedEvent, { model: stubModel, options: { importing: true } });
     bus.emit(PostPublishedEvent, { model: stubModel, options: { importing: true } });
     sinon.assert.notCalled(Webhook.findAllByEvent);
 
-    events.emit('tag.added', { attributes: {} });
-    events.emit('tag.added', { attributes: {} }, { importing: false });
+    events.emit('site.changed', { attributes: {} });
+    bus.emit(TagAddedEvent, { model: stubModel, options: { importing: false } });
     bus.emit(PostAddedEvent, { model: stubModel, options: { importing: false } });
     sinon.assert.calledThrice(Webhook.findAllByEvent);
   });
@@ -314,7 +323,7 @@ describe('Webhooks service root', function () {
       assert.equal(ownListeners(eventName).length, 1, eventName);
     }
 
-    events.emit('tag.added', { attributes: {} }, {});
+    events.emit('site.changed', { attributes: {} }, {});
     sinon.assert.calledOnce(Webhook.findAllByEvent);
   });
 
@@ -324,8 +333,10 @@ describe('Webhooks service root', function () {
     const received = receive('/tags');
     const edited = nextEdit();
 
-    loadRoot().listen();
-    events.emit('tag.added', { attributes: {}, _previousAttributes: {} }, {});
+    const root = loadRoot();
+    root.listen();
+    const bus = registerWebhooksOnBus(root);
+    bus.emit(TagAddedEvent, { model: { attributes: {}, _previousAttributes: {} }, options: {} });
 
     const { headers, body } = await received;
     assert.deepEqual(JSON.parse(body), { event: 'tag.added', tag: { current: {}, previous: {} } });
@@ -359,8 +370,10 @@ describe('Webhooks service root', function () {
     const received = receive('/external');
     const edited = nextEdit();
 
-    loadRoot().listen();
-    events.emit('tag.added', { attributes: {}, _previousAttributes: {} }, {});
+    const root = loadRoot();
+    root.listen();
+    const bus = registerWebhooksOnBus(root);
+    bus.emit(TagAddedEvent, { model: { attributes: {}, _previousAttributes: {} }, options: {} });
 
     const { headers } = await received;
     assert.equal(headers['user-agent'], 'Ghost(https://github.com/TryGhost/Ghost)');

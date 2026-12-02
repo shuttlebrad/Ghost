@@ -1,10 +1,4 @@
-const WEBHOOKS = [
-  'site.changed',
-
-  'tag.added',
-  'tag.edited',
-  'tag.deleted',
-];
+const WEBHOOKS = ['site.changed'];
 
 // Registers the webhook dispatch listeners on the model event system. The
 // trigger is built by the composition root (index.js) and injected here so

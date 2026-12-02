@@ -43,6 +43,13 @@ const {
   MemberLabelAttachedEvent,
   MemberLabelDetachedEvent,
 } = require('../../events/member-events');
+const {
+  TagAddedEvent,
+  TagEditedEvent,
+  TagDeletedEvent,
+  TagAttachedEvent,
+  TagDetachedEvent,
+} = require('../../events/tag-events');
 
 const buildModelPayload = (model, options) => ({
   model,
@@ -180,6 +187,26 @@ const PORTED_MODEL_EVENTS = {
   },
   'member.label.detached': {
     event: MemberLabelDetachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'tag.added': {
+    event: TagAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'tag.edited': {
+    event: TagEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'tag.deleted': {
+    event: TagDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'tag.attached': {
+    event: TagAttachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'tag.detached': {
+    event: TagDetachedEvent,
     buildPayload: buildModelPayload,
   },
 };

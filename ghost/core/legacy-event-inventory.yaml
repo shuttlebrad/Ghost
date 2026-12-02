@@ -185,3 +185,5 @@ opaqueFields:
     opaque: 2
   server/models/events/settings-events.ts:
     opaque: 2
+  server/models/events/tag-events.ts:
+    opaque: 2

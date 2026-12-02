@@ -1,4 +1,5 @@
-import domainEvents from '@tryghost/domain-events';
+import type { EventBus } from '#support/events';
+import type * as EventBusModule from '../../../shared/event-bus';
 import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
@@ -70,9 +71,15 @@ const repository = createDatabaseAutomationsRepository({
   fakeWaitHoursMultiplier,
 });
 
+const sharedEventBus: typeof EventBusModule = require('../../../shared/event-bus');
+const automationsEventBus: Pick<EventBus, 'emit'> = {
+  emit: (event, payload, options) =>
+    sharedEventBus.getInstance().emit(event, payload, ...(options === undefined ? [] : [options])),
+};
+
 // NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
 const automationsApi2 = createAutomationsApi2({
-  domainEvents,
+  eventBus: automationsEventBus,
   fakeWaitHoursMultiplier,
   labs,
   repository: createDatabaseAutomationsRepository2({

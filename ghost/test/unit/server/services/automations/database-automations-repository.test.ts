@@ -2900,7 +2900,7 @@ describe('automations repository', function () {
     const createClickApi = () =>
       createAutomationsApi2({
         repository: createDatabaseAutomationsRepository2({ knex }),
-        domainEvents: { dispatch: () => {} },
+        eventBus: { emit: () => {} },
         labs: { isSet: () => true },
         fakeWaitHoursMultiplier: null,
       });

@@ -110,7 +110,7 @@ async function loadRuntime() {
   };
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
   const automationsApi2 = createAutomationsApi2({
-    domainEvents: { dispatch: () => {} },
+    eventBus: { emit: () => {} },
     fakeWaitHoursMultiplier: 1,
     labs: { isSet: () => true },
     repository: createDatabaseAutomationsRepository2({ knex }),

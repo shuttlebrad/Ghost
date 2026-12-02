@@ -50,7 +50,12 @@ describe('Boot event bus wiring', function () {
       handleLocaleEdited: sinon.stub(),
     };
     const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
-    const automationsService = { init: sinon.stub(), handleLabelAdded: sinon.stub() };
+    const automationsService = {
+      init: sinon.stub(),
+      handleAutomationsPoll: sinon.stub(),
+      handleLabelAdded: sinon.stub(),
+      handleWelcomeEmailAutomationPoll: sinon.stub(),
+    };
     const giftService = {
       init() {},
       deliveryService: {},

@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
+import { StartAutomationsPollEvent } from './shared/events/start-automations-poll-event';
 import {
   SegmentAddedEvent,
   SegmentDeletedEvent,
@@ -187,7 +188,9 @@ export interface RegisterInInitDynamicRoutingDependencies {
 }
 
 export interface AutomationsEventHandlers {
+  handleAutomationsPoll(): Promise<void> | void;
   handleLabelAdded(event: LabelAddedToMembersEventPayload): Promise<void>;
+  handleWelcomeEmailAutomationPoll(): Promise<void> | void;
 }
 
 export interface GiftEventHandlers {
@@ -502,6 +505,12 @@ export function registerInInitServices({
 
   eventBus.register(MentionCreatedEvent, {
     afterCommit: [(event) => recommendations.handleMentionCreated(event)],
+  });
+  eventBus.register(StartAutomationsPollEvent, {
+    afterCommit: [
+      () => automationsService.handleAutomationsPoll(),
+      () => automationsService.handleWelcomeEmailAutomationPoll(),
+    ],
   });
   eventBus.register(MilestoneCreatedEvent, {
     afterCommit: [(event) => staffService.handleMilestoneCreated(event)],

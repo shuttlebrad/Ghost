@@ -8,8 +8,10 @@ import type {
   InternalApiKey,
   InternalIntegrationSlug,
 } from '../../../../../core/server/services/internal-keys';
-import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
+import { StartAutomationsPollEvent } from '../../../../../core/shared/events/start-automations-poll-event';
 import * as automationsApi from '../../../../../core/server/services/automations/automations-api';
+import { poll } from '../../../../../core/server/services/automations/poll';
+import { welcomeEmailAutomationPoll } from '../../../../../core/server/services/automations/welcome-email-automation-poll';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 
 vi.mock(
@@ -20,15 +22,30 @@ vi.mock(
   }),
 );
 
+vi.mock('../../../../../core/server/services/automations/poll', () => ({
+  poll: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../../../../core/server/services/automations/welcome-email-automation-poll', () => ({
+  welcomeEmailAutomationPoll: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../../../../core/server/services/member-welcome-emails', () => ({
+  default: { service: {} },
+}));
+
 type InitOptions = Parameters<AutomationsService['init']>[0];
 type DomainEvents = InitOptions['domainEvents'];
 type DomainEventsStub = sinon.SinonStubbedInstance<DomainEvents>;
+type EventBus = InitOptions['eventBus'];
+type EventBusStub = sinon.SinonStubbedInstance<EventBus>;
 type SchedulerAdapter = InitOptions['schedulerAdapter'];
 type SchedulerAdapterStub = sinon.SinonStubbedInstance<SchedulerAdapter>;
 
 describe('automations service', function () {
   let automations: AutomationsService;
   let domainEvents: DomainEventsStub;
+  let eventBus: EventBusStub;
   let schedulerAdapter: SchedulerAdapterStub;
   let initOptions: InitOptions;
 
@@ -40,8 +57,10 @@ describe('automations service', function () {
 
     automations = new AutomationsService();
     domainEvents = {
-      dispatch: sinon.stub(),
       subscribe: sinon.stub(),
+    };
+    eventBus = {
+      emit: sinon.stub(),
     };
     schedulerAdapter = {
       schedule: sinon.stub(),
@@ -49,6 +68,7 @@ describe('automations service', function () {
     };
     initOptions = {
       domainEvents,
+      eventBus,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
       siteUuid: randomUUID(),
@@ -62,30 +82,67 @@ describe('automations service', function () {
   });
 
   describe('init', function () {
-    it('dispatches a StartAutomationsPollEvent', async function () {
+    it('emits a StartAutomationsPollEvent', async function () {
       automations.init(initOptions);
       await flushEventLoop();
-      sinon.assert.calledWith(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
     });
 
-    it('subscribes to StartAutomationsPollEvent', function () {
+    it('does not call domainEvents.subscribe across repeated init calls', function () {
       automations.init(initOptions);
-      sinon.assert.called(domainEvents.subscribe);
-      sinon.assert.calledWith(domainEvents.subscribe, StartAutomationsPollEvent, sinon.match.func);
+      automations.init(initOptions);
+      automations.init(initOptions);
+      automations.init(initOptions);
+      automations.init(initOptions);
+      sinon.assert.notCalled(domainEvents.subscribe);
+    });
+  });
+
+  describe('poll handlers', function () {
+    it('are no-ops before init', async function () {
+      await automations.handleAutomationsPoll();
+      await automations.handleWelcomeEmailAutomationPoll();
+
+      expect(poll).not.toHaveBeenCalled();
+      expect(welcomeEmailAutomationPoll).not.toHaveBeenCalled();
     });
 
-    it('subscribes each poller only once when init is called multiple times', function () {
-      automations.init(initOptions);
-      sinon.assert.calledTwice(domainEvents.subscribe);
+    it('invokes poll and prevents overlapping invocations with one queued follow-up', async function () {
+      const firstRun = Promise.withResolvers<void>();
+      vi.mocked(poll).mockReturnValueOnce(firstRun.promise).mockResolvedValue(undefined);
 
       automations.init(initOptions);
+
+      const call1 = automations.handleAutomationsPoll();
+      const call2 = automations.handleAutomationsPoll();
+      const call3 = automations.handleAutomationsPoll();
+
+      expect(poll).toHaveBeenCalledTimes(1);
+
+      firstRun.resolve();
+      await Promise.all([call1, call2, call3]);
+
+      expect(poll).toHaveBeenCalledTimes(2);
+    });
+
+    it('invokes welcomeEmailAutomationPoll and prevents overlapping invocations with one queued follow-up', async function () {
+      const firstRun = Promise.withResolvers<void>();
+      vi.mocked(welcomeEmailAutomationPoll)
+        .mockReturnValueOnce(firstRun.promise)
+        .mockResolvedValue(undefined);
+
       automations.init(initOptions);
-      automations.init(initOptions);
-      automations.init(initOptions);
-      sinon.assert.calledTwice(domainEvents.subscribe);
+
+      const call1 = automations.handleWelcomeEmailAutomationPoll();
+      const call2 = automations.handleWelcomeEmailAutomationPoll();
+      const call3 = automations.handleWelcomeEmailAutomationPoll();
+
+      expect(welcomeEmailAutomationPoll).toHaveBeenCalledTimes(1);
+
+      firstRun.resolve();
+      await Promise.all([call1, call2, call3]);
+
+      expect(welcomeEmailAutomationPoll).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -107,31 +164,25 @@ describe('automations service', function () {
     beforeEach(async function () {
       automations.init(initOptions);
       await flushEventLoop();
-      domainEvents.dispatch.resetHistory();
+      eventBus.emit.resetHistory();
     });
 
-    it('dispatches a StartAutomationsPollEvent if date is in the past', async function () {
+    it('emits a StartAutomationsPollEvent if date is in the past', async function () {
       const past = new Date(Date.now() - 1000);
       await automations.__testOnlyEnqueuePollAt(past);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
 
       sinon.assert.notCalled(schedulerAdapter.schedule);
     });
 
-    it('dispatches a StartAutomationsPollEvent if date is now', async function () {
+    it('emits a StartAutomationsPollEvent if date is now', async function () {
       const now = new Date('2026-01-01T00:00:00.000Z');
       sinon.useFakeTimers({ now, toFake: ['Date'] });
 
       await automations.__testOnlyEnqueuePollAt(now);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
 
       sinon.assert.notCalled(schedulerAdapter.schedule);
     });
@@ -143,14 +194,11 @@ describe('automations service', function () {
       await automations.__testOnlyEnqueuePollAt(future);
       await clock.tickAsync(999);
 
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
 
       await clock.tickAsync(1);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
     });
 
     it('can schedule a timer for far in the future, avoiding setTimeout limits', async function () {
@@ -162,14 +210,11 @@ describe('automations service', function () {
 
       await clock.tickAsync(thirtyDays - 1);
 
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
 
       await clock.tickAsync(1);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
     });
 
     it('cancels future in-memory timers if the date is sooner than the previous date', async function () {
@@ -181,18 +226,15 @@ describe('automations service', function () {
       await automations.__testOnlyEnqueuePollAt(sooner);
       await clock.tickAsync(4999);
 
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
 
       await clock.tickAsync(1);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
 
       await clock.tickAsync(5000);
 
-      sinon.assert.calledOnce(domainEvents.dispatch);
+      sinon.assert.calledOnce(eventBus.emit);
     });
 
     it("doesn't cancel future in-memory timers if the date is later than a previous date", async function () {
@@ -204,18 +246,15 @@ describe('automations service', function () {
       await automations.__testOnlyEnqueuePollAt(later);
       await clock.tickAsync(4999);
 
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
 
       await clock.tickAsync(1);
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
 
       await clock.tickAsync(5000);
 
-      sinon.assert.calledOnce(domainEvents.dispatch);
+      sinon.assert.calledOnce(eventBus.emit);
     });
 
     it('reaches out to the scheduler for dates in the future', async function () {
@@ -238,10 +277,7 @@ describe('automations service', function () {
         }),
       );
 
-      sinon.assert.neverCalledWith(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.neverCalledWith(eventBus.emit, StartAutomationsPollEvent, {});
     });
 
     it('uses the same idempotency key when requesting the same time', async function () {
@@ -261,22 +297,19 @@ describe('automations service', function () {
   });
 
   describe('rescheduleAll', function () {
-    it('dispatches a fresh StartAutomationsPollEvent', async function () {
+    it('emits a fresh StartAutomationsPollEvent', async function () {
       automations.init(initOptions);
       await flushEventLoop();
-      domainEvents.dispatch.resetHistory();
+      eventBus.emit.resetHistory();
 
       await automations.rescheduleAll();
 
-      sinon.assert.calledOnceWithExactly(
-        domainEvents.dispatch,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
     });
 
     it('is a no-op before init', async function () {
       await automations.rescheduleAll();
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
     });
   });
 });

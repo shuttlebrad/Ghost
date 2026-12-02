@@ -6,8 +6,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { vi } from 'vitest';
 import { Frame } from '@tryghost/api-framework';
-
-import domainEvents from '@tryghost/domain-events';
+import { initTestEventBus } from '../../../utils/event-bus';
 
 type AutomationsApi = typeof import('../../../../core/server/services/automations/automations-api');
 
@@ -24,9 +23,9 @@ vi.mock('../../../../core/server/services/automations/automations-api', async (i
 });
 
 describe('Automations controller', function () {
-  let dispatchStub: sinon.SinonStub;
+  let emitStub: sinon.SinonStub;
   let automationsController: (typeof import('../../../../core/server/api/endpoints/automations'))['controller'];
-  let StartAutomationsPollEvent: (typeof import('../../../../core/server/services/automations/events/start-automations-poll-event'))['StartAutomationsPollEvent'];
+  let StartAutomationsPollEvent: (typeof import('../../../../core/shared/events/start-automations-poll-event'))['StartAutomationsPollEvent'];
   let automationsApi: AutomationsApi;
   let labs: { isSet: (flag: string) => boolean };
 
@@ -37,7 +36,7 @@ describe('Automations controller', function () {
     ({ controller: automationsController } =
       await import('../../../../core/server/api/endpoints/automations'));
     ({ StartAutomationsPollEvent } =
-      await import('../../../../core/server/services/automations/events/start-automations-poll-event'));
+      await import('../../../../core/shared/events/start-automations-poll-event'));
     automationsApi = await import('../../../../core/server/services/automations/automations-api');
     // @ts-expect-error This module lacks type definitions.
     labs = (await import('../../../../core/shared/labs')).default;
@@ -50,7 +49,8 @@ describe('Automations controller', function () {
   });
 
   beforeEach(function () {
-    dispatchStub = sinon.stub(domainEvents, 'dispatch');
+    const bus = initTestEventBus();
+    emitStub = sinon.stub(bus, 'emit');
   });
 
   afterEach(function () {
@@ -262,13 +262,10 @@ describe('Automations controller', function () {
   });
 
   describe('poll', function () {
-    it('dispatches a StartAutomationsPollEvent', function () {
+    it('emits a StartAutomationsPollEvent', function () {
       const result = automationsController.poll.query();
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartAutomationsPollEvent, {});
       assert.equal(result, undefined);
     });
   });

@@ -12,15 +12,8 @@ domainEvents:
   server/api/endpoints/gifts.js:
     imports: 1
     dispatch: 2
-  server/services/automations/automations-api-2.ts:
-    typeImports: 1
-    dispatch: 1
-  server/services/automations/automations-api.ts:
-    imports: 1
   server/services/automations/service.ts:
     typeImports: 1
-    dispatch: 1
-    subscribe: 2
   server/services/email-analytics/index.ts:
     typeImports: 1
   server/services/gifts/gift-delivery-service.ts:
@@ -57,6 +50,9 @@ eventBusAccessors:
     imports: 1
     getInstance: 1
   server/models/member.js:
+    imports: 1
+    getInstance: 1
+  server/services/automations/automations-api.ts:
     imports: 1
     getInstance: 1
   server/web/parent/middleware/emit-events.js:

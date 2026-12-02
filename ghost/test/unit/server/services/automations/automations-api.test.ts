@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
 import { vi } from 'vitest';
-import domainEvents from '@tryghost/domain-events';
 
 import {
   EMPTY_EMAIL_LEXICAL,
   NON_EMPTY_EMAIL_LEXICAL,
 } from '../../../../utils/automations-fixtures';
+import { initTestEventBus } from '../../../../utils/event-bus';
 
 const { repositoryAdd, repositoryEdit } = vi.hoisted(() => ({
   repositoryAdd: vi.fn(),
@@ -70,7 +70,7 @@ const buildEdge = (source: Readonly<{ id: string }>, target: Readonly<{ id: stri
 
 describe('automations API', function () {
   let automationsApi: typeof import('../../../../../core/server/services/automations/automations-api');
-  let StartAutomationsPollEvent: (typeof import('../../../../../core/server/services/automations/events/start-automations-poll-event'))['StartAutomationsPollEvent'];
+  let StartAutomationsPollEvent: (typeof import('../../../../../core/shared/events/start-automations-poll-event'))['StartAutomationsPollEvent'];
 
   beforeAll(async function () {
     // vi.mock only reaches modules loaded after it, and another file in this
@@ -79,7 +79,7 @@ describe('automations API', function () {
     automationsApi =
       await import('../../../../../core/server/services/automations/automations-api');
     ({ StartAutomationsPollEvent } =
-      await import('../../../../../core/server/services/automations/events/start-automations-poll-event'));
+      await import('../../../../../core/shared/events/start-automations-poll-event'));
   });
 
   afterAll(function () {
@@ -461,15 +461,13 @@ describe('automations API', function () {
   });
 
   describe('requestPoll', function () {
-    it('dispatches a "start automations poll" event', function () {
-      const dispatchStub = sinon.stub(domainEvents, 'dispatch');
+    it('emits a "start automations poll" event', function () {
+      const bus = initTestEventBus();
+      const emitStub = sinon.stub(bus, 'emit');
 
       automationsApi.requestPoll();
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartAutomationsPollEvent, {});
     });
   });
 });

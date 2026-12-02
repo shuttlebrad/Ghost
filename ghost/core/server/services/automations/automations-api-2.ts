@@ -1,4 +1,4 @@
-import type DomainEvents from '@tryghost/domain-events';
+import type { EventBus } from '#support/events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
@@ -16,7 +16,7 @@ import type {
   TrackEmailClickedOptions,
 } from './automations-repository-2';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
-import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
+import { StartAutomationsPollEvent } from '../../../shared/events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
 type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
@@ -35,18 +35,18 @@ const hashEnrollment = (
  * NOTE: `createAutomationsApi2` will soon replace the existing automations API. See NY-1704.
  */
 export const createAutomationsApi2 = <RepositoryTransaction>({
-  domainEvents,
+  eventBus,
   fakeWaitHoursMultiplier,
   labs,
   repository,
 }: Readonly<{
-  domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
+  eventBus: Pick<EventBus, 'emit'>;
   fakeWaitHoursMultiplier: null | number;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
 }>) => {
   const requestPoll = (): void => {
-    domainEvents.dispatch(StartAutomationsPollEvent.create());
+    eventBus.emit(StartAutomationsPollEvent, {});
   };
 
   return {

@@ -19,7 +19,7 @@ const {
 } = require('../../../../../shared/events/label-added-to-members-event');
 const {
   StartAutomationsPollEvent,
-} = require('../../../automations/events/start-automations-poll-event');
+} = require('../../../../../shared/events/start-automations-poll-event');
 const { MEMBER_WELCOME_EMAIL_SLUGS } = require('../../../member-welcome-emails/constants');
 const db = require('../../../../data/db');
 const { AttributionColumns } = require('../../../../lib/db-types/attribution');
@@ -382,7 +382,7 @@ module.exports = class MemberRepository {
       options,
     );
 
-    this.dispatchEvent(StartAutomationsPollEvent.create(), options);
+    this._eventBus.emit(StartAutomationsPollEvent, {}, { transacting: options?.transacting });
   }
 
   /**

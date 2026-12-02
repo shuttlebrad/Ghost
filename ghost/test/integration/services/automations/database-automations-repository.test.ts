@@ -22,7 +22,7 @@ describe('database automations repository', function () {
       repository: createDatabaseAutomationsRepository2({ knex }),
       fakeWaitHoursMultiplier: null,
       labs: { isSet: () => true },
-      domainEvents: { dispatch: () => {} },
+      eventBus: { emit: () => {} },
     });
 
   async function insertAutomation({

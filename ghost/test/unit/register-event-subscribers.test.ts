@@ -120,6 +120,7 @@ import {
   MilestoneCreatedEvent,
   type MilestoneCreatedEventPayload,
 } from '../../core/server/services/milestones/milestone-created-event';
+import { StartAutomationsPollEvent } from '../../core/shared/events/start-automations-poll-event';
 import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
@@ -212,7 +213,9 @@ function createInitServicesDeps<
 >(overrides: TOverrides = {} as TOverrides) {
   const deps = {
     automationsService: {
+      handleAutomationsPoll: sinon.stub().resolves(),
       handleLabelAdded: sinon.stub().resolves(),
+      handleWelcomeEmailAutomationPoll: sinon.stub().resolves(),
     },
     emailSuppressionList: {
       handleEmailBounced: sinon.stub().resolves(),
@@ -1571,6 +1574,27 @@ describe('register-event-subscribers', function () {
     );
   });
 
+  it('registers StartAutomationsPollEvent handlers in order', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    eventBus.emit(StartAutomationsPollEvent, {});
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(deps.automationsService.handleAutomationsPoll);
+    sinon.assert.calledOnceWithExactly(deps.automationsService.handleWelcomeEmailAutomationPoll);
+    sinon.assert.callOrder(
+      deps.automationsService.handleAutomationsPoll,
+      deps.automationsService.handleWelcomeEmailAutomationPoll,
+    );
+  });
+
   it(
     'accounts for every defined typed event in registration or the explicit no-subscriber list',
     { timeout: 15000 },
@@ -1580,6 +1604,7 @@ describe('register-event-subscribers', function () {
       const definedNames = definedEvents.map((def) => def.name!);
       assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
       assert.ok(definedNames.includes('email.suppressed'));
+      assert.ok(definedNames.includes('automations.poll_requested'));
       assert.ok(definedNames.includes('email.bounced'));
       assert.ok(definedNames.includes('email.opened'));
       assert.ok(definedNames.includes('email.spam_complained'));

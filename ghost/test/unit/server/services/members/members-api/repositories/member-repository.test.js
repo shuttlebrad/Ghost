@@ -5,6 +5,9 @@ const DomainEvents = require('@tryghost/domain-events');
 const {
   LabelAddedToMembersEvent,
 } = require('../../../../../../../core/shared/events/label-added-to-members-event');
+const {
+  StartAutomationsPollEvent,
+} = require('../../../../../../../core/shared/events/start-automations-poll-event');
 const logging = require('@tryghost/logging');
 const labs = require('../../../../../../../core/shared/labs');
 const MemberRepository = require('../../../../../../../core/server/services/members/members-api/repositories/member-repository');
@@ -106,6 +109,7 @@ describe('MemberRepository', function () {
   let stripeAPIService;
   let tokenService;
   let labsIsSet;
+  let eventBus;
 
   /**
    * @param {Partial<Record<keyof ConstructorParameters<typeof MemberRepository>[0], any>>} overrides
@@ -113,6 +117,7 @@ describe('MemberRepository', function () {
    */
   const buildRepo = (overrides = {}) =>
     new MemberRepository({
+      eventBus,
       Automation,
       Member,
       MemberCancelEvent,
@@ -135,12 +140,12 @@ describe('MemberRepository', function () {
       metafieldValues: { getValuesFor: async () => undefined },
       stripeAPIService,
       tokenService,
-      eventBus: { emit: sinon.stub() },
       ...overrides,
     });
 
   beforeEach(function () {
     labsIsSet = sinon.stub(labs, 'isSet').returns(false);
+    eventBus = { emit: sinon.stub() };
 
     mockOfferRedemption = {
       add: sinon.stub().resolves(),
@@ -1502,6 +1507,13 @@ describe('MemberRepository', function () {
         assert.equal(runCall.step_started_at, null);
         assert.equal(runCall.step_attempts, 0);
         assert.equal(runCall.exit_reason, null);
+        sinon.assert.calledOnce(eventBus.emit.withArgs(StartAutomationsPollEvent));
+        sinon.assert.calledWithExactly(
+          eventBus.emit,
+          StartAutomationsPollEvent,
+          {},
+          { transacting: sinon.match.object },
+        );
       });
 
       it('does NOT create automation run when the automations labs flag is enabled', async function () {
@@ -1938,6 +1950,13 @@ describe('MemberRepository', function () {
         assert.equal(runCall.step_started_at, null);
         assert.equal(runCall.step_attempts, 0);
         assert.equal(runCall.exit_reason, null);
+        sinon.assert.calledOnce(eventBus.emit.withArgs(StartAutomationsPollEvent));
+        sinon.assert.calledWithExactly(
+          eventBus.emit,
+          StartAutomationsPollEvent,
+          {},
+          { transacting: sinon.match.object },
+        );
       });
 
       it('does NOT create automation run when the automations labs flag is enabled', async function () {

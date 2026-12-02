@@ -32,6 +32,9 @@ const {
   mockManager,
 }: typeof import('../../utils/e2e-framework') = require('../../utils/e2e-framework');
 const MailgunClient = require('../../../core/server/lib/mailgun/mailgun-client');
+const {
+  getEventBusForTests,
+}: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 
 const HOUR_MS = 60 * 60 * 1000;
 const AUTOMATION_EMAIL_REPLY_TO = 'support@example.com';
@@ -68,6 +71,7 @@ async function runSchedulerPoll() {
     .expectStatus(204)
     .expectEmptyBody();
   await DomainEvents.allSettled();
+  await getEventBusForTests().allSettled();
 }
 
 async function upsertEmailDesignSetting({
@@ -211,6 +215,7 @@ async function runAutomationForFreeMember(automation: Automation, email: string)
     assert.equal(member.get('status'), 'free');
 
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     for (const action of automation.actions) {
       if (action.type === 'wait') {
@@ -250,6 +255,7 @@ describe('automations', function () {
 
   afterEach(async function () {
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     sinon.restore();
     mockManager.restore();
     await cleanupAutomationsFixture();
@@ -362,6 +368,7 @@ describe('automations', function () {
     assert.equal(member.get('status'), 'free');
 
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     await runSchedulerPoll();
 
     assert.equal(getAutomationEmailSends().length, 0);
@@ -382,6 +389,7 @@ describe('automations', function () {
     assert.equal(member.get('status'), 'free');
 
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     await updateAutomation(automation, { status: 'inactive' });
 
     const clock = mockSystemTime(new Date());
@@ -410,6 +418,7 @@ describe('automations', function () {
     });
     assert.equal(member.get('status'), 'free');
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     await db.knex('members').where('id', member.id).update({
       status: 'paid',
@@ -559,6 +568,7 @@ describe('automations', function () {
         .header('stripe-signature', signature)
         .expectStatus(200);
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
     }
 
     async function getPaidAutomation() {

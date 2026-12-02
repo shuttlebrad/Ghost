@@ -1,5 +1,6 @@
 import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
+import type { EventBus } from '#support/events';
 import type { InternalKeys } from '../internal-keys';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
@@ -14,13 +15,14 @@ import logging from '@tryghost/logging';
 import type { LabelAddedToMembersEventPayload } from '../../../shared/events/label-added-to-members-event';
 // @ts-expect-error This module currently lacks type definitions.
 import emailAnalyticsJobs from '../email-analytics/jobs';
-import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
+import { StartAutomationsPollEvent } from '../../../shared/events/start-automations-poll-event';
 import { welcomeEmailAutomationPoll } from './welcome-email-automation-poll';
 import memberWelcomeEmails from '../member-welcome-emails';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
-  domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
+  domainEvents: Pick<typeof DomainEvents, 'subscribe'>;
+  eventBus: Pick<EventBus, 'emit'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
   siteUuid: unknown;
@@ -31,9 +33,12 @@ const scheduleAutomationEmailAnalyticsJob = () =>
 
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
+  #poll: undefined | (() => Promise<void>);
+  #welcomeEmailPoll: undefined | (() => Promise<void>);
 
   init({
-    domainEvents,
+    domainEvents: _domainEvents,
+    eventBus,
     apiUrl,
     schedulerAdapter,
     internalKeys,
@@ -46,7 +51,7 @@ export class AutomationsService {
 
     // If we don't get a valid site UUID for some reason, compute jitter with the API URL.
     const siteIdentifier = typeof siteUuid === 'string' && siteUuid.length ? siteUuid : apiUrl;
-    const enqueuePollNow = () => domainEvents.dispatch(StartAutomationsPollEvent.create());
+    const enqueuePollNow = () => eventBus.emit(StartAutomationsPollEvent, {});
 
     const soonestTimer = new SoonestTimer(enqueuePollNow);
 
@@ -98,33 +103,35 @@ export class AutomationsService {
       }
     };
 
-    domainEvents.subscribe(
-      StartAutomationsPollEvent,
-      oneAtATime(() =>
-        poll({
-          automationsApi,
-          memberWelcomeEmailService: memberWelcomeEmails.service,
-          scheduleAutomationEmailAnalyticsJob,
-          enqueueAnotherPollAt: enqueuePollAt,
-        }),
-      ),
+    this.#poll = oneAtATime(() =>
+      poll({
+        automationsApi,
+        memberWelcomeEmailService: memberWelcomeEmails.service,
+        scheduleAutomationEmailAnalyticsJob,
+        enqueueAnotherPollAt: enqueuePollAt,
+      }),
     );
 
-    domainEvents.subscribe(
-      StartAutomationsPollEvent,
-      oneAtATime(() =>
-        welcomeEmailAutomationPoll({
-          memberWelcomeEmailService: memberWelcomeEmails.service,
-          enqueueAnotherPollAt: enqueuePollAt,
-        }),
-      ),
+    this.#welcomeEmailPoll = oneAtATime(() =>
+      welcomeEmailAutomationPoll({
+        memberWelcomeEmailService: memberWelcomeEmails.service,
+        enqueueAnotherPollAt: enqueuePollAt,
+      }),
     );
+
+    this.#enqueuePollAt = enqueuePollAt;
 
     schedulerAdapter.register(this);
 
     enqueuePollNow();
+  }
 
-    this.#enqueuePollAt = enqueuePollAt;
+  handleAutomationsPoll(): Promise<void> | void {
+    return this.#poll?.();
+  }
+
+  handleWelcomeEmailAutomationPoll(): Promise<void> | void {
+    return this.#welcomeEmailPoll?.();
   }
 
   async handleLabelAdded(event: LabelAddedToMembersEventPayload): Promise<void> {

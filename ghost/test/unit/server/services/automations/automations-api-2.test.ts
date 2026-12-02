@@ -8,7 +8,7 @@ import type {
   RunStepToInsert,
   RunToInsert,
 } from '../../../../../core/server/services/automations/automations-repository-2';
-import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
+import { StartAutomationsPollEvent } from '../../../../../core/shared/events/start-automations-poll-event';
 import {
   createTestAutomationsRepository2,
   type TestAutomationsRepositoryConnection,
@@ -18,9 +18,9 @@ import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
 type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
 
 describe('automations API', function () {
-  const createTestDomainEvents = () => ({
-    dispatch: () => {
-      throw new Error('domainEvents.dispatch should not be called');
+  const createTestEventBus = () => ({
+    emit: () => {
+      throw new Error('eventBus.emit should not be called');
     },
   });
   const createFakeLabs = (isAutomationsEnabled: boolean, isLeadMagnetsEnabled = true) => ({
@@ -33,7 +33,7 @@ describe('automations API', function () {
     > = {},
   ) =>
     createAutomationsApi2({
-      domainEvents: createTestDomainEvents(),
+      eventBus: createTestEventBus(),
       fakeWaitHoursMultiplier: null,
       labs: createFakeLabs(true),
       repository: createTestAutomationsRepository2(),
@@ -118,7 +118,7 @@ describe('automations API', function () {
     type FirstAction = Awaited<ReturnType<Repository['findFirstActionRevisions']>>[number];
 
     let repository: ReturnType<typeof createTestAutomationsRepository2>;
-    let domainEvents: { dispatch: ReturnType<typeof vi.fn<(event: unknown) => unknown>> };
+    let eventBus: { emit: ReturnType<typeof vi.fn<(...args: unknown[]) => unknown>> };
     let event: Extract<
       Parameters<ReturnType<typeof createApi>['notify']>[0],
       { eventName: 'membership_started' }
@@ -144,7 +144,7 @@ describe('automations API', function () {
       firstActions = [];
       runs = [];
       steps = [];
-      domainEvents = { dispatch: vi.fn<(event: unknown) => unknown>() };
+      eventBus = { emit: vi.fn<(...args: unknown[]) => unknown>() };
       event = {
         eventName: 'membership_started',
         source: 'member',
@@ -179,7 +179,7 @@ describe('automations API', function () {
       const api = createApi({
         labs: createFakeLabs(false),
         repository: { ...repository, withTransaction },
-        domainEvents,
+        eventBus,
       });
 
       await api.notify(event);
@@ -197,7 +197,7 @@ describe('automations API', function () {
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('ignores label additions before opening a transaction when lead magnets are disabled', async function () {
@@ -205,7 +205,7 @@ describe('automations API', function () {
       const api = createApi({
         labs: createFakeLabs(true, false),
         repository: { ...repository, withTransaction },
-        domainEvents,
+        eventBus,
       });
 
       await api.notify({
@@ -216,7 +216,7 @@ describe('automations API', function () {
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('still processes membership events when only lead magnets are disabled', async function () {
@@ -253,7 +253,7 @@ describe('automations API', function () {
         });
 
         expect(withTransaction).not.toHaveBeenCalled();
-        expect(domainEvents.dispatch).not.toHaveBeenCalled();
+        expect(eventBus.emit).not.toHaveBeenCalled();
       },
     );
 
@@ -265,7 +265,7 @@ describe('automations API', function () {
       await api.notify({ ...event, memberStatus: 'paid', previousMemberStatus: 'gift' });
 
       expect(withTransaction).not.toHaveBeenCalled();
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('does not start tier-change automations for unchanged tiers, free memberships, or changes to or from complimentary memberships', async function () {
@@ -284,7 +284,7 @@ describe('automations API', function () {
       await api.notify({ ...changed, memberStatus: 'comped' });
 
       expect(withTransaction).not.toHaveBeenCalled();
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('matches gift signups against paid automations', async function () {
@@ -346,7 +346,7 @@ describe('automations API', function () {
           insertRuns,
           insertRunSteps,
         },
-        domainEvents,
+        eventBus,
       });
       await api.notify(event);
       expect(fetchAndLockMembers).toHaveBeenCalledBefore(findFirstActionRevisions);
@@ -359,7 +359,7 @@ describe('automations API', function () {
       const wait = createFirstAction();
       const email: FirstAction = { ...createFirstAction(), type: 'send_email' };
       firstActions = [wait, email];
-      const api = createApi({ repository, domainEvents });
+      const api = createApi({ repository, eventBus });
 
       await api.notify(event);
 
@@ -394,16 +394,14 @@ describe('automations API', function () {
         },
       ]);
       expect(new Set([...runs, ...steps].map((row) => row.id)).size).toBe(4);
-      expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
-        expect.any(StartAutomationsPollEvent),
-      );
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(StartAutomationsPollEvent, {});
     });
 
     it.each(['membership_started', 'paid_subscription_changed'] as const)(
       'reads the member email for %s events',
       async function (eventName) {
         firstActions = [createFirstAction()];
-        const api = createApi({ repository, domainEvents });
+        const api = createApi({ repository, eventBus });
         await api.notify({
           ...event,
           eventName,
@@ -436,7 +434,7 @@ describe('automations API', function () {
             fetchAndLockMembers: () => members,
             findFirstActionRevisions,
           },
-          domainEvents,
+          eventBus,
         });
 
         await api.notify({
@@ -482,9 +480,7 @@ describe('automations API', function () {
               run.automation_id === wait.automation_id ? new Date('2026-01-02T05:04:05Z') : now,
           })),
         );
-        expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
-          expect.any(StartAutomationsPollEvent),
-        );
+        expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(StartAutomationsPollEvent, {});
       },
     );
 
@@ -494,7 +490,7 @@ describe('automations API', function () {
       });
       const api = createApi({
         repository: { ...repository, withTransaction },
-        domainEvents,
+        eventBus,
       });
       await api.notify({
         eventName: 'label_added',
@@ -504,7 +500,7 @@ describe('automations API', function () {
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('does not trigger when label has no matching automations', async function () {
@@ -514,7 +510,7 @@ describe('automations API', function () {
           ...repository,
           fetchAndLockMembers: () => [{ id: 'member', email: 'member@example.com' }],
         },
-        domainEvents,
+        eventBus,
       });
       await api.notify({
         eventName: 'label_added',
@@ -524,14 +520,14 @@ describe('automations API', function () {
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('does not trigger when label members are missing', async function () {
       firstActions = [createFirstAction()];
       const api = createApi({
         repository: { ...repository, fetchAndLockMembers: () => [] },
-        domainEvents,
+        eventBus,
       });
       await api.notify({
         eventName: 'label_added',
@@ -541,7 +537,7 @@ describe('automations API', function () {
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it.each(['free', 'paid'] as const)(
@@ -551,7 +547,7 @@ describe('automations API', function () {
         const findFirstActionRevisions = vi.fn().mockReturnValue([]);
         const api = createApi({
           repository: { ...repository, findFirstActionRevisions },
-          domainEvents,
+          eventBus,
         });
 
         await api.notify({ ...event, memberStatus, memberTierIds });
@@ -575,7 +571,7 @@ describe('automations API', function () {
           member_id: event.memberId,
         },
       ];
-      const api = createApi({ repository, domainEvents });
+      const api = createApi({ repository, eventBus });
 
       await api.notify(event);
 
@@ -584,9 +580,7 @@ describe('automations API', function () {
       expect(steps).toHaveLength(1);
       expect(steps[0]?.automation_action_revision_id).toBe(available.automation_action_revision_id);
       expect(steps[0]?.automation_run_id).toBe(runs[1]?.id);
-      expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
-        expect.any(StartAutomationsPollEvent),
-      );
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(StartAutomationsPollEvent, {});
     });
 
     it('skips "paid subscription changed" automations when the member has already entered that automation', async function () {
@@ -594,7 +588,7 @@ describe('automations API', function () {
       const findFirstActionRevisions = vi.fn(() => firstActions);
       const api = createApi({
         repository: { ...repository, findFirstActionRevisions },
-        domainEvents,
+        eventBus,
         labs: { isSet: (flag: string) => flag === 'automations' },
       });
       const changed = {
@@ -618,18 +612,18 @@ describe('automations API', function () {
     });
 
     it('inserts no runs or steps when there are no matching automations', async function () {
-      const api = createApi({ repository, domainEvents });
+      const api = createApi({ repository, eventBus });
 
       await api.notify(event);
 
       expect(runs).toHaveLength(0);
       expect(steps).toHaveLength(0);
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
 
     it('applies the fake wait-hours multiplier when scheduling a wait action', async function () {
       firstActions = [createFirstAction()];
-      const api = createApi({ repository, domainEvents, fakeWaitHoursMultiplier: 100 });
+      const api = createApi({ repository, eventBus, fakeWaitHoursMultiplier: 100 });
 
       await api.notify(event);
 
@@ -653,12 +647,12 @@ describe('automations API', function () {
             throw failure;
           },
         },
-        domainEvents,
+        eventBus,
       });
 
       await expect(api.notify(event)).rejects.toBe(failure);
 
-      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+      expect(eventBus.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -769,15 +763,13 @@ describe('automations API', function () {
   });
 
   alphabeticalDescribe('requestPoll', function () {
-    it('dispatches a "start automations poll" event', function () {
-      const domainEvents = { dispatch: vi.fn<(event: unknown) => unknown>() };
-      const api = createApi({ domainEvents });
+    it('emits a "start automations poll" event', function () {
+      const eventBus = { emit: vi.fn<(...args: unknown[]) => unknown>() };
+      const api = createApi({ eventBus });
 
       api.requestPoll();
 
-      expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
-        expect.any(StartAutomationsPollEvent),
-      );
+      expect(eventBus.emit).toHaveBeenCalledExactlyOnceWith(StartAutomationsPollEvent, {});
     });
   });
 

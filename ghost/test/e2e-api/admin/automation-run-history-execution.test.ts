@@ -74,7 +74,7 @@ describe('Automation run history from the execution', function () {
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       fakeWaitHoursMultiplier: null,
       labs: { isSet: () => true },
-      domainEvents: { dispatch: () => {} },
+      eventBus: { emit: () => {} },
     });
     pollOptions = {
       automationsApi: {

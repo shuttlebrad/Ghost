@@ -10,7 +10,6 @@ import nock from 'nock';
 import TinybirdServiceWrapper from '../../../core/server/services/tinybird';
 import settingsCache from '../../../core/shared/settings-cache';
 import configUtils from '../../utils/config-utils';
-import domainEvents from '@tryghost/domain-events';
 import ObjectId from 'bson-objectid';
 // @ts-expect-error Module has no type declarations.
 import models from '../../../core/server/models';
@@ -35,10 +34,10 @@ import {
 // Native constructor must match event instances emitted by CommonJS server modules.
 const {
   StartAutomationsPollEvent,
-}: typeof import('../../../core/server/services/automations/events/start-automations-poll-event') =
-  createRequire(__filename)(
-    '../../../core/server/services/automations/events/start-automations-poll-event',
-  );
+}: typeof import('../../../core/shared/events/start-automations-poll-event') = createRequire(
+  __filename,
+)('../../../core/shared/events/start-automations-poll-event');
+const { getEventBus }: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 
 type AutomationAction = {
   id: string;
@@ -2344,10 +2343,10 @@ describe('Automations API', function () {
   });
 
   describe('poll', function () {
-    let dispatchStub: sinon.SinonStub;
+    let emitStub: sinon.SinonStub;
 
     beforeEach(function () {
-      dispatchStub = sinon.stub(domainEvents, 'dispatch');
+      emitStub = sinon.stub(getEventBus(), 'emit');
     });
 
     it('does not poll when request lacks a token', async function () {
@@ -2368,7 +2367,7 @@ describe('Automations API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('does not poll when request token is invalid', async function () {
@@ -2394,7 +2393,7 @@ describe('Automations API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('triggers a poll with a valid scheduler integration token', async function () {
@@ -2408,10 +2407,7 @@ describe('Automations API', function () {
           etag: anyEtag,
         });
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartAutomationsPollEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartAutomationsPollEvent, {});
     });
   });
 });

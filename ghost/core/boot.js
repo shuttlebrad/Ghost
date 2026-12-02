@@ -609,6 +609,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
 
   automationsService.init({
     domainEvents,
+    eventBus,
     apiUrl,
     schedulerAdapter,
     internalKeys,

@@ -69,7 +69,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Production init returns before its first poll. Poll behavior belongs to
   // the automations tests, not this boot orchestration harness.
   const automations = sinon.stub();
-  const automationsService = { init: automations, handleLabelAdded: sinon.stub() };
+  const automationsService = {
+    init: automations,
+    handleAutomationsPoll: sinon.stub(),
+    handleLabelAdded: sinon.stub(),
+    handleWelcomeEmailAutomationPoll: sinon.stub(),
+  };
   const reschedule = sinon.stub().resolves();
   const postScheduling = {
     handleScheduled: sinon.stub(),

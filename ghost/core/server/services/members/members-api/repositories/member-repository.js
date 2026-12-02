@@ -6,10 +6,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const {
   SubscriptionActivatedEvent,
   MemberCreatedEvent,
-  SubscriptionCreatedEvent,
-  MemberSubscribeEvent,
   SubscriptionCancelledEvent,
-  OfferRedemptionEvent,
 } = require('../../../../../shared/events');
 const ObjectId = require('bson-objectid').default;
 const { NotFoundError } = require('@tryghost/errors');
@@ -200,7 +197,6 @@ module.exports = class MemberRepository {
   /**
    * Records that a subscription redeemed an offer, once: Stripe can deliver the same
    * subscription update more than once, so a redemption already recorded is left alone.
-   * A new redemption sends `OfferRedemptionEvent` once the change commits.
    *
    * @param {{memberId: string, subscriptionId: string, offerId: string, createdAt?: Date}} redemption
    * @param {object} [options] joins `options.transacting` when given
@@ -222,10 +218,6 @@ module.exports = class MemberRepository {
         created_at: createdAt ?? new Date(),
       },
       transacting,
-    );
-    this.dispatchEvent(
-      OfferRedemptionEvent.create({ memberId, subscriptionId, offerId }, createdAt),
-      options,
     );
   }
 
@@ -694,19 +686,6 @@ module.exports = class MemberRepository {
       );
     }
 
-    if (newsletters && newsletters.length > 0) {
-      this.dispatchEvent(
-        MemberSubscribeEvent.create(
-          {
-            memberId: member.id,
-            source: source,
-          },
-          eventData.created_at,
-        ),
-        options,
-      );
-    }
-
     // For paid members created via stripe checkout webhook event, link subscription
     if (stripeCustomer) {
       await this.upsertCustomer({
@@ -1057,19 +1036,6 @@ module.exports = class MemberRepository {
           subscribed: false,
           source,
         },
-        sharedOptions,
-      );
-    }
-
-    if (newslettersToAdd.length > 0 || newslettersToRemove.length > 0) {
-      this.dispatchEvent(
-        MemberSubscribeEvent.create(
-          {
-            memberId: member.id,
-            source: source,
-          },
-          member.updated_at,
-        ),
         sharedOptions,
       );
     }
@@ -1810,30 +1776,18 @@ module.exports = class MemberRepository {
       const source = this._resolveContextSource(context);
       const attribution = startAttribution(data.attribution, description);
 
-      const subscriptionCreatedEvent = SubscriptionCreatedEvent.create({
-        source,
-        tierId: ghostProduct?.get('id'),
-        memberId: memberModel.id,
-        subscriptionId: subscriptionToRecord.get('id'),
-        offerId: offerId,
-        attribution: attribution,
-        batchId: options.batch_id,
-      });
-
       // Saved with the subscription, as the member's created record is, so a read
       // straight after already shows where the subscription came from.
       await this._SubscriptionCreatedEvent.add(
         {
           member_id: memberModel.id,
           subscription_id: subscriptionToRecord.get('id'),
-          created_at: subscriptionCreatedEvent.timestamp,
+          created_at: new Date(),
           batch_id: options.batch_id ?? null,
           ...AttributionColumns.parse(attribution),
         },
         options,
       );
-
-      this.dispatchEvent(subscriptionCreatedEvent, options);
 
       if (offerId) {
         await this.recordOfferRedemption(

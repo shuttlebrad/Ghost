@@ -8,7 +8,6 @@ const {
 const logging = require('@tryghost/logging');
 const labs = require('../../../../../../../core/shared/labs');
 const MemberRepository = require('../../../../../../../core/server/services/members/members-api/repositories/member-repository');
-const { SubscriptionCreatedEvent } = require('../../../../../../../core/shared/events');
 
 const {
   StripeSubscription,
@@ -716,7 +715,6 @@ describe('MemberRepository', function () {
 
   describe('linkSubscription', function () {
     let description;
-    let subscriptionCreatedNotifySpy;
 
     afterEach(function () {
       sinon.restore();
@@ -724,7 +722,6 @@ describe('MemberRepository', function () {
 
     beforeEach(async function () {
       sinon.stub(MemberRepository.prototype, '_updateCurrentSubscription').resolves();
-      subscriptionCreatedNotifySpy = sinon.spy();
 
       description = describedSubscription();
 
@@ -794,7 +791,7 @@ describe('MemberRepository', function () {
     describe('incomplete subscriptions', function () {
       let repo;
       let storedSubscription;
-      let dispatch;
+      let SubscriptionCreatedEventModel;
 
       const toModel = (attributes) => ({
         id: attributes.id,
@@ -803,6 +800,7 @@ describe('MemberRepository', function () {
 
       beforeEach(function () {
         storedSubscription = null;
+        SubscriptionCreatedEventModel = { add: sinon.stub().resolves() };
         StripeCustomerSubscription.add.callsFake(async (attributes) => {
           storedSubscription = { ...attributes, id: 'local_subscription_id' };
           return toModel(storedSubscription);
@@ -817,11 +815,10 @@ describe('MemberRepository', function () {
             .find((call) => call.args[0].type === 'created');
           return created ? toModel(created.args[0]) : null;
         });
-        repo = buildRepo();
+        repo = buildRepo({ SubscriptionCreatedEvent: SubscriptionCreatedEventModel });
         sinon
           .stub(repo, 'getSubscriptionByStripeID')
           .callsFake(async () => (storedSubscription ? toModel(storedSubscription) : null));
-        dispatch = sinon.stub(repo, 'dispatchEvent');
       });
 
       async function link(status) {
@@ -843,13 +840,6 @@ describe('MemberRepository', function () {
         );
       }
 
-      function createdEvents() {
-        return dispatch
-          .getCalls()
-          .map((call) => call.args[0])
-          .filter((event) => event instanceof SubscriptionCreatedEvent);
-      }
-
       // webhooks.test.js pins the conversion when an incomplete subscription becomes active.
       for (const status of ['trialing', 'past_due', 'unpaid']) {
         it(`records a single attributed conversion when incomplete becomes ${status}`, async function () {
@@ -862,21 +852,20 @@ describe('MemberRepository', function () {
           assert.equal(activity.type, 'created');
           assert.equal(activity.from_plan, null);
           assert.equal(activity.mrr_delta, status === 'trialing' ? 0 : 500);
-          assert.equal(createdEvents().length, 1);
-          assert.equal(createdEvents()[0].data.subscriptionId, 'local_subscription_id');
-          assert.deepEqual(createdEvents()[0].data.attribution, {
-            id: 'post_id',
-            url: '/original-post/',
-            type: 'post',
-            referrerSource: 'Google',
-            referrerMedium: null,
-            referrerUrl: null,
-            utmSource: null,
-            utmMedium: null,
-            utmCampaign: 'summer',
-            utmTerm: null,
-            utmContent: null,
-          });
+          sinon.assert.calledOnce(SubscriptionCreatedEventModel.add);
+          const createdEvent = SubscriptionCreatedEventModel.add.firstCall.args[0];
+          assert.equal(createdEvent.subscription_id, 'local_subscription_id');
+          assert.equal(createdEvent.attribution_id, 'post_id');
+          assert.equal(createdEvent.attribution_url, '/original-post/');
+          assert.equal(createdEvent.attribution_type, 'post');
+          assert.equal(createdEvent.referrer_source, 'Google');
+          assert.equal(createdEvent.referrer_medium, null);
+          assert.equal(createdEvent.referrer_url, null);
+          assert.equal(createdEvent.utm_source, null);
+          assert.equal(createdEvent.utm_medium, null);
+          assert.equal(createdEvent.utm_campaign, 'summer');
+          assert.equal(createdEvent.utm_term, null);
+          assert.equal(createdEvent.utm_content, null);
           assert.equal(Member.edit.lastCall.args[0].status, 'paid');
         });
       }
@@ -890,16 +879,18 @@ describe('MemberRepository', function () {
 
         sinon.assert.calledOnce(MemberPaidSubscriptionEvent.add);
         assert.equal(MemberPaidSubscriptionEvent.add.firstCall.args[0].type, 'active');
-        assert.equal(createdEvents().length, 0);
+        sinon.assert.notCalled(SubscriptionCreatedEventModel.add);
       });
     });
 
     it('records the offer redemption for an existing member upgrading to a paid subscription', async function () {
       // When an existing free member upgrades to a paid subscription, the subscription is first created _without_ the offer id
       // Then it is updated with the offer id after the checkout.completed webhook is received
+      const SubscriptionCreatedEventModel = { add: sinon.stub().resolves() };
       const repo = buildRepo({
         stripeAPIService,
         StripeCustomerSubscription,
+        SubscriptionCreatedEvent: SubscriptionCreatedEventModel,
         MemberPaidSubscriptionEvent,
         MemberProductEvent,
         productRepository,
@@ -911,8 +902,6 @@ describe('MemberRepository', function () {
         load: sinon.stub().resolvesThis(),
         get: sinon.stub().withArgs('offer_id').returns(null),
       });
-
-      DomainEvents.subscribe(SubscriptionCreatedEvent, subscriptionCreatedNotifySpy);
 
       await repo.linkSubscription(
         {
@@ -928,7 +917,7 @@ describe('MemberRepository', function () {
         },
       );
 
-      sinon.assert.notCalled(subscriptionCreatedNotifySpy);
+      sinon.assert.notCalled(SubscriptionCreatedEventModel.add);
 
       sinon.assert.called(mockOfferRedemption.add);
       sinon.assert.calledWith(mockOfferRedemption.add, sinon.match({ offer_id: 'offer_123' }));

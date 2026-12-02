@@ -5,9 +5,9 @@ const LastSeenAtUpdater = require('../../../../../core/server/services/members-e
 const { registerInInitServices } = require('../../../../../core/register-event-subscribers');
 const DomainEvents = require('@tryghost/domain-events');
 const {
+  MemberCreatedEvent,
   MemberPageViewEvent,
   MemberCommentEvent,
-  MemberSubscribeEvent,
   MemberLinkClickEvent,
 } = require('../../../../../core/shared/events');
 const moment = require('moment');
@@ -375,12 +375,12 @@ describe('LastSeenAtUpdater', function () {
       });
       updater.subscribe(DomainEvents);
       DomainEvents.dispatch(
-        MemberSubscribeEvent.create({ memberId: '1', source: 'api' }, new Date()),
+        MemberCreatedEvent.create({ memberId: '1', source: 'api' }, new Date()),
       );
       await DomainEvents.allSettled();
       assert(
         spy.notCalled,
-        'The LastSeenAtUpdater should never fire on MemberSubscribeEvent events.',
+        'The LastSeenAtUpdater should never fire on MemberCreatedEvent events.',
       );
     });
 

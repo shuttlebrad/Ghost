@@ -80,6 +80,10 @@ import {
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
 import {
+  MemberPageViewEvent,
+  type MemberPageViewEventPayload,
+} from './shared/events/member-page-view-event';
+import {
   MemberCreatedEvent,
   type MemberCreatedEventPayload,
 } from './shared/events/member-created-event';
@@ -167,6 +171,7 @@ export interface GiftEventHandlers {
 
 export interface LastSeenAtUpdaterEventHandlers {
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
+  handleMemberPageView(event: MemberPageViewEventPayload): Promise<void>;
 }
 
 export interface MembersApiEventHandlers {
@@ -429,6 +434,9 @@ export function registerInInitServices({
     });
   }
 
+  eventBus.register(MemberPageViewEvent, {
+    afterCommit: [(event) => lastSeenAtUpdater.handleMemberPageView(event)],
+  });
   eventBus.register(OfferCreatedEvent, {
     afterCommit: [(event) => paymentsService.handleOfferCreated(event)],
   });

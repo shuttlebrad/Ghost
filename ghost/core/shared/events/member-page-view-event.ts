@@ -1,20 +1,17 @@
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
+
 /**
  * Server-side event firing on page views (page, post, tags...)
  */
-module.exports = class MemberPageViewEvent {
-  declare data: {
-    memberId: string;
-    memberLastSeenAt: string;
-    url: string;
-  };
-  declare timestamp: Date;
+export const MemberPageViewEvent = defineEvent({
+  name: 'member.page_viewed',
+  schema: z.object({
+    memberId: z.string(),
+    memberLastSeenAt: z.union([z.date(), z.string()]).nullable().optional(),
+    url: z.string(),
+    timestamp: z.date(),
+  }),
+});
 
-  constructor(data: MemberPageViewEvent['data'], timestamp: Date) {
-    this.data = data;
-    this.timestamp = timestamp;
-  }
-
-  static create(data: MemberPageViewEvent['data'], timestamp?: Date) {
-    return new MemberPageViewEvent(data, timestamp || new Date());
-  }
-};
+export type MemberPageViewEventPayload = EventPayload<typeof MemberPageViewEvent>;

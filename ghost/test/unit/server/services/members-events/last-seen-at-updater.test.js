@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { EventBus } = require('#support/events');
 const LastSeenAtUpdater = require('../../../../../core/server/services/members-events/last-seen-at-updater');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const DomainEvents = require('@tryghost/domain-events');
 const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../../../core/shared/events');
 const moment = require('moment');
@@ -64,14 +66,23 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      testBus.register(MemberPageViewEvent, {
+        afterCommit: [(event) => updater.handleMemberPageView(event)],
+      });
       sinon.stub(updater, 'updateLastSeenAt');
-      DomainEvents.dispatch(
-        MemberPageViewEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
-      );
+      testBus.emit(MemberPageViewEvent, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        url: '/',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
       assert(updater.updateLastSeenAt.calledOnceWithExactly('1', previousLastSeen, now.toDate()));
     });
 
@@ -96,14 +107,24 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      testBus.register(MemberPageViewEvent, {
+        afterCommit: [(event) => updater.handleMemberPageView(event)],
+      });
       sinon.stub(updater, 'updateLastSeenAt').throws('Error');
-      DomainEvents.dispatch(
-        MemberPageViewEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
-      );
+      testBus.emit(MemberPageViewEvent, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        url: '/',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
+      sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastSeenAt');
     });
 

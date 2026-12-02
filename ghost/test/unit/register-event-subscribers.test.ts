@@ -116,6 +116,10 @@ import {
   type SubscriptionCancelledEventPayload,
 } from '../../core/shared/events/subscription-cancelled-event';
 import {
+  MemberPageViewEvent,
+  type MemberPageViewEventPayload,
+} from '../../core/shared/events/member-page-view-event';
+import {
   assertUniqueStaticEventNames,
   coreRoot,
   scanGhostCore,
@@ -183,7 +187,10 @@ function createInitServicesDeps<
     giftService: {
       handleSubscriptionActivated: sinon.stub().resolves(),
     },
-    lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+    lastSeenAtUpdater: {
+      handleMemberComment: sinon.stub().resolves(),
+      handleMemberPageView: sinon.stub().resolves(),
+    },
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
     paymentsService: {
@@ -312,8 +319,6 @@ describe('register-event-subscribers', function () {
       handleLabsEdited: sinon.stub(),
       handleTimezoneEdited: sinon.stub(),
     };
-    const lastSeenAtUpdater = { handleMemberComment: sinon.stub().resolves() };
-    const membersApi = { handleEmailSuppressed: sinon.stub().resolves() };
     const stripe = { handleStripeSettingEdited: sinon.stub() };
     const emailService = { handleLocaleEdited: sinon.stub() };
     const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
@@ -335,8 +340,6 @@ describe('register-event-subscribers', function () {
     registerInInitServices({
       eventBus,
       ...createInitServicesDeps({
-        lastSeenAtUpdater,
-        membersApi,
         stripe,
         emailService,
         memberWelcomeEmails,
@@ -628,6 +631,31 @@ describe('register-event-subscribers', function () {
     );
     await eventBus.forTests().allSettled();
     sinon.assert.notCalled(afterCommitSpy);
+  });
+
+  it('registers MemberPageViewEvent and forwards the original payload to lastSeenAtUpdater', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: MemberPageViewEventPayload = {
+      memberId: 'member-1',
+      memberLastSeenAt: null,
+      url: '/welcome/',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(MemberPageViewEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.lastSeenAtUpdater.handleMemberPageView,
+      sinon.match.same(payload),
+    );
   });
 
   it('registers TierCreatedEvent and forwards the original payload to paymentsService', async function () {
@@ -1224,7 +1252,7 @@ describe('register-event-subscribers', function () {
   });
 
   it('registers OfferCodeChangeEvent in initServicesForFrontend and forwards the original payload to offersModule', async function () {
-    const eventBus = new EventBus({
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,

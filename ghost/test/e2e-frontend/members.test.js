@@ -9,7 +9,7 @@ const configUtils = require('../utils/config-utils');
 const config = require('../../core/shared/config');
 const settingsCache = require('../../core/shared/settings-cache');
 const settingsHelpers = require('../../core/server/services/settings-helpers');
-const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../utils/event-bus');
 const { MemberPageViewEvent } = require('../../core/shared/events');
 const models = require('../../core/server/models');
 const { fixtureManager } = require('../utils/e2e-framework');
@@ -678,9 +678,13 @@ describe('Front-end members behavior', function () {
 
       it("doesn't generate a MemberPageView event", async function () {
         const spy = sinon.spy();
-        DomainEvents.subscribe(MemberPageViewEvent, spy);
+        const unsubscribe = getEventBusForTests().subscribe(MemberPageViewEvent, spy);
 
-        await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
+        try {
+          await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
+        } finally {
+          unsubscribe();
+        }
 
         assert(
           spy.notCalled,
@@ -877,33 +881,37 @@ describe('Front-end members behavior', function () {
 
       it('generates a MemberPageView event', async function () {
         const spy = sinon.spy();
-        DomainEvents.subscribe(MemberPageViewEvent, spy);
+        const unsubscribe = getEventBusForTests().subscribe(MemberPageViewEvent, spy);
 
-        // Reset last_seen_at property
-        let member = await models.Member.findOne({ email });
-        await models.Member.edit({ last_seen_at: null }, { id: member.get('id') });
+        try {
+          // Reset last_seen_at property
+          let member = await models.Member.findOne({ email });
+          await models.Member.edit({ last_seen_at: null }, { id: member.get('id') });
 
-        member = await models.Member.findOne({ email });
-        assert.equal(
-          member.get('last_seen_at'),
-          null,
-          "The member shouldn't have a `last_seen_at` property set before this test.",
-        );
+          member = await models.Member.findOne({ email });
+          assert.equal(
+            member.get('last_seen_at'),
+            null,
+            "The member shouldn't have a `last_seen_at` property set before this test.",
+          );
 
-        await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
+          await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
 
-        await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
 
-        assert(
-          spy.calledOnce,
-          'A page view from a member should generate a MemberPageViewEvent event',
-        );
-        member = await models.Member.findOne({ email });
-        assert.notEqual(
-          member.get('last_seen_at'),
-          null,
-          'The member should have a `last_seen_at` property after having visited a page while logged-in.',
-        );
+          assert(
+            spy.calledOnce,
+            'A page view from a member should generate a MemberPageViewEvent event',
+          );
+          member = await models.Member.findOne({ email });
+          assert.notEqual(
+            member.get('last_seen_at'),
+            null,
+            'The member should have a `last_seen_at` property after having visited a page while logged-in.',
+          );
+        } finally {
+          unsubscribe();
+        }
       });
     });
 
@@ -1058,33 +1066,37 @@ describe('Front-end members behavior', function () {
 
       it('generates a MemberPageView event', async function () {
         const spy = sinon.spy();
-        DomainEvents.subscribe(MemberPageViewEvent, spy);
+        const unsubscribe = getEventBusForTests().subscribe(MemberPageViewEvent, spy);
 
-        // Reset last_seen_at property
-        let member = await models.Member.findOne({ email });
-        await models.Member.edit({ last_seen_at: null }, { id: member.get('id') });
+        try {
+          // Reset last_seen_at property
+          let member = await models.Member.findOne({ email });
+          await models.Member.edit({ last_seen_at: null }, { id: member.get('id') });
 
-        member = await models.Member.findOne({ email });
-        assert.equal(
-          member.get('last_seen_at'),
-          null,
-          "The member shouldn't have a `last_seen_at` property set before this test.",
-        );
+          member = await models.Member.findOne({ email });
+          assert.equal(
+            member.get('last_seen_at'),
+            null,
+            "The member shouldn't have a `last_seen_at` property set before this test.",
+          );
 
-        await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
+          await request.get('/free-to-see/').expect(200).expect(assertContentIsPresent);
 
-        await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
 
-        assert(
-          spy.calledOnce,
-          'A page view from a member should generate a MemberPageViewEvent event',
-        );
-        member = await models.Member.findOne({ email });
-        assert.notEqual(
-          member.get('last_seen_at'),
-          null,
-          'The member should have a `last_seen_at` property after having visited a page while logged-in.',
-        );
+          assert(
+            spy.calledOnce,
+            'A page view from a member should generate a MemberPageViewEvent event',
+          );
+          member = await models.Member.findOne({ email });
+          assert.notEqual(
+            member.get('last_seen_at'),
+            null,
+            'The member should have a `last_seen_at` property after having visited a page while logged-in.',
+          );
+        } finally {
+          unsubscribe();
+        }
       });
 
       it('can read full paid post with paywall card email only content', async function () {

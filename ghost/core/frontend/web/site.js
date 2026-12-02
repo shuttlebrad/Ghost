@@ -1,7 +1,7 @@
 const debug = require('@tryghost/debug')('frontend');
 const path = require('path');
 const express = require('../../shared/express');
-const DomainEvents = require('@tryghost/domain-events');
+const eventBus = require('../../shared/event-bus');
 const { MemberPageViewEvent } = require('../../shared/events');
 
 // App requires
@@ -176,12 +176,12 @@ module.exports = function setupSiteApp(routerConfig) {
   siteApp.use(function memberPageViewMiddleware(req, res, next) {
     if (req.member) {
       // This event needs memberLastSeenAt to avoid doing un-necessary database queries when updating `last_seen_at`
-      DomainEvents.dispatch(
-        MemberPageViewEvent.create(
-          { url: req.url, memberId: req.member.id, memberLastSeenAt: req.member.last_seen_at },
-          new Date(),
-        ),
-      );
+      eventBus.getInstance().emit(MemberPageViewEvent, {
+        url: req.url,
+        memberId: req.member.id,
+        memberLastSeenAt: req.member.last_seen_at,
+        timestamp: new Date(),
+      });
     }
     next();
   });

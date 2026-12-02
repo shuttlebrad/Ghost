@@ -1,4 +1,4 @@
-const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../shared/events');
+const { MemberLinkClickEvent } = require('../../../shared/events');
 const moment = require('moment-timezone');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const { EmailOpenedEvent } = require('../email-service/events/email-opened-event');
@@ -47,21 +47,6 @@ class LastSeenAtUpdater {
    * @param {any} domainEvents The DomainEvents service
    */
   subscribe(domainEvents) {
-    domainEvents.subscribe(MemberPageViewEvent, async (event) => {
-      try {
-        await this.cachedUpdateLastSeenAt(
-          event.data.memberId,
-          event.data.memberLastSeenAt,
-          event.timestamp,
-        );
-      } catch (err) {
-        logging.error(
-          `Error in LastSeenAtUpdater.MemberPageViewEvent listener for member ${event.data.memberId}`,
-        );
-        logging.error(err);
-      }
-    });
-
     // Only disable if explicitly set to false in config
     const shouldUpdateForClickTracking =
       !this._config || this._config.get('backgroundJobs:clickTrackingLastSeenAtUpdater') !== false;
@@ -92,6 +77,21 @@ class LastSeenAtUpdater {
         logging.error(err);
       }
     });
+  }
+
+  /**
+   * Handles `member.page_viewed` events by updating `last_seen_at`.
+   * @param {import('../../../shared/events/member-page-view-event').MemberPageViewEventPayload} event
+   */
+  async handleMemberPageView(event) {
+    try {
+      await this.cachedUpdateLastSeenAt(event.memberId, event.memberLastSeenAt, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.MemberPageViewEvent listener for member ${event.memberId}`,
+      );
+      logging.error(err);
+    }
   }
 
   /**

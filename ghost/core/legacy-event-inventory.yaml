@@ -87,9 +87,6 @@ domainEvents:
     imports: 1
   server/services/staff/staff-service.js:
     subscribe: 4
-  server/services/stripe/stripe-service.js:
-    imports: 1
-    dispatch: 2
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:

@@ -2,8 +2,6 @@ const WebhookManager = require('./webhook-manager');
 const { BillingPortalManager } = require('./billing-portal-manager');
 const StripeAPI = require('./stripe-api');
 const { WebhookController } = require('./webhook-controller');
-const DomainEvents = require('@tryghost/domain-events');
-const { StripeLiveEnabledEvent, StripeLiveDisabledEvent } = require('./events');
 const { webhookCommands } = require('./webhook/commands');
 const memberWelcomeEmails = require('../member-welcome-emails').default;
 const metafields = require('../members-metafields');
@@ -195,9 +193,7 @@ module.exports = class StripeService {
     this.ephemeralWebhook = false;
   }
 
-  async connect() {
-    DomainEvents.dispatch(StripeLiveEnabledEvent.create({ message: 'Stripe Live Mode Enabled' }));
-  }
+  async connect() {}
 
   async disconnect() {
     await this.models.Product.forge().query().update({
@@ -213,8 +209,6 @@ module.exports = class StripeService {
     await this.webhookManager.stop();
 
     this.api.configure(null);
-
-    DomainEvents.dispatch(StripeLiveDisabledEvent.create({ message: 'Stripe Live Mode Disabled' }));
   }
 
   /**

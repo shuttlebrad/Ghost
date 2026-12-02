@@ -1,5 +1,7 @@
 import type { Knex } from 'knex';
+import type { EventBus } from '#support/events';
 import type { GhostLogger } from '@tryghost/logging';
+import { MemberEditedEvent } from '../../../models/events/member-events';
 
 const ObjectId = require('bson-objectid').default;
 const { chunk: chunkArray } = require('lodash');
@@ -32,7 +34,8 @@ interface CleanExpiredCompedDeps {
       ): Promise<MemberModel>;
     };
   };
-  events: { emit(name: string, model: MemberModel, options: Record<string, unknown>): void };
+  events?: never;
+  eventBus: Pick<EventBus, 'emit'>;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   sentry: { captureException(err: unknown): void };
 }
@@ -51,7 +54,7 @@ export interface CleanExpiredCompedResult {
 async function cleanExpiredComped({
   db,
   models,
-  events,
+  eventBus,
   logging,
   sentry,
 }: CleanExpiredCompedDeps): Promise<CleanExpiredCompedResult> {
@@ -138,7 +141,7 @@ async function cleanExpiredComped({
   // emitted_event_count below makes the shortfall visible.
   let emittedEventCount = 0;
   for (const member of updatedMembers) {
-    const emitted = await emitMemberEditedEvent({ member, now, models, events, logging, sentry });
+    const emitted = await emitMemberEditedEvent({ member, now, models, eventBus, logging, sentry });
     if (emitted) {
       emittedEventCount += 1;
     }
@@ -164,7 +167,7 @@ interface EmitMemberEditedEventOptions {
   member: MemberRow;
   now: Date;
   models: CleanExpiredCompedDeps['models'];
-  events: CleanExpiredCompedDeps['events'];
+  eventBus: CleanExpiredCompedDeps['eventBus'];
   logging: CleanExpiredCompedDeps['logging'];
   sentry: CleanExpiredCompedDeps['sentry'];
 }
@@ -177,7 +180,7 @@ async function emitMemberEditedEvent({
   member,
   now,
   models,
-  events,
+  eventBus,
   logging,
   sentry,
 }: EmitMemberEditedEventOptions): Promise<boolean> {
@@ -197,7 +200,7 @@ async function emitMemberEditedEvent({
       updated_at: now,
     });
 
-    events.emit('member.edited', model, { context: { internal: true } });
+    eventBus.emit(MemberEditedEvent, { model, options: { context: { internal: true } } });
     return true;
   } catch (err) {
     if (isNotFoundError(err)) {

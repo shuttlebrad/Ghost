@@ -5,6 +5,11 @@ import sinon from 'sinon';
 import ghostVersion from '@tryghost/version';
 import { EventBus } from '#support/events';
 import {
+  MemberAddedEvent,
+  MemberDeletedEvent,
+  MemberEditedEvent,
+} from '../../../../../core/server/models/events/member-events';
+import {
   PageAddedEvent,
   PageDeletedEvent,
   PageEditedEvent,
@@ -44,15 +49,7 @@ const { Member } = require('../../../../../core/server/models/member');
 const configUtils = require('../../../../utils/config-utils');
 const { fixtureManager } = require('../../../../utils/e2e-framework');
 
-const LEGACY_WEBHOOKS = [
-  'site.changed',
-  'tag.added',
-  'tag.edited',
-  'tag.deleted',
-  'member.added',
-  'member.deleted',
-  'member.edited',
-];
+const LEGACY_WEBHOOKS = ['site.changed', 'tag.added', 'tag.edited', 'tag.deleted'];
 
 const PORTED_WEBHOOK_EVENTS = [
   PostAddedEvent,
@@ -77,6 +74,9 @@ const PORTED_WEBHOOK_EVENTS = [
   PostTagDetachedEvent,
   PageTagAttachedEvent,
   PageTagDetachedEvent,
+  MemberAddedEvent,
+  MemberDeletedEvent,
+  MemberEditedEvent,
 ];
 
 const LISTENER_NAME = 'processWebhookTrigger';
@@ -415,14 +415,16 @@ describe('Webhooks service root', function () {
       const received = receive('/members');
       const edited = nextEdit();
 
-      loadRoot().listen();
+      const root = loadRoot();
+      root.listen();
+      const bus = registerWebhooksOnBus(root);
       const readMetafieldsForMember = sinon
         .stub()
         .resolves({ custom: { favourite_colour: 'teal' } });
       sandbox
         .stub(membersService, 'api')
         .get(() => ({ memberBREADService: { readMetafieldsForMember } }));
-      events.emit('member.added', memberModel(), {});
+      bus.emit(MemberAddedEvent, { model: memberModel(), options: {} });
 
       const body = JSON.parse((await received).body);
       // Read as Ghost itself, which reaches every field, as staff do.
@@ -440,12 +442,14 @@ describe('Webhooks service root', function () {
       const received = receive('/members');
       const edited = nextEdit();
 
-      loadRoot().listen();
+      const root = loadRoot();
+      root.listen();
+      const bus = registerWebhooksOnBus(root);
       const readMetafieldsForMember = sinon.stub().resolves({});
       sandbox
         .stub(membersService, 'api')
         .get(() => ({ memberBREADService: { readMetafieldsForMember } }));
-      events.emit('member.added', memberModel(), {});
+      bus.emit(MemberAddedEvent, { model: memberModel(), options: {} });
 
       const body = JSON.parse((await received).body);
       assert.equal(body.member.current.email, 'member@example.com');

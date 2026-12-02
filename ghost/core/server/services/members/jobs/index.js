@@ -31,19 +31,23 @@ function getTasks() {
 module.exports = {
   // Composition root for the member cleanup tasks. Idempotent because tests
   // may boot more than once per process.
-  init() {
+  init({ eventBus } = {}) {
     if (tasks) {
       return;
+    }
+    if (!eventBus) {
+      throw new errors.IncorrectUsageError({
+        message: 'Missing option eventBus',
+      });
     }
 
     const db = require('../../../data/db');
     const models = require('../../../models');
-    const events = require('../../../lib/common/events');
     const sentry = require('../../../../shared/sentry');
 
     tasks = {
       cleanTokens: () => cleanTokensTask({ db, logging }),
-      cleanExpiredComped: () => cleanExpiredCompedTask({ db, models, events, logging, sentry }),
+      cleanExpiredComped: () => cleanExpiredCompedTask({ db, models, eventBus, logging, sentry }),
     };
   },
 

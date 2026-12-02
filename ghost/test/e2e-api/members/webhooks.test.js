@@ -15,7 +15,8 @@ const {
 const moment = require('moment');
 const models = require('../../../core/server/models');
 const db = require('../../../core/server/data/db');
-const modelEvents = require('../../../core/server/lib/common/events');
+const { MemberEditedEvent } = require('../../../core/server/models/events/member-events');
+const { getEventBus, getEventBusForTests } = require('../../utils/event-bus');
 const cleanExpiredComped =
   require('../../../core/server/services/members/jobs/clean-expired-comped-task').default;
 const createWebhookSerializer = require('../../../core/server/services/webhooks/serialize');
@@ -394,8 +395,9 @@ describe('Members API', function () {
       // Counting matters: `emitChange` defers its `wasChanged()` check to commit
       // time inside a transaction, so it is possible to emit twice by accident.
       const memberEditedEvents = [];
-      const captureMemberEdited = (model) => memberEditedEvents.push(model);
-      modelEvents.on('member.edited', captureMemberEdited);
+      const unsubscribe = getEventBusForTests().subscribe(MemberEditedEvent, ({ model }) =>
+        memberEditedEvents.push(model),
+      );
 
       await membersAgent
         .post('/webhooks/stripe/')
@@ -404,7 +406,7 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      modelEvents.removeListener('member.edited', captureMemberEdited);
+      unsubscribe();
       assert.equal(
         memberEditedEvents.length,
         1,
@@ -545,8 +547,9 @@ describe('Members API', function () {
         });
 
         const captured = [];
-        const capture = (model) => captured.push(model);
-        modelEvents.on('member.edited', capture);
+        const unsubscribe = getEventBusForTests().subscribe(MemberEditedEvent, ({ model }) =>
+          captured.push(model),
+        );
 
         await membersAgent
           .post('/webhooks/stripe/')
@@ -555,7 +558,7 @@ describe('Members API', function () {
           .header('stripe-signature', signature)
           .expectStatus(200);
 
-        modelEvents.removeListener('member.edited', capture);
+        unsubscribe();
 
         // Cancelling dispatches a staff-notification domain event; drain it so
         // it does not outlive the test and stall teardown
@@ -670,8 +673,9 @@ describe('Members API', function () {
       });
 
       const captured = [];
-      const capture = (model) => captured.push(model);
-      modelEvents.on('member.edited', capture);
+      const unsubscribe = getEventBusForTests().subscribe(MemberEditedEvent, ({ model }) =>
+        captured.push(model),
+      );
 
       await membersAgent
         .post('/webhooks/stripe/')
@@ -680,7 +684,7 @@ describe('Members API', function () {
         .header('stripe-signature', signature)
         .expectStatus(200);
 
-      modelEvents.removeListener('member.edited', capture);
+      unsubscribe();
       await DomainEvents.allSettled();
 
       assert.equal(
@@ -801,8 +805,9 @@ describe('Members API', function () {
       });
 
       const captured = [];
-      const capture = (model) => captured.push(model);
-      modelEvents.on('member.edited', capture);
+      const unsubscribe = getEventBusForTests().subscribe(MemberEditedEvent, ({ model }) =>
+        captured.push(model),
+      );
 
       await membersAgent
         .post('/webhooks/stripe/')
@@ -811,7 +816,7 @@ describe('Members API', function () {
         .header('stripe-signature', signature)
         .expectStatus(200);
 
-      modelEvents.removeListener('member.edited', capture);
+      unsubscribe();
       await DomainEvents.allSettled();
 
       // Anchor: the update must have been fully processed — proving the silence
@@ -2186,7 +2191,7 @@ describe('Members API', function () {
           await cleanExpiredComped({
             db,
             models,
-            events: modelEvents,
+            eventBus: getEventBus(),
             logging: { info: sinon.stub(), warn: sinon.stub(), error: sinon.stub() },
             sentry: { captureException: sinon.stub() },
           });

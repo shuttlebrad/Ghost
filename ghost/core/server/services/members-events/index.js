@@ -1,5 +1,6 @@
 const DomainEvents = require('@tryghost/domain-events');
-const events = require('../../lib/common/events');
+const eventBus = require('../../../shared/event-bus');
+const { MemberEditedEvent } = require('../../models/events/member-events');
 const settingsCache = require('../../../shared/settings-cache');
 const members = require('../members');
 const config = require('../../../shared/config');
@@ -33,7 +34,8 @@ class MembersEventsServiceWrapper {
         return members.api;
       },
       db,
-      events,
+      eventBus: eventBus.getInstance(),
+      MemberEditedEvent,
       lastSeenAtCache: this.lastSeenAtCache,
       config,
     });

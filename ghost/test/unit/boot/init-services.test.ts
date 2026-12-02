@@ -40,6 +40,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
   const register = sinon.stub();
+  const memberJobsInit = sinon.stub();
   const signingKeys = {};
   const start = sinon.stub().resolves();
   // Production init returns before its first poll. Poll behavior belongs to
@@ -127,6 +128,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/lib/action-log/action-log': { ActionLog: MockActionLog },
       './server/lib/action-log/segments': { recordSegmentChanges },
       './server/services/jobs-service/register-job-handlers': { default: register },
+      './server/services/members/jobs': {
+        init: memberJobsInit,
+        runExpiredCompCleanupJob: sinon.stub().resolves(),
+        scheduleTokenCleanupJob: sinon.stub().resolves(),
+        scheduleExpiredCompCleanupJob: sinon.stub().resolves(),
+      },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
       './server/models': { Member: { readSegmentsWith: sinon.stub() } },
@@ -169,6 +176,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     lastSeenAtUpdater,
     registerEventSubscribers,
     register,
+    memberJobsInit,
     signingKeys,
     start,
     automations,
@@ -522,6 +530,9 @@ it('registers event subscribers after services initialize and before jobs start'
     slack: sinon.match.same(boot.slackService),
     postScheduling: sinon.match.same(boot.postScheduling),
     webhooks: sinon.match.same(boot.webhooksRoot),
+  });
+  sinon.assert.calledOnceWithExactly(boot.memberJobsInit, {
+    eventBus: sinon.match.same(boot.eventBus),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

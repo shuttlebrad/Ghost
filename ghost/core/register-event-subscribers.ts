@@ -11,6 +11,11 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  MemberAddedEvent,
+  MemberDeletedEvent,
+  MemberEditedEvent,
+} from './server/models/events/member-events';
+import {
   PageAddedEvent,
   PageDeletedEvent,
   PageEditedEvent,
@@ -40,6 +45,7 @@ import {
   SettingsAddedEvent,
   SettingsDeletedEvent,
   SettingsEditedEvent,
+  type ModelEventOptions,
   type SettingsAddedEventPayload,
   type SettingsDeletedEventPayload,
   type SettingsEditedEventPayload,
@@ -122,7 +128,10 @@ export interface SlackPostEventHandlers {
 }
 
 export interface WebhooksEventHandlers {
-  handleEvent(eventName: string, event: PostEventPayload): Promise<void> | void;
+  handleEvent(
+    eventName: string,
+    event: { model: unknown; options: ModelEventOptions },
+  ): Promise<void> | void;
 }
 
 export interface PostSchedulingEventHandlers {
@@ -226,7 +235,7 @@ export function registerInInitDynamicRouting({
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
  * before this call. None of `email.suppressed`, `member.commented`, `segment.*`,
- * `stripe_*key` edits, or `locale` edits are emitted during `initServices`.
+ * `stripe_*key` edits, `locale` edits, or `member.*` events are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
@@ -356,6 +365,9 @@ export function registerInInitServices({
     PostTagDetachedEvent,
     PageTagAttachedEvent,
     PageTagDetachedEvent,
+    MemberAddedEvent,
+    MemberDeletedEvent,
+    MemberEditedEvent,
   ]) {
     eventBus.register(webhookOnlyEvent, {
       afterCommit: [(event) => webhooks.handleEvent(webhookOnlyEvent.name, event)],

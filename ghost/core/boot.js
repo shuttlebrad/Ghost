@@ -540,7 +540,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const tinybirdSync = require('./server/services/tinybird-sync');
   const updateCheck = require('./server/services/update-check');
   const signingKeys = require('./server/services/signing-keys').default;
-  memberJobs.init();
+  memberJobs.init({ eventBus });
   const siteImporter = require('./server/data/importer').init({ jobsService });
   assert(giftService.service, 'Gift service should be initialized');
   assert(mentionsService.service.controller, 'Mentions controller should be initialized');

@@ -123,14 +123,6 @@ commonEvents:
     imports: 1
   server/services/link-redirection/link-redirect-repository.js:
     'on': 1
-  server/services/members-events/index.js:
-    imports: 1
-  server/services/members-events/last-seen-at-updater.js:
-    emit: 1
-  server/services/members/jobs/clean-expired-comped-task.ts:
-    emit: 1
-  server/services/members/jobs/index.js:
-    imports: 1
   server/services/posts-public/index.ts:
     imports: 1
     'on': 1
@@ -187,6 +179,8 @@ eventBusAccessors:
     imports: 1
     getInstance: 1
 opaqueFields:
+  server/models/events/member-events.ts:
+    opaque: 2
   server/models/events/post-events.ts:
     opaque: 2
   server/models/events/settings-events.ts:

@@ -14,16 +14,16 @@ const moment = require('moment');
 const {
   EmailOpenedEvent,
 } = require('../../../../../core/server/services/email-service/events/email-opened-event');
-const EventEmitter = require('events');
+const { MemberEditedEvent } = require('../../../../../core/server/models/events/member-events');
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 describe('LastSeenAtUpdater', function () {
-  let events;
+  let eventBus;
 
   beforeEach(function () {
     sinon.stub(logging, 'error');
-    events = new EventEmitter();
+    eventBus = { emit: sinon.stub() };
     DomainEvents.ee.removeAllListeners();
   });
 
@@ -69,7 +69,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt');
@@ -100,7 +101,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt').throws('Error');
@@ -131,7 +133,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt');
@@ -162,7 +165,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt').throws('Error');
@@ -200,7 +204,8 @@ describe('LastSeenAtUpdater', function () {
           return {};
         },
         db,
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.spy(updater, 'updateLastSeenAt');
@@ -243,7 +248,8 @@ describe('LastSeenAtUpdater', function () {
           return {};
         },
         db,
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAtWithoutKnownLastSeen').throws('Error');
@@ -279,28 +285,29 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      const eventBus = new EventBus({
+      const testBus = new EventBus({
         logger: createLoggingFake(),
         afterCommit: (_tx, fn) => fn(),
         testHelpers: true,
       });
-      eventBus.forTests().setThrowOnValidationError(true);
+      testBus.forTests().setThrowOnValidationError(true);
       registerInInitServices({
-        eventBus,
+        eventBus: testBus,
         lastSeenAtUpdater: updater,
         membersApi: { handleEmailSuppressed: sinon.stub() },
         recordSegmentChanges: sinon.stub(),
       });
       sinon.stub(updater, 'updateLastCommentedAt');
-      eventBus.emit(MemberCommentEvent, {
+      testBus.emit(MemberCommentEvent, {
         memberId: '1',
         postId: 'post-1',
         commentId: 'comment-1',
         timestamp: now.toDate(),
       });
-      await eventBus.forTests().allSettled();
+      await testBus.forTests().allSettled();
       assert(updater.updateLastCommentedAt.calledOnceWithExactly('1', now.toDate()));
     });
 
@@ -321,28 +328,29 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      const eventBus = new EventBus({
+      const testBus = new EventBus({
         logger: createLoggingFake(),
         afterCommit: (_tx, fn) => fn(),
         testHelpers: true,
       });
-      eventBus.forTests().setThrowOnValidationError(true);
+      testBus.forTests().setThrowOnValidationError(true);
       registerInInitServices({
-        eventBus,
+        eventBus: testBus,
         lastSeenAtUpdater: updater,
         membersApi: { handleEmailSuppressed: sinon.stub() },
         recordSegmentChanges: sinon.stub(),
       });
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');
-      eventBus.emit(MemberCommentEvent, {
+      testBus.emit(MemberCommentEvent, {
         memberId: '1',
         postId: 'post-1',
         commentId: 'comment-1',
         timestamp: now.toDate(),
       });
-      await eventBus.forTests().allSettled();
+      await testBus.forTests().allSettled();
       sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastCommentedAt');
     });
@@ -362,7 +370,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
       DomainEvents.dispatch(
@@ -409,7 +418,8 @@ describe('LastSeenAtUpdater', function () {
               },
             };
           },
-          events,
+          eventBus,
+          MemberEditedEvent,
         });
         updater.subscribe(DomainEvents);
         sinon.stub(updater, 'updateLastSeenAt');
@@ -453,7 +463,8 @@ describe('LastSeenAtUpdater', function () {
               },
             };
           },
-          events,
+          eventBus,
+          MemberEditedEvent,
         });
         updater.subscribe(DomainEvents);
         sinon.stub(updater, 'updateLastSeenAt');
@@ -499,7 +510,8 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastSeenAt('1', previousLastSeen, now.toDate());
       assert(
@@ -536,7 +548,8 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastSeenAt('1', previousLastSeen, now.toDate());
       assert(
@@ -575,7 +588,8 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastSeenAt('1', previousLastSeen, now.toDate());
       assert(
@@ -586,7 +600,8 @@ describe('LastSeenAtUpdater', function () {
 
     it('avoids a race condition when updating last_seen_at', async function () {
       const now = moment.utc('2022-02-28T18:00:00Z');
-      const saveStub = sinon.stub().resolves();
+      const updatedMember = { id: '1' };
+      const saveStub = sinon.stub().resolves(updatedMember);
       const refreshStub = sinon.stub().resolves({ save: saveStub });
       const settingsCache = sinon.stub().returns('Europe/Brussels');
       const transactionStub = sinon.stub().callsFake((callback) => {
@@ -616,9 +631,9 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      sinon.stub(events, 'emit');
       await Promise.all([
         updater.updateLastSeenAt('1', null, now.toDate()),
         updater.updateLastSeenAt('1', null, now.toDate()),
@@ -638,7 +653,10 @@ describe('LastSeenAtUpdater', function () {
       );
 
       assert(
-        events.emit.calledOnceWithExactly('member.edited', sinon.match.any),
+        eventBus.emit.calledOnceWithExactly(MemberEditedEvent, {
+          model: updatedMember,
+          options: {},
+        }),
         'The LastSeenAtUpdater should emit a member.edited event if it updated last_seen_at',
       );
     });
@@ -678,9 +696,9 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      sinon.stub(events, 'emit');
       sinon.stub(updater, 'updateLastSeenAt');
       await updater.cachedUpdateLastSeenAt('1', now.toDate(), now.toDate());
       assert(updater.updateLastSeenAt.calledOnceWithExactly('1', now.toDate(), now.toDate()));
@@ -721,9 +739,9 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      sinon.stub(events, 'emit');
       sinon.spy(updater, 'updateLastSeenAt');
       await Promise.all([
         updater.cachedUpdateLastSeenAt('1', previousLastSeen, now.toDate()),
@@ -778,9 +796,9 @@ describe('LastSeenAtUpdater', function () {
             transaction: transactionStub,
           },
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
-      sinon.stub(events, 'emit');
       sinon.spy(updater, 'updateLastSeenAt');
       assert.rejects(updater.cachedUpdateLastSeenAt('1', previousLastSeen, now.toDate()));
       await updater.cachedUpdateLastSeenAt('1', previousLastSeen, now.toDate());
@@ -819,7 +837,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastCommentedAt('1', now.toDate());
       assert(
@@ -854,7 +873,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastCommentedAt('1', now.toDate());
       assert(stub.notCalled, "The LastSeenAtUpdater should't update a member");
@@ -886,7 +906,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastCommentedAt('1', now.toDate());
       assert(stub.notCalled, "The LastSeenAtUpdater should't update a member.");
@@ -918,7 +939,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastCommentedAt('1', now.toDate());
       assert(stub.calledOnce, 'The LastSeenAtUpdater should attempt a member update');
@@ -963,7 +985,8 @@ describe('LastSeenAtUpdater', function () {
             },
           };
         },
-        events,
+        eventBus,
+        MemberEditedEvent,
       });
       await updater.updateLastCommentedAt('1', now.toDate());
       assert(stub.calledOnce, 'The LastSeenAtUpdater should attempt a member update');

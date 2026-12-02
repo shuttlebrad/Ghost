@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import CleanExpiredCompedJob from '../../../../core/server/services/members/jobs/clean-expired-comped-job';
+import {
+  MemberEditedEvent,
+  type MemberEventPayload,
+} from '../../../../core/server/models/events/member-events';
 
 const moment = require('moment');
 const logging = require('@tryghost/logging');
@@ -8,7 +12,7 @@ const ObjectId = require('bson-objectid').default;
 const { agentProvider, fixtureManager } = require('../../../utils/e2e-framework');
 const models = require('../../../../core/server/models');
 const db = require('../../../../core/server/data/db');
-const events = require('../../../../core/server/lib/common/events');
+const { getEventBus, getEventBusForTests } = require('../../../utils/event-bus');
 const { getInstance: getJobsService } = require('../../../../core/server/services/jobs-service');
 
 async function waitFor(
@@ -90,10 +94,12 @@ describe('Job: Clean expired comped', function () {
     );
 
     const editedEvents: any[] = [];
-    const onMemberEdited = (model: any) => {
-      editedEvents.push(model);
-    };
-    events.on('member.edited', onMemberEdited);
+    const unsubscribe = getEventBusForTests().subscribe(
+      MemberEditedEvent,
+      ({ model }: MemberEventPayload) => {
+        editedEvents.push(model);
+      },
+    );
 
     // Installed before the first dispatch and consulted by count, so the
     // repeat-run wait below cannot be satisfied by the first run's straggler
@@ -168,7 +174,7 @@ describe('Job: Clean expired comped', function () {
       assert.equal(activeMemberAfterRepeat.get('status'), 'comped');
     } finally {
       loggingInfoSpy.restore();
-      events.removeListener('member.edited', onMemberEdited);
+      unsubscribe();
     }
   });
 
@@ -223,10 +229,12 @@ describe('Job: Clean expired comped', function () {
     const stubLogging = { info: sinon.stub(), warn: sinon.stub(), error: sinon.stub() };
     const stubSentry = { captureException: sinon.stub() };
     const editedEvents: unknown[] = [];
-    const onMemberEdited = (model: unknown) => {
-      editedEvents.push(model);
-    };
-    events.on('member.edited', onMemberEdited);
+    const unsubscribe = getEventBusForTests().subscribe(
+      MemberEditedEvent,
+      ({ model }: MemberEventPayload) => {
+        editedEvents.push(model);
+      },
+    );
 
     try {
       await assert.rejects(
@@ -234,7 +242,7 @@ describe('Job: Clean expired comped', function () {
           cleanExpiredComped({
             db: failingDb,
             models,
-            events,
+            eventBus: getEventBus(),
             logging: stubLogging,
             sentry: stubSentry,
           }),
@@ -252,7 +260,7 @@ describe('Job: Clean expired comped', function () {
 
       assert.equal(editedEvents.length, 0, 'No model event is emitted for rolled-back work');
     } finally {
-      events.removeListener('member.edited', onMemberEdited);
+      unsubscribe();
     }
   });
 });

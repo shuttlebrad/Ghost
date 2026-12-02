@@ -16,11 +16,20 @@ class LastSeenAtUpdater {
    * @param {any} deps.services.settingsCache The settings service
    * @param {() => object} deps.getMembersApi - A function which returns an instance of members-api
    * @param {any} deps.db Database connection
-   * @param {any} deps.events The event emitter
+   * @param {any} deps.eventBus The typed event bus
+   * @param {any} deps.MemberEditedEvent The typed member.edited event definition
    * @param {any} deps.lastSeenAtCache An instance of the last seen at cache
    * @param {any} deps.config Ghost config for click tracking
    */
-  constructor({ services: { settingsCache }, getMembersApi, db, events, lastSeenAtCache, config }) {
+  constructor({
+    services: { settingsCache },
+    getMembersApi,
+    db,
+    eventBus,
+    MemberEditedEvent,
+    lastSeenAtCache,
+    config,
+  }) {
     if (!getMembersApi) {
       throw new IncorrectUsageError({ message: 'Missing option getMembersApi' });
     }
@@ -28,7 +37,8 @@ class LastSeenAtUpdater {
     this._getMembersApi = getMembersApi;
     this._settingsCacheService = settingsCache;
     this._db = db;
-    this._events = events;
+    this._eventBus = eventBus;
+    this._MemberEditedEvent = MemberEditedEvent;
     this._lastSeenAtCache = lastSeenAtCache || new LastSeenAtCache({ services: { settingsCache } });
     this._config = config;
   }
@@ -181,8 +191,9 @@ class LastSeenAtUpdater {
               { last_seen_at: moment.utc(timestamp).format('YYYY-MM-DD HH:mm:ss') },
               { transacting: trx, patch: true, method: 'update' },
             );
-            // The standard event doesn't get emitted inside the transaction, so we do it manually
-            this._events.emit('member.edited', updatedMember);
+            // The standard event doesn't get emitted inside the transaction, so we do it manually.
+            // #3: defer emission with `{ transacting: trx }` instead of emitting mid-transaction.
+            this._eventBus.emit(this._MemberEditedEvent, { model: updatedMember, options: {} });
             return Promise.resolve(updatedMember);
           }
           return Promise.resolve(undefined);

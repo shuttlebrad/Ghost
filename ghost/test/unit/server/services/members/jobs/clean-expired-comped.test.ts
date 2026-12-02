@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { describe, it, beforeEach, afterEach } from 'vitest';
+import { MemberEditedEvent } from '../../../../../../core/server/models/events/member-events';
 import cleanExpiredComped from '../../../../../../core/server/services/members/jobs/clean-expired-comped-task';
 
 const previousUpdatedAt = new Date('2026-04-28T15:55:45.000Z');
@@ -105,7 +106,7 @@ function createTrx({
 describe('clean-expired-comped task', function () {
   let logging: { info: sinon.SinonStub; warn: sinon.SinonStub; error: sinon.SinonStub };
   let sentry: { captureException: sinon.SinonStub };
-  let events: { emit: sinon.SinonStub };
+  let eventBus: { emit: sinon.SinonStub };
   let memberModel: {
     attributes: Record<string, unknown>;
     _previousAttributes?: Record<string, any>;
@@ -116,7 +117,7 @@ describe('clean-expired-comped task', function () {
   beforeEach(function () {
     logging = { info: sinon.stub(), warn: sinon.stub(), error: sinon.stub() };
     sentry = { captureException: sinon.stub() };
-    events = { emit: sinon.stub() };
+    eventBus = { emit: sinon.stub() };
     memberModel = {
       attributes: {
         id: 'member-id',
@@ -135,7 +136,7 @@ describe('clean-expired-comped task', function () {
     return {
       db: { knex: { transaction: (fn: (trx: unknown) => unknown) => fn(trx) } as never },
       models: { Member: { findOne } } as never,
-      events,
+      eventBus,
       logging,
       sentry,
     };
@@ -225,15 +226,15 @@ describe('clean-expired-comped task', function () {
       { require: true, context: { internal: true } },
     );
 
-    sinon.assert.calledOnce(events.emit);
-    const [eventName, emittedModel, options] = events.emit.firstCall.args;
-    assert.equal(eventName, 'member.edited');
-    assert.equal(emittedModel, memberModel);
-    assert.equal(emittedModel._previousAttributes!.status, 'comped');
-    assert.deepEqual(emittedModel._previousAttributes!.updated_at, previousUpdatedAt);
-    assert.equal(emittedModel._changed!.status, 'free');
-    assert.deepEqual(emittedModel._changed!.updated_at, updateCalls[0]!.data.updated_at);
-    assert.deepEqual(options, { context: { internal: true } });
+    sinon.assert.calledOnce(eventBus.emit);
+    const [eventDef, payload] = eventBus.emit.firstCall.args;
+    assert.equal(eventDef, MemberEditedEvent);
+    assert.equal(payload.model, memberModel);
+    assert.equal(payload.model._previousAttributes!.status, 'comped');
+    assert.deepEqual(payload.model._previousAttributes!.updated_at, previousUpdatedAt);
+    assert.equal(payload.model._changed!.status, 'free');
+    assert.deepEqual(payload.model._changed!.updated_at, updateCalls[0]!.data.updated_at);
+    assert.deepEqual(payload.options, { context: { internal: true } });
   });
 
   it('does nothing when no comped subscriptions have expired', async function () {
@@ -247,7 +248,7 @@ describe('clean-expired-comped task', function () {
     assert.equal(deleteCalls.length, 0);
     assert.equal(updateCalls.length, 0);
     assert.equal(insertCalls.length, 0);
-    sinon.assert.notCalled(events.emit);
+    sinon.assert.notCalled(eventBus.emit);
     assert.deepEqual(result, {
       deletedSubscriptionCount: 0,
       updatedMemberCount: 0,
@@ -266,7 +267,7 @@ describe('clean-expired-comped task', function () {
 
     await assert.rejects(() => cleanExpiredComped(createDeps(trx)), /database has gone away/);
 
-    sinon.assert.notCalled(events.emit);
+    sinon.assert.notCalled(eventBus.emit);
   });
 
   it('skips the model event with a warning when the member no longer exists', async function () {
@@ -278,7 +279,7 @@ describe('clean-expired-comped task', function () {
 
     const result = await cleanExpiredComped(createDeps(trx));
 
-    sinon.assert.notCalled(events.emit);
+    sinon.assert.notCalled(eventBus.emit);
     sinon.assert.calledOnce(logging.warn);
     assert.equal(result.updatedMemberCount, 1);
     assert.equal(result.emittedEventCount, 0);
@@ -290,7 +291,7 @@ describe('clean-expired-comped task', function () {
       compedMembers: [{ id: 'member-id', status: 'comped', updated_at: previousUpdatedAt }],
     });
     const failure = new Error('events bus is broken');
-    events.emit.throws(failure);
+    eventBus.emit.throws(failure);
 
     const result = await cleanExpiredComped(createDeps(trx));
 

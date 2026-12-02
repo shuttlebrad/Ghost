@@ -32,7 +32,7 @@ module.exports = {
    * Dispatch a ported typed model event through the active webhook trigger.
    *
    * @param {string} eventName
-   * @param {import('../../models/events/post-events').PostEventPayload} payload
+   * @param {{ model: unknown, options?: Record<string, unknown> }} payload
    */
   handleEvent(eventName, { model, options } = {}) {
     if (!activeTrigger) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { transactionsWaitingOn } from '../../utils/lock-waits';
 import { z } from 'zod';
 import { FIELDS_IN_DEVELOPMENT } from '@tryghost/metafield-types/test/fixtures';
+import type { MemberEventPayload } from '../../../core/server/models/events/member-events';
 
 const {
   agentProvider,
@@ -14,7 +15,8 @@ const {
 const DatabaseInfo = require('@tryghost/database-info');
 const { knex } = require('../../../core/server/data/db');
 const models = require('../../../core/server/models');
-const events = require('../../../core/server/lib/common/events');
+const { MemberEditedEvent } = require('../../../core/server/models/events/member-events');
+const { getEventBusForTests } = require('../../utils/event-bus');
 
 describe('Member Custom Fields Admin API', function () {
   let agent: {
@@ -2476,23 +2478,25 @@ describe('Member Custom Fields Admin API', function () {
       });
     }
 
-    // Runs `fn` while counting `member.edited` common events (the signal
+    // Runs `fn` while counting `member.edited` typed events (the signal
     // webhooks listen to) for the given member.
     async function countMemberEditedEvents(
       memberId: string,
       fn: () => Promise<void>,
     ): Promise<number> {
       let fired = 0;
-      const handler = (model: { id: string }) => {
-        if (model && model.id === memberId) {
-          fired += 1;
-        }
-      };
-      events.on('member.edited', handler);
+      const unsubscribe = getEventBusForTests().subscribe(
+        MemberEditedEvent,
+        ({ model }: MemberEventPayload) => {
+          if (model && model.id === memberId) {
+            fired += 1;
+          }
+        },
+      );
       try {
         await fn();
       } finally {
-        events.removeListener('member.edited', handler);
+        unsubscribe();
       }
       return fired;
     }
@@ -2522,16 +2526,18 @@ describe('Member Custom Fields Admin API', function () {
       await setValues(memberId, { [field.key]: 'Reading' });
 
       let readAtEvent: Promise<unknown> | undefined;
-      const handler = (model: { id: string }) => {
-        if (model.id === memberId) {
-          readAtEvent = models.Base.knex('members_metafield_values')
-            .where({ member_id: memberId, metafield_key: field.key })
-            .first('value_text')
-            // Started now, when the event fires; a knex query otherwise waits to be awaited.
-            .then((row: unknown) => row);
-        }
-      };
-      events.on('member.edited', handler);
+      const unsubscribe = getEventBusForTests().subscribe(
+        MemberEditedEvent,
+        ({ model }: MemberEventPayload) => {
+          if (model.id === memberId) {
+            readAtEvent = models.Base.knex('members_metafield_values')
+              .where({ member_id: memberId, metafield_key: field.key })
+              .first('value_text')
+              // Started now, when the event fires; a knex query otherwise waits to be awaited.
+              .then((row: unknown) => row);
+          }
+        },
+      );
       try {
         await agent
           .put(`members/${memberId}/`)
@@ -2540,7 +2546,7 @@ describe('Member Custom Fields Admin API', function () {
           })
           .expectStatus(200);
       } finally {
-        events.removeListener('member.edited', handler);
+        unsubscribe();
       }
 
       assert.ok(readAtEvent, 'member.edited fired');

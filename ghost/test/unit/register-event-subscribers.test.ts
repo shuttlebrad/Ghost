@@ -10,6 +10,11 @@ import {
   registerInInitServices,
 } from '../../core/register-event-subscribers';
 import {
+  MemberAddedEvent,
+  MemberDeletedEvent,
+  MemberEditedEvent,
+} from '../../core/server/models/events/member-events';
+import {
   PageAddedEvent,
   PageDeletedEvent,
   PageEditedEvent,
@@ -72,7 +77,10 @@ const CacheManager = require('../../core/shared/settings-cache/cache-manager');
 const publicSettings = require('../../core/shared/settings-cache/public');
 const MemoryCache = require('../../core/server/adapters/cache/MemoryCache');
 
-const EVENTS_WITHOUT_SUBSCRIBERS = new Set<string>([]);
+const EVENTS_WITHOUT_SUBSCRIBERS = new Set<string>([
+  'member.label.attached',
+  'member.label.detached',
+]);
 
 function makeSettingPayload(key: SettingKey, value: unknown = 'value'): SettingsEditedEventPayload {
   return {
@@ -795,6 +803,9 @@ describe('register-event-subscribers', function () {
       PostTagDetachedEvent,
       PageTagAttachedEvent,
       PageTagDetachedEvent,
+      MemberAddedEvent,
+      MemberDeletedEvent,
+      MemberEditedEvent,
     ];
 
     for (const eventDef of webhookOnlyEvents) {

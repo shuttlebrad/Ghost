@@ -36,8 +36,15 @@ const {
   PageTagAttachedEvent,
   PageTagDetachedEvent,
 } = require('../../events/post-events');
+const {
+  MemberAddedEvent,
+  MemberEditedEvent,
+  MemberDeletedEvent,
+  MemberLabelAttachedEvent,
+  MemberLabelDetachedEvent,
+} = require('../../events/member-events');
 
-const buildPostPayload = (model, options) => ({
+const buildModelPayload = (model, options) => ({
   model,
   options: options ?? {},
 });
@@ -69,91 +76,111 @@ const PORTED_MODEL_EVENTS = {
   },
   'post.published': {
     event: PostPublishedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.published.edited': {
     event: PostPublishedEditedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.unpublished': {
     event: PostUnpublishedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.published': {
     event: PagePublishedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.published.edited': {
     event: PagePublishedEditedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.unpublished': {
     event: PageUnpublishedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.scheduled': {
     event: PostScheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.unscheduled': {
     event: PostUnscheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.rescheduled': {
     event: PostRescheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.scheduled': {
     event: PageScheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.unscheduled': {
     event: PageUnscheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.rescheduled': {
     event: PageRescheduledEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.added': {
     event: PostAddedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.deleted': {
     event: PostDeletedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.edited': {
     event: PostEditedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.added': {
     event: PageAddedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.deleted': {
     event: PageDeletedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.edited': {
     event: PageEditedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.tag.attached': {
     event: PostTagAttachedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'post.tag.detached': {
     event: PostTagDetachedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.tag.attached': {
     event: PageTagAttachedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
   },
   'page.tag.detached': {
     event: PageTagDetachedEvent,
-    buildPayload: buildPostPayload,
+    buildPayload: buildModelPayload,
+  },
+  'member.added': {
+    event: MemberAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'member.edited': {
+    event: MemberEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'member.deleted': {
+    event: MemberDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'member.label.attached': {
+    event: MemberLabelAttachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'member.label.detached': {
+    event: MemberLabelDetachedEvent,
+    buildPayload: buildModelPayload,
   },
 };
 

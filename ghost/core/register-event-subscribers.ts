@@ -15,6 +15,10 @@ import {
   type TierCreatedEventPayload,
 } from './server/services/tiers/tier-created-event';
 import {
+  TierNameChangeEvent,
+  type TierNameChangeEventPayload,
+} from './server/services/tiers/tier-name-change-event';
+import {
   TierPriceChangeEvent,
   type TierPriceChangeEventPayload,
 } from './server/services/tiers/tier-price-change-event';
@@ -165,6 +169,7 @@ export interface MembersApiEventHandlers {
 
 export interface PaymentsEventHandlers {
   handleTierCreated(event: TierCreatedEventPayload): Promise<void>;
+  handleTierNameChange(event: TierNameChangeEventPayload): Promise<void>;
   handleTierPriceChange(event: TierPriceChangeEventPayload): Promise<void>;
 }
 
@@ -404,6 +409,9 @@ export function registerInInitServices({
 
   eventBus.register(TierCreatedEvent, {
     afterCommit: [(event) => paymentsService.handleTierCreated(event)],
+  });
+  eventBus.register(TierNameChangeEvent, {
+    afterCommit: [(event) => paymentsService.handleTierNameChange(event)],
   });
   eventBus.register(TierPriceChangeEvent, {
     afterCommit: [(event) => paymentsService.handleTierPriceChange(event)],

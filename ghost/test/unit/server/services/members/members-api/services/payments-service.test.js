@@ -417,4 +417,25 @@ describe('PaymentsService', function () {
       sinon.assert.notCalled(getPriceForTierCadence);
     });
   });
+
+  describe('handleTierNameChange', function () {
+    it('updates Stripe product names for paid tiers', async function () {
+      const service = new PaymentsService({});
+      const updateNameForTierProducts = sinon.stub(service, 'updateNameForTierProducts').resolves();
+      const tier = { type: 'paid' };
+
+      await service.handleTierNameChange({ tier });
+
+      sinon.assert.calledOnceWithExactly(updateNameForTierProducts, tier);
+    });
+
+    it('does nothing for free tiers', async function () {
+      const service = new PaymentsService({});
+      const updateNameForTierProducts = sinon.stub(service, 'updateNameForTierProducts').resolves();
+
+      await service.handleTierNameChange({ tier: { type: 'free' } });
+
+      sinon.assert.notCalled(updateNameForTierProducts);
+    });
+  });
 });

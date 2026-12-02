@@ -75,6 +75,10 @@ import {
   type TierCreatedEventPayload,
 } from '../../core/server/services/tiers/tier-created-event';
 import {
+  TierNameChangeEvent,
+  type TierNameChangeEventPayload,
+} from '../../core/server/services/tiers/tier-name-change-event';
+import {
   TierPriceChangeEvent,
   type TierPriceChangeEventPayload,
 } from '../../core/server/services/tiers/tier-price-change-event';
@@ -176,6 +180,7 @@ function createInitServicesDeps<
     recordSegmentChanges: sinon.stub().resolves(),
     paymentsService: {
       handleTierCreated: sinon.stub().resolves(),
+      handleTierNameChange: sinon.stub().resolves(),
       handleTierPriceChange: sinon.stub().resolves(),
     },
     staffService: {
@@ -668,6 +673,34 @@ describe('register-event-subscribers', function () {
 
     sinon.assert.calledOnceWithExactly(
       deps.paymentsService.handleTierPriceChange,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('registers TierNameChangeEvent and forwards the original payload to paymentsService', async function () {
+    const eventBus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: TierNameChangeEventPayload = {
+      tier: {
+        id: { toHexString: () => 'tier-1' },
+        name: 'Gold',
+        type: 'paid',
+        currency: 'USD',
+        getPrice: () => 500,
+      },
+    };
+    eventBus.emit(TierNameChangeEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.paymentsService.handleTierNameChange,
       sinon.match.same(payload),
     );
   });

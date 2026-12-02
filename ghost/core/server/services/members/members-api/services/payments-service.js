@@ -1,6 +1,5 @@
 const logging = require('@tryghost/logging');
 const DomainEvents = require('@tryghost/domain-events');
-const TierNameChangeEvent = require('../../../tiers/tier-name-change-event');
 const OfferCreatedEvent = require('../../../offers/domain/events/offer-created-event');
 const { BadRequestError } = require('@tryghost/errors');
 const { t } = require('../../../../../shared/i18n');
@@ -9,6 +8,7 @@ const { t } = require('../../../../../shared/i18n');
 /** @import Tier from '../../../tiers/tier' */
 /** @import { TierCreatedEventPayload } from '../../../tiers/tier-created-event' */
 /** @import { TierPriceChangeEventPayload } from '../../../tiers/tier-price-change-event' */
+/** @import { TierNameChangeEventPayload } from '../../../tiers/tier-name-change-event' */
 
 class PaymentsService {
   /**
@@ -40,12 +40,6 @@ class PaymentsService {
     DomainEvents.subscribe(OfferCreatedEvent, async (event) => {
       await this.getCouponForOffer(event.data.offer.id);
     });
-
-    DomainEvents.subscribe(TierNameChangeEvent, async (event) => {
-      if (event.data.tier.type === 'paid') {
-        await this.updateNameForTierProducts(event.data.tier);
-      }
-    });
   }
 
   /**
@@ -67,6 +61,16 @@ class PaymentsService {
     if (event.tier.type === 'paid') {
       await this.getPriceForTierCadence(event.tier, 'month');
       await this.getPriceForTierCadence(event.tier, 'year');
+    }
+  }
+
+  /**
+   * @param {TierNameChangeEventPayload} event
+   * @returns {Promise<void>}
+   */
+  async handleTierNameChange(event) {
+    if (event.tier.type === 'paid') {
+      await this.updateNameForTierProducts(event.tier);
     }
   }
 

@@ -80,9 +80,6 @@ domainEvents:
   server/services/offers/offers-module.js:
     imports: 1
     subscribe: 2
-  server/services/posts/posts-service.js:
-    imports: 1
-    dispatch: 6
   server/services/recommendations/index.ts:
     imports: 1
     subscribe: 1
@@ -96,10 +93,6 @@ domainEvents:
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:
-    dispatch: 1
-  server/services/users/index.ts:
-    imports: 1
-  server/services/users/users-service.ts:
     dispatch: 1
   server/services/verification-trigger.js:
     imports: 1

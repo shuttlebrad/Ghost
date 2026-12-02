@@ -4,7 +4,6 @@ import sinon from 'sinon';
 
 // require, not import: the service and its endpoints are CommonJS and must share these
 // module instances so prototype stubs and instanceof checks observe the real composition.
-const { PostsBulkAddTagsEvent } = require('../../../../../core/shared/events-ts');
 const {
   removeAuthorFromRevisions,
 }: typeof import('../../../../../core/server/lib/post-revisions') = require('../../../../../core/server/lib/post-revisions');
@@ -112,7 +111,6 @@ type Root = (typeof import('../../../../../core/server/services/users'))['defaul
 
 describe('Users service', function () {
   const sandbox = sinon.createSandbox();
-  let dispatch: sinon.SinonStub;
 
   function createService(
     fakes: ReturnType<typeof createModels>['models'],
@@ -120,15 +118,9 @@ describe('Users service', function () {
   ) {
     return new Users({
       models: fakes,
-      DomainEvents: { dispatch },
-      PostsBulkAddTagsEvent,
       removeAuthorFromRevisions: removeAuthor,
     });
   }
-
-  beforeEach(function () {
-    dispatch = sinon.stub();
-  });
 
   afterEach(function () {
     sandbox.restore();
@@ -312,7 +304,6 @@ describe('Users service', function () {
       sinon.assert.notCalled(fakes.Tag.findOne);
       sinon.assert.notCalled(fakes.Tag.add);
       sinon.assert.notCalled(fakes.Post.addActions);
-      sinon.assert.notCalled(dispatch);
     });
 
     it('returns before any tag work when the author has no posts', async function () {
@@ -329,7 +320,6 @@ describe('Users service', function () {
       );
       assert.deepEqual(inserted, []);
       sinon.assert.notCalled(fakes.Post.addActions);
-      sinon.assert.notCalled(dispatch);
     });
 
     it('creates the hash tag in the caller transaction and tags every post when it is missing', async function () {
@@ -390,19 +380,6 @@ describe('Users service', function () {
         inserted.map((row) => row.post_id),
         ['post-2'],
       );
-    });
-
-    it('dispatches one PostsBulkAddTagsEvent carrying the newly tagged post ids', async function () {
-      const { models: fakes } = createModels({ taggedPostIds: ['post-1'] });
-      const service = createService(fakes);
-
-      await service.assignTagToUserPosts({ id: 'user-id', context, transacting });
-
-      sinon.assert.calledOnce(dispatch);
-      const [event] = dispatch.firstCall.args;
-      assert.ok(event instanceof PostsBulkAddTagsEvent);
-      assert.deepEqual(event.data, ['post-2']);
-      assert.ok(event.timestamp instanceof Date);
     });
   });
 
@@ -511,21 +488,7 @@ describe('Users service', function () {
       ]);
     });
 
-    it('dispatches the tag event before the transaction settles', async function () {
-      const { models: fakes, state } = createModels();
-      let dispatchedWhileOpen: boolean | undefined;
-      dispatch.callsFake(() => {
-        dispatchedWhileOpen = state.open;
-      });
-      const service = createService(fakes);
-
-      await service.destroyUser({ id: 'user-id', context });
-
-      sinon.assert.calledOnce(dispatch);
-      assert.equal(dispatchedWhileOpen, true);
-    });
-
-    it('leaves the tag event dispatched when a later stage fails', async function () {
+    it('does not remove API keys or destroy the user when a later stage fails', async function () {
       const { models: fakes } = createModels();
       const failure = new Error('reassignment failed');
       fakes.Post.reassignByAuthor.rejects(failure);
@@ -536,7 +499,6 @@ describe('Users service', function () {
         (thrown) => thrown === failure,
       );
 
-      sinon.assert.calledOnce(dispatch);
       sinon.assert.notCalled(fakes.ApiKey.destroy);
       sinon.assert.notCalled(fakes.User.destroy);
     });

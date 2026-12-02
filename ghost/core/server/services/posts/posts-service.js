@@ -4,7 +4,6 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const ObjectId = require('bson-objectid').default;
 const pick = require('lodash/pick');
-const DomainEvents = require('@tryghost/domain-events');
 const PostEmailHandler = require('./post-email-handler');
 const { afterCommit } = require('../../lib/after-commit');
 const logging = require('@tryghost/logging');
@@ -181,14 +180,6 @@ class PostsService {
   }
 
   async bulkEdit(data, options) {
-    const {
-      PostsBulkAddTagsEvent,
-      PostsBulkUnpublishedEvent,
-      PostsBulkFeaturedEvent,
-      PostsBulkUnfeaturedEvent,
-      PostsBulkUnscheduledEvent,
-    } = require('../../../shared/events-ts');
-
     if (data.action === 'unpublish') {
       const updateResult = await this.#updatePosts(
         { status: 'draft' },
@@ -198,7 +189,6 @@ class PostsService {
           actionName: 'unpublished',
         },
       );
-      DomainEvents.dispatch(PostsBulkUnpublishedEvent.create(updateResult.editIds));
 
       return updateResult;
     }
@@ -218,7 +208,6 @@ class PostsService {
         transacting: options.transacting,
         throwErrors: true,
       });
-      DomainEvents.dispatch(PostsBulkUnscheduledEvent.create(updateResult.editIds));
 
       return updateResult;
     }
@@ -227,7 +216,6 @@ class PostsService {
         { featured: true },
         { filter: options.filter, context: options.context, actionName: 'featured' },
       );
-      DomainEvents.dispatch(PostsBulkFeaturedEvent.create(updateResult.editIds));
 
       return updateResult;
     }
@@ -236,7 +224,6 @@ class PostsService {
         { featured: false },
         { filter: options.filter, context: options.context, actionName: 'unfeatured' },
       );
-      DomainEvents.dispatch(PostsBulkUnfeaturedEvent.create(updateResult.editIds));
 
       return updateResult;
     }
@@ -293,7 +280,6 @@ class PostsService {
         { tags: data.meta.tags },
         { filter: options.filter, context: options.context },
       );
-      DomainEvents.dispatch(PostsBulkAddTagsEvent.create(bulkResult.editIds));
 
       return bulkResult;
     }
@@ -499,8 +485,6 @@ class PostsService {
 
   async bulkDestroy(options) {
     const result = await this.#bulkDestroy(options);
-    const { PostsBulkDestroyedEvent } = require('../../../shared/events-ts');
-    DomainEvents.dispatch(PostsBulkDestroyedEvent.create(result.deleteIds));
 
     return result;
   }

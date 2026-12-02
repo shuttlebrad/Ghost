@@ -8,8 +8,6 @@ export default defineService('Users', () => {
 
   return new UsersService({
     models: require('../../models'),
-    DomainEvents: require('@tryghost/domain-events'),
-    PostsBulkAddTagsEvent: require('../../../shared/events-ts').PostsBulkAddTagsEvent,
     removeAuthorFromRevisions: revisions.removeAuthorFromRevisions,
   });
 });

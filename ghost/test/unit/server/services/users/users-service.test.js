@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 
-const { PostsBulkAddTagsEvent } = require('../../../../../core/shared/events-ts');
 const { removeAuthorFromRevisions } = require('../../../../../core/server/lib/post-revisions');
 const { UsersService: Users } = require('../../../../../core/server/services/users/users-service');
 
@@ -43,8 +42,6 @@ describe('Users service', function () {
           Base: { transaction: (cb) => cb('fake_transaction') },
           User: { findAll },
         },
-        DomainEvents: { dispatch: sinon.stub() },
-        PostsBulkAddTagsEvent,
         removeAuthorFromRevisions,
       });
     }
@@ -106,12 +103,6 @@ describe('Users service', function () {
   });
 
   describe('assignTagToUserPosts', function () {
-    let dispatchStub;
-
-    beforeEach(function () {
-      dispatchStub = sinon.stub();
-    });
-
     function createMockOptions({ userPostIds, alreadyTaggedPostIds, insertedRows, addActions }) {
       return {
         models: {
@@ -176,8 +167,6 @@ describe('Users service', function () {
             addActions,
           },
         },
-        DomainEvents: { dispatch: dispatchStub },
-        PostsBulkAddTagsEvent,
         removeAuthorFromRevisions,
       };
     }
@@ -204,11 +193,9 @@ describe('Users service', function () {
       assert.equal(insertedRows[0].post_id, 'post-1');
       assert.equal(addActions.calledOnce, true);
       assert.deepEqual(addActions.args[0][1], ['post-1']);
-      assert.equal(dispatchStub.calledOnce, true);
-      assert.deepEqual(dispatchStub.args[0][0].data, ['post-1']);
     });
 
-    it('skips insert, addActions, and dispatch when every post is already tagged', async function () {
+    it('skips insert and addActions when every post is already tagged', async function () {
       const insertedRows = [];
       const addActions = sinon.stub().resolves();
       const usersService = new Users(
@@ -228,7 +215,6 @@ describe('Users service', function () {
 
       assert.equal(insertedRows.length, 0);
       assert.equal(addActions.called, false);
-      assert.equal(dispatchStub.called, false);
     });
   });
 });

@@ -2,7 +2,6 @@ import ObjectId from 'bson-objectid';
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import type { removeAuthorFromRevisions } from '../../lib/post-revisions';
-import type { PostsBulkAddTagsEvent } from '../../../shared/events-ts';
 
 type SluggedModel = {
   get(attribute: 'id' | 'slug'): string;
@@ -48,8 +47,6 @@ type Models = {
 
 type UsersServiceDependencies = {
   models: Models;
-  DomainEvents: { dispatch(event: PostsBulkAddTagsEvent): void };
-  PostsBulkAddTagsEvent: typeof PostsBulkAddTagsEvent;
   removeAuthorFromRevisions: typeof removeAuthorFromRevisions;
 };
 
@@ -71,19 +68,10 @@ type AssignTagOptions = {
 
 export class UsersService {
   models: Models;
-  DomainEvents: UsersServiceDependencies['DomainEvents'];
-  PostsBulkAddTagsEvent: typeof PostsBulkAddTagsEvent;
   removeAuthorFromRevisions: typeof removeAuthorFromRevisions;
 
-  constructor({
-    models,
-    DomainEvents,
-    PostsBulkAddTagsEvent,
-    removeAuthorFromRevisions,
-  }: UsersServiceDependencies) {
+  constructor({ models, removeAuthorFromRevisions }: UsersServiceDependencies) {
     this.models = models;
-    this.DomainEvents = DomainEvents;
-    this.PostsBulkAddTagsEvent = PostsBulkAddTagsEvent;
     this.removeAuthorFromRevisions = removeAuthorFromRevisions;
 
     this.assignTagToUserPosts = this.assignTagToUserPosts.bind(this);
@@ -205,9 +193,6 @@ export class UsersService {
 
     // manually add an entry in the Actions table that specifies the number of posts edited; see #bulkAddTags for similar logic
     await this.models.Post.addActions('edited', usersPostIds, { transacting, context });
-
-    // dispatch event to ensure collections are updated
-    this.DomainEvents.dispatch(this.PostsBulkAddTagsEvent.create(usersPostIds));
   }
 
   async destroyUser(frameOptions: UserFrameOptions): Promise<void> {

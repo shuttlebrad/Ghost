@@ -1338,15 +1338,14 @@ module.exports = class MemberRepository {
       .filter((row) => !failedIds.has(row.member_id))
       .map((row) => row.member_id);
     if (addedMemberIds.length) {
-      this.dispatchEvent(
-        new LabelAddedToMembersEvent({
+      this._eventBus.emit(
+        LabelAddedToMembersEvent,
+        {
           labelId: data.meta.label.id,
           memberIds: addedMemberIds,
           isBulk: true,
-        }),
-        {
-          transacting,
         },
+        { transacting },
       );
     }
 

@@ -11,7 +11,7 @@ import * as automationsApi from './automations-api';
 import { poll } from './poll';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
-import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
+import type { LabelAddedToMembersEventPayload } from '../../../shared/events/label-added-to-members-event';
 // @ts-expect-error This module currently lacks type definitions.
 import emailAnalyticsJobs from '../email-analytics/jobs';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
@@ -120,15 +120,15 @@ export class AutomationsService {
       ),
     );
 
-    domainEvents.subscribe(LabelAddedToMembersEvent, (event: LabelAddedToMembersEvent) =>
-      automationsApi.notify({ eventName: 'label_added', ...event.data }),
-    );
-
     schedulerAdapter.register(this);
 
     enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
+  }
+
+  async handleLabelAdded(event: LabelAddedToMembersEventPayload): Promise<void> {
+    await automationsApi.notify({ eventName: 'label_added', ...event });
   }
 
   /**

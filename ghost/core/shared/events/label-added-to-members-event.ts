@@ -1,14 +1,13 @@
-type LabelAddedToMembersOptions = {
-  readonly labelId: string;
-  readonly memberIds: readonly string[];
-  readonly isBulk: boolean;
-};
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
 
-export class LabelAddedToMembersEvent {
-  readonly timestamp = new Date();
-  readonly data: LabelAddedToMembersOptions;
+export const LabelAddedToMembersEvent = defineEvent({
+  name: 'member.label_added',
+  schema: z.object({
+    labelId: z.string(),
+    memberIds: z.array(z.string()),
+    isBulk: z.boolean(),
+  }),
+});
 
-  constructor(options: LabelAddedToMembersOptions) {
-    this.data = { ...options, memberIds: [...options.memberIds] };
-  }
-}
+export type LabelAddedToMembersEventPayload = EventPayload<typeof LabelAddedToMembersEvent>;

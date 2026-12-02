@@ -58,6 +58,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Production init returns before its first poll. Poll behavior belongs to
   // the automations tests, not this boot orchestration harness.
   const automations = sinon.stub();
+  const automationsService = { init: automations, handleLabelAdded: sinon.stub() };
   const reschedule = sinon.stub().resolves();
   const postScheduling = {
     handleScheduled: sinon.stub(),
@@ -154,7 +155,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         scheduleExpiredCompCleanupJob: sinon.stub().resolves(),
       },
       './server/services/signing-keys': { default: { service: signingKeys } },
-      './server/services/automations': { automationsService: { init: automations } },
+      './server/services/automations': { automationsService },
       './server/models': { Member: { readSegmentsWith: sinon.stub() } },
     },
     { fallback: () => ({ ...genericService, default: genericService }) },
@@ -202,6 +203,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     signingKeys,
     start,
     automations,
+    automationsService,
     reschedule,
     recordSegmentHistory,
     postScheduling,
@@ -543,6 +545,7 @@ it('registers event subscribers after services initialize and before jobs start'
 
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
+    automationsService: sinon.match.same(boot.automationsService),
     giftService: sinon.match.same(boot.giftsModule),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),

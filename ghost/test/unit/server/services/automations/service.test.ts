@@ -10,7 +10,6 @@ import type {
 } from '../../../../../core/server/services/internal-keys';
 import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
 import * as automationsApi from '../../../../../core/server/services/automations/automations-api';
-import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/label-added-to-members-event';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 
 vi.mock(
@@ -78,41 +77,29 @@ describe('automations service', function () {
       sinon.assert.calledWith(domainEvents.subscribe, StartAutomationsPollEvent, sinon.match.func);
     });
 
-    it('subscribes to LabelAddedToMembersEvent', function () {
-      automations.init(initOptions);
-      sinon.assert.called(domainEvents.subscribe);
-      sinon.assert.calledWith(domainEvents.subscribe, LabelAddedToMembersEvent, sinon.match.func);
-    });
-
     it('subscribes each poller only once when init is called multiple times', function () {
       automations.init(initOptions);
-      sinon.assert.calledThrice(domainEvents.subscribe);
+      sinon.assert.calledTwice(domainEvents.subscribe);
 
       automations.init(initOptions);
       automations.init(initOptions);
       automations.init(initOptions);
       automations.init(initOptions);
-      sinon.assert.calledThrice(domainEvents.subscribe);
+      sinon.assert.calledTwice(domainEvents.subscribe);
     });
   });
 
   describe('label additions', function () {
     it('notifies automations with the label and members', async function () {
       const notify = vi.mocked(automationsApi.notify).mockResolvedValue(undefined);
-      automations.init(initOptions);
-      const subscription = domainEvents.subscribe
-        .getCalls()
-        .find((call: sinon.SinonSpyCall) => call.args[0] === LabelAddedToMembersEvent);
-      assert.ok(subscription);
-
-      const event = new LabelAddedToMembersEvent({
+      const event = {
         labelId: 'label',
         memberIds: ['member-1', 'member-2'],
         isBulk: false,
-      });
-      await subscription.args[1](event);
+      };
+      await automations.handleLabelAdded(event);
 
-      expect(notify).toHaveBeenCalledExactlyOnceWith({ eventName: 'label_added', ...event.data });
+      expect(notify).toHaveBeenCalledExactlyOnceWith({ eventName: 'label_added', ...event });
     });
   });
 

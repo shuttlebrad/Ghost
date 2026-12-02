@@ -536,6 +536,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const recordSegmentHistory = recordSegmentChanges(new ActionLog());
   registerInInitServices({
     eventBus,
+    automationsService,
     giftService,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
     membersApi: members.api,

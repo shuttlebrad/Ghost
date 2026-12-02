@@ -71,6 +71,10 @@ import {
   type EmailSuppressedEventPayload,
 } from '../../core/shared/events/email-suppressed-event';
 import {
+  LabelAddedToMembersEvent,
+  type LabelAddedToMembersEventPayload,
+} from '../../core/shared/events/label-added-to-members-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -153,6 +157,9 @@ function createInitServicesDeps<
   >,
 >(overrides: TOverrides = {} as TOverrides) {
   const deps = {
+    automationsService: {
+      handleLabelAdded: sinon.stub().resolves(),
+    },
     giftService: {
       handleSubscriptionActivated: sinon.stub().resolves(),
     },
@@ -690,7 +697,7 @@ describe('register-event-subscribers', function () {
   });
 
   it('registers SubscriptionCancelledEvent and forwards the original payload to staffService', async function () {
-    const eventBus = new EventBus({
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
@@ -713,6 +720,30 @@ describe('register-event-subscribers', function () {
 
     sinon.assert.calledOnceWithExactly(
       deps.staffService.handleSubscriptionCancelled,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('registers LabelAddedToMembersEvent and forwards the original payload to automationsService', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: LabelAddedToMembersEventPayload = {
+      labelId: 'label-1',
+      memberIds: ['member-1', 'member-2'],
+      isBulk: true,
+    };
+    eventBus.emit(LabelAddedToMembersEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.automationsService.handleLabelAdded,
       sinon.match.same(payload),
     );
   });

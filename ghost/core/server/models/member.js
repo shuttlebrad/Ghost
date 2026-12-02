@@ -1,6 +1,4 @@
-const DomainEvents = require('@tryghost/domain-events');
-const logging = require('@tryghost/logging');
-const { afterCommit } = require('../lib/after-commit');
+const eventBus = require('../../shared/event-bus');
 const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
@@ -565,15 +563,14 @@ const Member = ghostBookshelf.Model.extend(
             label.emitChange('attached', options);
             model.emitChange('label.attached', options);
 
-            const event = new LabelAddedToMembersEvent({
-              labelId: label.id,
-              memberIds: [model.id],
-              isBulk: isImport,
-            });
-            afterCommit(
-              options.transacting,
-              () => DomainEvents.dispatch(event),
-              (err) => logging.error(err),
+            eventBus.getInstance().emit(
+              LabelAddedToMembersEvent,
+              {
+                labelId: label.id,
+                memberIds: [model.id],
+                isBulk: isImport,
+              },
+              { transacting: options.transacting },
             );
           });
         });

@@ -522,7 +522,7 @@ describe('MemberRepository', function () {
     });
 
     it('dispatches label additions successful inserts', async function () {
-      const dispatch = sinon.spy(DomainEvents, 'dispatch');
+      const emit = sinon.stub();
       Member.resolveFilter = sinon.stub().resolves({
         query: () => ({
           select: () => ({ distinct: async () => ['added', 'failed'].map((id) => ({ id })) }),
@@ -536,20 +536,17 @@ describe('MemberRepository', function () {
         unsuccessfulData: relations.filter((row) => row.member_id === 'failed'),
       }));
 
-      const result = await buildRepo().bulkEdit(
+      const result = await buildRepo({ eventBus: { emit } }).bulkEdit(
         { action: 'addLabel', meta: { label: { id: 'label' } } },
         { all: true, context: { user: 'admin' } },
       );
 
       assert.equal(result.successful, 1);
       assert.equal(result.unsuccessful, 1);
-      const events = dispatch.args
-        .map(([event]) => event)
-        .filter((event) => event instanceof LabelAddedToMembersEvent);
-      assert.deepEqual(
-        events.map((event) => event.data),
-        [{ labelId: 'label', memberIds: ['added'], isBulk: true }],
-      );
+      const events = emit.args
+        .filter(([event]) => event === LabelAddedToMembersEvent)
+        .map(([, payload]) => payload);
+      assert.deepEqual(events, [{ labelId: 'label', memberIds: ['added'], isBulk: true }]);
     });
 
     it('reports the members of a failed chunk as unsuccessful and keeps the committed chunks', async function () {

@@ -11,6 +11,7 @@ import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 import models from '../../../core/server/models';
 import membersService from '../../../core/server/services/members';
 import DomainEvents from '@tryghost/domain-events';
+import { getEventBusForTests } from '../../utils/event-bus';
 
 type Member = { id: string; email: string };
 type AutomationFixture = {
@@ -39,6 +40,7 @@ describe('Label-added automation enrollment', function () {
 
   afterEach(async function () {
     try {
+      await getEventBusForTests().allSettled();
       await DomainEvents.allSettled();
       await knex.transaction(async (trx) => {
         const automationIds = automations.map((automation) => automation.automationId);
@@ -107,6 +109,7 @@ describe('Label-added automation enrollment', function () {
   }
 
   async function assertEnrollments(automation: AutomationFixture, members: Member[]) {
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     const revision = await knex('automation_action_revisions')
       .where('action_id', automation.actionId)
@@ -146,6 +149,7 @@ describe('Label-added automation enrollment', function () {
       successful: ids.length,
       unsuccessful: 0,
     });
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
   }
 
@@ -154,6 +158,7 @@ describe('Label-added automation enrollment', function () {
       .post('/members/')
       .body({ members: [{ email, labels }] })
       .expectStatus(201);
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     return { id: body.members[0].id, email: body.members[0].email };
   }

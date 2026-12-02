@@ -2,44 +2,21 @@ import assert from 'node:assert/strict';
 import { LabelAddedToMembersEvent } from '../../../../core/shared/events/label-added-to-members-event';
 
 describe('LabelAddedToMembersEvent', function () {
-  it('contains the label ID and member IDs', function () {
-    const event = new LabelAddedToMembersEvent({
+  it('defines the member.label_added event and validates payloads', function () {
+    assert.equal(LabelAddedToMembersEvent.name, 'member.label_added');
+
+    const valid = LabelAddedToMembersEvent.schema.safeParse({
       labelId: 'label-1',
       memberIds: ['member-1', 'member-2'],
       isBulk: false,
     });
+    assert.equal(valid.success, true);
 
-    assert.deepEqual(event.data, {
+    const invalid = LabelAddedToMembersEvent.schema.safeParse({
       labelId: 'label-1',
-      memberIds: ['member-1', 'member-2'],
+      memberIds: 'not-an-array',
       isBulk: false,
     });
-  });
-
-  it('timestamps the event when it is created', function () {
-    vi.useFakeTimers();
-    try {
-      const now = new Date('2026-11-12T12:00:00Z');
-      vi.setSystemTime(now);
-
-      const event = new LabelAddedToMembersEvent({
-        labelId: 'label-1',
-        memberIds: ['member-1'],
-        isBulk: false,
-      });
-
-      assert.deepEqual(event.timestamp, now);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('copies member IDs so later changes to the input do not affect the event', function () {
-    const memberIds = ['member-1'];
-    const event = new LabelAddedToMembersEvent({ labelId: 'label-1', memberIds, isBulk: false });
-
-    memberIds.push('member-2');
-
-    assert.deepEqual(event.data.memberIds, ['member-1']);
+    assert.equal(invalid.success, false);
   });
 });

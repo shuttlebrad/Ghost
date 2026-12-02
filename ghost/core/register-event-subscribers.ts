@@ -11,6 +11,10 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  LabelAddedToMembersEvent,
+  type LabelAddedToMembersEventPayload,
+} from './shared/events/label-added-to-members-event';
+import {
   MemberAddedEvent,
   MemberDeletedEvent,
   MemberEditedEvent,
@@ -132,6 +136,10 @@ export interface RegisterInInitDynamicRoutingDependencies {
   bridge: BridgeEventHandlers;
 }
 
+export interface AutomationsEventHandlers {
+  handleLabelAdded(event: LabelAddedToMembersEventPayload): Promise<void>;
+}
+
 export interface GiftEventHandlers {
   handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
 }
@@ -202,6 +210,7 @@ export interface PostSchedulingEventHandlers {
 
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
+  automationsService: AutomationsEventHandlers;
   giftService: GiftEventHandlers;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
@@ -335,6 +344,7 @@ export function registerInInitDynamicRouting({
  */
 export function registerInInitServices({
   eventBus,
+  automationsService,
   giftService,
   lastSeenAtUpdater,
   membersApi,
@@ -356,6 +366,10 @@ export function registerInInitServices({
     inTransaction: [
       (trx, _context, event) => membersApi.handleEmailSuppressed(event, { transacting: trx }),
     ],
+  });
+
+  eventBus.register(LabelAddedToMembersEvent, {
+    afterCommit: [(event) => automationsService.handleLabelAdded(event)],
   });
 
   eventBus.register(MemberCommentEvent, {

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import sinon from 'sinon';
-import DomainEvents from '@tryghost/domain-events';
-import { LabelAddedToMembersEvent } from '../../../core/shared/events/label-added-to-members-event';
+import {
+  LabelAddedToMembersEvent,
+  type LabelAddedToMembersEventPayload,
+} from '../../../core/shared/events/label-added-to-members-event';
+import { getEventBusForTests } from '../../utils/event-bus';
 
 interface LabelRow {
   id: string;
@@ -160,22 +162,19 @@ describe('Member Model: saving labels', function () {
   });
 
   describe('label addition events', function () {
-    let dispatch: sinon.SinonSpy;
+    let received: LabelAddedToMembersEventPayload[];
+    let unsubscribe: () => void;
 
     beforeEach(function () {
-      dispatch = sinon.spy(DomainEvents, 'dispatch');
+      received = [];
+      unsubscribe = getEventBusForTests().subscribe(LabelAddedToMembersEvent, (payload) => {
+        received.push(payload);
+      });
     });
 
     afterEach(function () {
-      dispatch.restore();
+      unsubscribe();
     });
-
-    const getLabelAddedToMembersDomainEvents = () =>
-      dispatch.args
-        .map(([event]) => event)
-        // CommonJS server and Vitest can load separate event constructors.
-        .filter((event) => event.constructor.name === LabelAddedToMembersEvent.name)
-        .map((event) => event.data);
 
     it('emits a "label added to members" domain event', async function () {
       const memberId: string = await models.Member.transaction(async (transacting: unknown) => {
@@ -187,11 +186,7 @@ describe('Member Model: saving labels', function () {
           },
           { ...testUtils.context.internal, importing: true, transacting },
         );
-        assert.deepEqual(
-          getLabelAddedToMembersDomainEvents(),
-          [],
-          'events should only happen after the transaction ends',
-        );
+        assert.deepEqual(received, [], 'events should only happen after the transaction ends');
         return member.id;
       });
 
@@ -199,11 +194,11 @@ describe('Member Model: saving labels', function () {
 
       const compare = (a: { labelId: string }, b: { labelId: string }) =>
         a.labelId.localeCompare(b.labelId);
-      const actualDomainEvents = getLabelAddedToMembersDomainEvents().toSorted(compare);
-      const expectedDomainEvents = labels
+      const actualEvents = received.toSorted(compare);
+      const expectedEvents = labels
         .map((label) => ({ labelId: label.id, memberIds: [memberId], isBulk: false }))
         .toSorted(compare);
-      assert.deepEqual(actualDomainEvents, expectedDomainEvents);
+      assert.deepEqual(actualEvents, expectedEvents);
     });
 
     it('ignores existing assignments, removal, and unrelated edits; emits again on re-add', async function () {
@@ -213,19 +208,17 @@ describe('Member Model: saving labels', function () {
       );
       const options = { ...testUtils.context.internal, id: member.id };
 
-      dispatch.resetHistory();
+      received.length = 0;
 
       await models.Member.edit({ labels: [{ name: 'vip' }], name: 'Changed name' }, options);
       await models.Member.edit({ labels: [] }, options);
 
-      assert.deepEqual(getLabelAddedToMembersDomainEvents(), []);
+      assert.equal(received.length, 0);
 
       await models.Member.edit({ labels: [{ name: 'VIP' }, { name: 'Added Event' }] }, options);
 
-      assert.equal(getLabelAddedToMembersDomainEvents().length, 2);
-      assert.ok(
-        getLabelAddedToMembersDomainEvents().every((event) => event.memberIds[0] === member.id),
-      );
+      assert.equal(received.length, 2);
+      assert.ok(received.every((event) => event.memberIds[0] === member.id));
     });
 
     it('emits nothing if transaction fails', async function () {
@@ -242,7 +235,7 @@ describe('Member Model: saving labels', function () {
       );
       assert.equal(await models.Member.findOne({ email }), null);
 
-      assert.deepEqual(getLabelAddedToMembersDomainEvents(), []);
+      assert.deepEqual(received, []);
     });
 
     it('dedupes repeated edits in the same transaction', async function () {
@@ -256,7 +249,7 @@ describe('Member Model: saving labels', function () {
         await models.Member.edit({ labels: [] }, options);
       });
 
-      assert.equal(getLabelAddedToMembersDomainEvents().length, 1);
+      assert.equal(received.length, 1);
     });
   });
 });

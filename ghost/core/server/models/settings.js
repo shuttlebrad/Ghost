@@ -163,7 +163,6 @@ const Settings = ghostBookshelf.Model.extend(
       const result = ghostBookshelf.Model.prototype.onDestroyed.apply(this, arguments);
 
       model.emitChange('deleted', options);
-      model.emitChange(model._previousAttributes.key + '.' + 'deleted', options);
 
       return result;
     },

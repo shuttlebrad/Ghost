@@ -8,7 +8,9 @@ import {
 } from '../../core/register-event-subscribers';
 import {
   SettingsAddedEvent,
+  SettingsDeletedEvent,
   type SettingsAddedEventPayload,
+  type SettingsDeletedEventPayload,
 } from '../../core/server/models/events/settings-events';
 import {
   SegmentAddedEvent,
@@ -49,6 +51,7 @@ describe('register-event-subscribers', function () {
     });
     const settingsCache = {
       handleSettingAdded: sinon.stub(),
+      handleSettingDeleted: sinon.stub(),
     };
 
     registerInInitCoreSettings({ eventBus, settingsCache });
@@ -69,6 +72,18 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(settingsCache.handleSettingAdded, sinon.match.same(payload));
+
+    const deletedPayload = {
+      ...payload,
+      _previousAttributes: { key: 'title', value: 'Ghost' },
+    } as unknown as SettingsDeletedEventPayload;
+    eventBus.emit(SettingsDeletedEvent, deletedPayload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      settingsCache.handleSettingDeleted,
+      sinon.match.same(deletedPayload),
+    );
   });
 
   it('registers MemberCommentEvent and forwards the original payload to lastSeenAtUpdater', async function () {
@@ -293,6 +308,7 @@ describe('register-event-subscribers', function () {
     const registerSpy = sinon.spy(eventBus, 'register');
     const settingsCache = {
       handleSettingAdded: sinon.stub(),
+      handleSettingDeleted: sinon.stub(),
     };
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),

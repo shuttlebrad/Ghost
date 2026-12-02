@@ -12,7 +12,9 @@ import {
 } from './shared/events/email-suppressed-event';
 import {
   SettingsAddedEvent,
+  SettingsDeletedEvent,
   type SettingsAddedEventPayload,
+  type SettingsDeletedEventPayload,
 } from './server/models/events/settings-events';
 import {
   MemberCommentEvent,
@@ -21,6 +23,7 @@ import {
 
 export interface SettingsCacheEventHandlers {
   handleSettingAdded(event: SettingsAddedEventPayload): void;
+  handleSettingDeleted(event: SettingsDeletedEventPayload): void;
 }
 
 export interface RegisterInInitCoreSettingsDependencies {
@@ -58,6 +61,9 @@ export function registerInInitCoreSettings({
 }: RegisterInInitCoreSettingsDependencies): void {
   eventBus.register(SettingsAddedEvent, {
     afterCommit: [(event) => settingsCache.handleSettingAdded(event)],
+  });
+  eventBus.register(SettingsDeletedEvent, {
+    afterCommit: [(event) => settingsCache.handleSettingDeleted(event)],
   });
 }
 

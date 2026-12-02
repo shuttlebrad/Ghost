@@ -36,3 +36,10 @@ export const SettingsAddedEvent = defineEvent({
 });
 
 export type SettingsAddedEventPayload = EventPayload<typeof SettingsAddedEvent>;
+
+export const SettingsDeletedEvent = defineEvent({
+  name: 'settings.deleted',
+  schema: settingsEventPayloadSchema,
+});
+
+export type SettingsDeletedEventPayload = EventPayload<typeof SettingsDeletedEvent>;

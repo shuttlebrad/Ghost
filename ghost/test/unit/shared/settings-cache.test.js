@@ -292,4 +292,23 @@ describe('settings cache', function () {
     });
     assert.equal(cache.get('key2'), undefined);
   });
+
+  it('handleSettingDeleted updates cache when active and ignores events after reset()', function () {
+    cache.handleSettingDeleted({
+      model: {
+        get: () => 'key1',
+        toJSON: () => ({ value: 'deleted snapshot' }),
+      },
+    });
+    assert.equal(cache.get('key1'), 'deleted snapshot');
+
+    cache.reset(events);
+    cache.handleSettingDeleted({
+      model: {
+        get: () => 'key2',
+        toJSON: () => ({ value: 'ignored after reset' }),
+      },
+    });
+    assert.equal(cache.get('key2'), undefined);
+  });
 });

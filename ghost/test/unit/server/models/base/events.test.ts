@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import errors from '@tryghost/errors';
 import sinon from 'sinon';
-import { SettingsAddedEvent } from '../../../../../core/server/models/events/settings-events';
+import {
+  SettingsAddedEvent,
+  SettingsDeletedEvent,
+} from '../../../../../core/server/models/events/settings-events';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
 // CJS singletons loaded with require() to share the exact module instance with models/base/plugins/events.js
@@ -16,6 +19,7 @@ describe('Unit: models/base/plugins/events', function () {
     extend(proto: Record<string, unknown>): unknown;
     forge(attrs?: Record<string, unknown>): {
       _changed?: Record<string, unknown>;
+      _previousAttributes?: Record<string, unknown>;
       ghostEvents?: Array<{ event: string; options: Record<string, unknown> }>;
       wasChanged(): boolean;
       emitChange(model: unknown, event: string, options: Record<string, unknown>): void;
@@ -283,6 +287,27 @@ describe('Unit: models/base/plugins/events', function () {
       assert.equal(payload.key, 'title');
       assert.equal(payload.model, model);
       assert.equal(payload.options, options);
+      sinon.assert.notCalled(legacySpy);
+    });
+
+    it('delivers settings.deleted using _previousAttributes.key', function () {
+      const model = TestModel.forge({ id: 'setting-del-1', key: 'title', value: 'Ghost' });
+      model._previousAttributes = { key: 'description', value: 'Old' };
+      const options = { context: { internal: true } };
+      const legacySpy = sinon.spy(events, 'emit');
+      const bus = initTestEventBus();
+      const received: Array<{ key: string; model: unknown; options: unknown }> = [];
+
+      bus.forTests().subscribe(SettingsDeletedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      model.emitChange(model, 'settings.deleted', options);
+
+      assert.equal(received.length, 1);
+      assert.equal(received[0].key, 'description');
+      assert.equal(received[0].model, model);
+      assert.equal(received[0].options, options);
       sinon.assert.notCalled(legacySpy);
     });
 

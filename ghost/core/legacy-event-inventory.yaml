@@ -189,8 +189,8 @@ commonEvents:
     'on': 1
     removeListener: 1
   shared/settings-cache/cache-manager.js:
-    'on': 3
-    removeListener: 3
+    'on': 2
+    removeListener: 2
 modelEvents:
   server/models/comment-like.js:
     emitChange: 1
@@ -209,7 +209,7 @@ modelEvents:
   server/models/post.js:
     emitChange: 25
   server/models/settings.js:
-    emitChange: 5
+    emitChange: 4
   server/models/tag.js:
     emitChange: 3
   server/models/user.js:

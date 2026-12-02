@@ -3,7 +3,10 @@ const { assertExists } = require('../../../utils/assertions');
 const sinon = require('sinon');
 const mockDb = require('../../../utils/mock-knex');
 const { Settings } = require('../../../../core/server/models/settings');
-const { SettingsAddedEvent } = require('../../../../core/server/models/events/settings-events');
+const {
+  SettingsAddedEvent,
+  SettingsDeletedEvent,
+} = require('../../../../core/server/models/events/settings-events');
 const config = require('../../../../core/shared/config');
 const { knex } = require('../../../../core/server/data/db');
 const events = require('../../../../core/server/lib/common/events');
@@ -93,6 +96,35 @@ describe('Unit: models/settings', function () {
         sinon.assert.calledTwice(eventSpy);
         sinon.assert.calledWith(eventSpy.firstCall, 'settings.edited');
         sinon.assert.calledWith(eventSpy.secondCall, 'settings.description.edited');
+      });
+    });
+
+    it('emits SettingsDeletedEvent using _previousAttributes.key without emitting per-key legacy events', function () {
+      const received = [];
+      unsubscribe = getEventBusForTests().subscribe(SettingsDeletedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      tracker.on('query', (query) => {
+        if (query.method === 'select') {
+          return query.response([
+            {
+              id: 1,
+              key: 'description',
+              value: 'db value',
+            },
+          ]);
+        }
+
+        return query.response([{}]);
+      });
+
+      return Settings.destroy({ id: 1 }).then(() => {
+        assert.equal(received.length, 1);
+        assert.equal(received[0].key, 'description');
+        assert.ok(received[0].options);
+        assert.equal(eventSpy.calledWith('settings.deleted'), false);
+        assert.equal(eventSpy.calledWith('settings.description.deleted'), false);
       });
     });
   });

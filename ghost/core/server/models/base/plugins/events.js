@@ -7,13 +7,21 @@ const schema = require('../../../data/schema');
 // This wires up our model event system
 const events = require('../../../lib/common/events');
 const eventBus = require('../../../../shared/event-bus');
-const { SettingsAddedEvent } = require('../../events/settings-events');
+const { SettingsAddedEvent, SettingsDeletedEvent } = require('../../events/settings-events');
 
 const PORTED_MODEL_EVENTS = {
   'settings.added': {
     event: SettingsAddedEvent,
     buildPayload: (model, options) => ({
       key: model.attributes.key ?? model.get('key'),
+      model,
+      options,
+    }),
+  },
+  'settings.deleted': {
+    event: SettingsDeletedEvent,
+    buildPayload: (model, options) => ({
+      key: model._previousAttributes?.key ?? model.attributes.key ?? model.get('key'),
       model,
       options,
     }),

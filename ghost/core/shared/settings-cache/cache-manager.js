@@ -95,9 +95,18 @@ class CacheManager {
     this._updateSettingFromModel = this._updateSettingFromModel.bind(this);
     this._updateCalculatedField = this._updateCalculatedField.bind(this);
     this.handleSettingAdded = this.handleSettingAdded.bind(this);
+    this.handleSettingDeleted = this.handleSettingDeleted.bind(this);
   }
 
   handleSettingAdded({ model }) {
+    if (!this._active) {
+      return;
+    }
+
+    this._updateSettingFromModel(model);
+  }
+
+  handleSettingDeleted({ model }) {
     if (!this._active) {
       return;
     }
@@ -298,7 +307,6 @@ class CacheManager {
 
     // Bind to events to automatically keep up-to-date
     events.on('settings.edited', this._updateSettingFromModel);
-    events.on('settings.deleted', this._updateSettingFromModel);
 
     // set and bind calculated fields
     this.calculatedFields.forEach((field) => {
@@ -323,7 +331,6 @@ class CacheManager {
     }
 
     events.removeListener('settings.edited', this._updateSettingFromModel);
-    events.removeListener('settings.deleted', this._updateSettingFromModel);
 
     //unbind calculated fields
     this.calculatedFields.forEach((field) => {

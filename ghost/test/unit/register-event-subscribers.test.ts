@@ -75,6 +75,10 @@ import {
   type LabelAddedToMembersEventPayload,
 } from '../../core/shared/events/label-added-to-members-event';
 import {
+  TierCreatedEvent,
+  type TierCreatedEventPayload,
+} from '../../core/server/services/tiers/tier-created-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -166,6 +170,9 @@ function createInitServicesDeps<
     lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
+    paymentsService: {
+      handleTierCreated: sinon.stub().resolves(),
+    },
     staffService: {
       handleMemberCreated: sinon.stub().resolves(),
       handleSubscriptionActivated: sinon.stub().resolves(),
@@ -604,6 +611,33 @@ describe('register-event-subscribers', function () {
     sinon.assert.notCalled(afterCommitSpy);
   });
 
+  it('registers TierCreatedEvent and forwards the original payload to paymentsService', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: TierCreatedEventPayload = {
+      tier: {
+        id: { toHexString: () => 'tier-1' },
+        name: 'Gold',
+        type: 'paid',
+        currency: 'USD',
+        getPrice: () => 500,
+      },
+    };
+    eventBus.emit(TierCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.paymentsService.handleTierCreated,
+      sinon.match.same(payload),
+    );
+  });
   it('registers MemberCreatedEvent with staffService first and verificationTrigger when unverified', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },

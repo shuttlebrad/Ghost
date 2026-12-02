@@ -7,11 +7,14 @@ const { IncorrectUsageError } = require('@tryghost/errors');
 const models = require('../../../../../core/server/models');
 const TierRepository = require('../../../../../core/server/services/tiers/tier-repository');
 const TiersAPI = require('../../../../../core/server/services/tiers/tiers-api');
-const TierCreatedEvent = require('../../../../../core/server/services/tiers/tier-created-event');
+const {
+  TierCreatedEvent,
+} = require('../../../../../core/server/services/tiers/tier-created-event');
 
 const rootPath = require.resolve('../../../../../core/server/services/tiers');
 const tiersApiPath = require.resolve('../../../../../core/server/services/tiers/tiers-api');
 const metafieldsPath = require.resolve('../../../../../core/server/services/members-metafields');
+const eventBusPath = require.resolve('../../../../../core/shared/event-bus');
 // The real check, which refuses until boot has set the custom fields services up. No unit test
 // sets them up.
 const { booted: bootedBeforeInit } = require(metafieldsPath);
@@ -82,6 +85,7 @@ describe('Tiers root', function () {
   const cached = new Map<string, NodeJS.Module | undefined>();
   let Product: ReturnType<typeof fakeProductModel>;
   let dispatch: sinon.SinonStub;
+  let emit: sinon.SinonSpy;
   let metafields: { booted: () => unknown };
 
   /** A fresh root, so each case starts uninitialized. */
@@ -92,6 +96,13 @@ describe('Tiers root', function () {
 
   beforeEach(function () {
     cached.set(rootPath, require.cache[rootPath]);
+    cached.set(eventBusPath, require.cache[eventBusPath]);
+    delete require.cache[eventBusPath];
+    const eventBus = require(eventBusPath).init({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx: unknown, fn: () => unknown) => fn(),
+    });
+    emit = sandbox.spy(eventBus, 'emit');
     Product = fakeProductModel();
     sandbox.replace(models, 'Product', Product);
     dispatch = sandbox.stub(DomainEvents, 'dispatch');
@@ -129,6 +140,19 @@ describe('Tiers root', function () {
     await assert.rejects(root.init(), IncorrectUsageError);
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(Product.findAll);
+  });
+
+  it('rejects init when shared/event-bus has not been initialized yet', async function () {
+    delete require.cache[eventBusPath];
+    const root = loadRoot();
+
+    await assert.rejects(
+      root.init(),
+      (err: unknown) =>
+        err instanceof IncorrectUsageError &&
+        err instanceof Error &&
+        /Event bus used before init\(\)/.test(err.message),
+    );
   });
 
   it('publishes a primed repository and an API that reads through it', async function () {
@@ -271,9 +295,10 @@ describe('Tiers root', function () {
     assert.equal(tier.slug, 'generated-slug');
     sinon.assert.calledOnce(Product.add);
     assert.equal(Product.add.firstCall.args[0].slug, 'generated-slug');
-    sinon.assert.calledOnce(dispatch);
-    assert.ok(dispatch.firstCall.args[0] instanceof TierCreatedEvent);
-    assert.equal(dispatch.firstCall.args[0].data.tier.id.toHexString(), tier.id.toHexString());
+    sinon.assert.notCalled(dispatch);
+    sinon.assert.calledOnce(emit);
+    assert.equal(emit.firstCall.args[0], TierCreatedEvent);
+    assert.equal(emit.firstCall.args[1].tier.id.toHexString(), tier.id.toHexString());
 
     // Slugs look the model up on each call; the repository keeps the model from init.
     const replacement = fakeProductModel();

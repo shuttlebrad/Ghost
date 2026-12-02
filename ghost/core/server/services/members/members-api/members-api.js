@@ -548,9 +548,9 @@ module.exports = function MembersAPI({
     memberBREADService,
     events: eventRepository,
     productRepository,
+    paymentsService,
 
     // Test helpers
     getTokenDataFromMagicLinkToken,
-    paymentsService,
   };
 };

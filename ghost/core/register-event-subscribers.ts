@@ -11,6 +11,10 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  TierCreatedEvent,
+  type TierCreatedEventPayload,
+} from './server/services/tiers/tier-created-event';
+import {
   LabelAddedToMembersEvent,
   type LabelAddedToMembersEventPayload,
 } from './shared/events/label-added-to-members-event';
@@ -155,6 +159,10 @@ export interface MembersApiEventHandlers {
   ): Promise<void>;
 }
 
+export interface PaymentsEventHandlers {
+  handleTierCreated(event: TierCreatedEventPayload): Promise<void>;
+}
+
 export interface StaffEventHandlers {
   handleMemberCreated(event: MemberCreatedEventPayload): Promise<void>;
   handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
@@ -215,6 +223,7 @@ export interface RegisterInInitServicesDependencies {
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
+  paymentsService: PaymentsEventHandlers;
   staffService: StaffEventHandlers;
   verificationTrigger: VerificationTriggerEventHandlers;
   stripe: StripeSettingEventHandlers;
@@ -349,6 +358,7 @@ export function registerInInitServices({
   lastSeenAtUpdater,
   membersApi,
   recordSegmentChanges,
+  paymentsService,
   staffService,
   verificationTrigger,
   stripe,
@@ -387,6 +397,9 @@ export function registerInInitServices({
     });
   }
 
+  eventBus.register(TierCreatedEvent, {
+    afterCommit: [(event) => paymentsService.handleTierCreated(event)],
+  });
   const memberCreatedHandlers: Array<(event: MemberCreatedEventPayload) => Promise<void>> = [
     (event) => staffService.handleMemberCreated(event),
   ];

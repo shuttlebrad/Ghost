@@ -51,6 +51,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     handleSubscriptionCancelled: sinon.stub(),
   };
   const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
+  const paymentsService = { handleTierCreated: sinon.stub() };
   const register = sinon.stub();
   const memberJobsInit = sinon.stub();
   const signingKeys = {};
@@ -78,7 +79,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const genericService = {
     init: async () => {},
     listen() {},
-    api: { members: {} },
+    api: { members: {}, paymentsService },
     handleImportJob() {},
     service: {},
   };
@@ -118,7 +119,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/staff': { default: { init: staff, service: staffService } },
       './server/services/members': {
         init: async () => {},
-        api: membersApi,
+        api: Object.assign(membersApi, { paymentsService }),
         handleImportJob() {},
         verificationTrigger,
       },
@@ -195,6 +196,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     eventBus,
     membersApi,
     lastSeenAtUpdater,
+    paymentsService,
     staffService,
     verificationTrigger,
     registerEventSubscribers,
@@ -550,6 +552,7 @@ it('registers event subscribers after services initialize and before jobs start'
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
+    paymentsService: sinon.match.same(boot.paymentsService),
     staffService: sinon.match.same(boot.staffService),
     verificationTrigger: sinon.match.same(boot.verificationTrigger),
     stripe: sinon.match.same(boot.stripeService),

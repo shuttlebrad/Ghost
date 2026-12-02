@@ -56,7 +56,7 @@ domainEvents:
     dispatch: 1
   server/services/members/members-api/services/payments-service.js:
     imports: 1
-    subscribe: 4
+    subscribe: 3
   server/services/mentions/bookshelf-mention-repository.js:
     dispatch: 1
   server/services/mentions/index.ts:
@@ -118,3 +118,5 @@ opaqueFields:
     opaque: 2
   server/models/events/tag-events.ts:
     opaque: 2
+  server/services/tiers/tier-created-event.ts:
+    opaque: 1

@@ -533,6 +533,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   assert(members.api, 'Members service should be initialized');
   assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');
   assert(members.verificationTrigger, 'Members verification trigger should be initialized');
+  assert(members.api?.paymentsService, 'Members payments service should be initialized');
   const recordSegmentHistory = recordSegmentChanges(new ActionLog());
   registerInInitServices({
     eventBus,
@@ -541,6 +542,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
     membersApi: members.api,
     recordSegmentChanges: recordSegmentHistory,
+    paymentsService: members.api.paymentsService,
     staffService: staffService.service,
     verificationTrigger: members.verificationTrigger,
     stripe,

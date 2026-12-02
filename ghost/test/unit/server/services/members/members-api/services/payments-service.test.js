@@ -363,4 +363,31 @@ describe('PaymentsService', function () {
       assert.equal(service.getDonationPriceNickname().length, 250);
     });
   });
+
+  describe('handleTierCreated', function () {
+    it('ensures monthly and yearly Stripe prices for paid tiers', async function () {
+      const service = new PaymentsService({});
+      const getPriceForTierCadence = sinon
+        .stub(service, 'getPriceForTierCadence')
+        .resolves({ id: 'price_1' });
+      const tier = { type: 'paid' };
+
+      await service.handleTierCreated({ tier });
+
+      sinon.assert.calledTwice(getPriceForTierCadence);
+      sinon.assert.calledWithExactly(getPriceForTierCadence.firstCall, tier, 'month');
+      sinon.assert.calledWithExactly(getPriceForTierCadence.secondCall, tier, 'year');
+    });
+
+    it('does nothing for free tiers', async function () {
+      const service = new PaymentsService({});
+      const getPriceForTierCadence = sinon
+        .stub(service, 'getPriceForTierCadence')
+        .resolves({ id: 'price_1' });
+
+      await service.handleTierCreated({ tier: { type: 'free' } });
+
+      sinon.assert.notCalled(getPriceForTierCadence);
+    });
+  });
 });

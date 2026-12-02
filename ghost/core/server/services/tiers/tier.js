@@ -1,7 +1,7 @@
 const ObjectID = require('bson-objectid').default;
 const { ValidationError } = require('@tryghost/errors');
 
-const TierCreatedEvent = require('./tier-created-event');
+const { TierCreatedEvent } = require('./tier-created-event');
 const TierNameChangeEvent = require('./tier-name-change-event');
 const TierPriceChangeEvent = require('./tier-price-change-event');
 
@@ -293,7 +293,10 @@ module.exports = class Tier {
     });
 
     if (isNew) {
-      tier.events.push(TierCreatedEvent.create({ tier }));
+      tier.events.push({
+        event: TierCreatedEvent,
+        payload: { tier },
+      });
     }
 
     return tier;

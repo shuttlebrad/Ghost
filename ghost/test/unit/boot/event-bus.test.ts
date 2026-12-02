@@ -59,6 +59,7 @@ describe('Boot event bus wiring', function () {
     };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
+    const paymentsService = { handleTierCreated: sinon.stub() };
     const staffService = {
       handleMemberCreated: sinon.stub(),
       handleSubscriptionActivated: sinon.stub(),
@@ -172,7 +173,7 @@ describe('Boot event bus wiring', function () {
         './server/services/staff': { default: { init: async () => {}, service: staffService } },
         './server/services/members': {
           init: async () => {},
-          api: membersApi,
+          api: Object.assign(membersApi, { paymentsService }),
           handleImportJob() {},
           verificationTrigger,
         },
@@ -237,6 +238,7 @@ describe('Boot event bus wiring', function () {
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
       membersApi: sinon.match.same(membersApi),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),
+      paymentsService: sinon.match.same(paymentsService),
       staffService: sinon.match.same(staffService),
       verificationTrigger: sinon.match.same(verificationTrigger),
       stripe: sinon.match.same(stripe),

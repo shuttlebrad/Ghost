@@ -3,6 +3,9 @@ const sinon = require('sinon');
 const { Product: ProductModel } = require('../../../../../core/server/models/product');
 const TierRepository = require('../../../../../core/server/services/tiers/tier-repository');
 const Tier = require('../../../../../core/server/services/tiers/tier');
+const {
+  TierCreatedEvent,
+} = require('../../../../../core/server/services/tiers/tier-created-event');
 
 describe('TierRepository', function () {
   afterAll(function () {
@@ -13,6 +16,9 @@ describe('TierRepository', function () {
     const DomainEvents = {
       dispatch: sinon.stub(),
     };
+    const eventBus = {
+      emit: sinon.stub(),
+    };
     sinon.stub(ProductModel, 'findAll').resolves([]);
     sinon.stub(ProductModel, 'findOne').resolves([]);
     sinon.stub(ProductModel, 'edit').resolves();
@@ -20,6 +26,7 @@ describe('TierRepository', function () {
 
     const repository = new TierRepository({
       DomainEvents,
+      eventBus,
       ProductModel,
     });
 
@@ -38,6 +45,8 @@ describe('TierRepository', function () {
     await repository.save(tier);
 
     sinon.assert.calledOnce(ProductModel.add);
+    sinon.assert.calledOnceWithExactly(eventBus.emit, TierCreatedEvent, { tier });
+    sinon.assert.notCalled(DomainEvents.dispatch);
 
     const result = await repository.getById(tier.id);
 

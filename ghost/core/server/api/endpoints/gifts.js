@@ -1,11 +1,10 @@
-const domainEvents = require('@tryghost/domain-events');
 const eventBus = require('../../../shared/event-bus');
 const {
   StartGiftReminderFlushEvent,
 } = require('../../../shared/events/start-gift-reminder-flush-event');
 const {
   StartGiftDeliveryFlushEvent,
-} = require('../../services/gifts/events/start-gift-delivery-flush-event');
+} = require('../../../shared/events/start-gift-delivery-flush-event');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -29,7 +28,7 @@ const controller = {
     },
     permissions: true,
     query() {
-      domainEvents.dispatch(StartGiftDeliveryFlushEvent.create());
+      eventBus.getInstance().emit(StartGiftDeliveryFlushEvent, {});
     },
   },
 };

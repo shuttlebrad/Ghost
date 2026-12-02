@@ -55,7 +55,6 @@ export function init(options: GiftServiceInitOptions): void {
   const staffService = require('../staff').default;
   const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
-  const { StartGiftDeliveryFlushEvent } = require('./events/start-gift-delivery-flush-event');
   const emailAnalyticsJobs = require('../email-analytics/jobs');
 
   const { GhostMailer } = require('../../lib/mail');
@@ -150,18 +149,6 @@ export function init(options: GiftServiceInitOptions): void {
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
   controller = new GiftController({ service: giftService });
 
-  DomainEvents.subscribe(StartGiftDeliveryFlushEvent, async () => {
-    const start = Date.now();
-    try {
-      const { sentCount, skippedCount, failedCount } = await giftDeliveryService.recoverPending();
-      logging.info(
-        `Processed ${sentCount} due gift deliveries, skipped ${skippedCount}, failed ${failedCount} in ${Date.now() - start}ms`,
-      );
-    } catch (err) {
-      logging.error(err, 'Failed to process due gift deliveries');
-    }
-  });
-
   DomainEvents.subscribe(SendGiftDeliveryEvent, async (event: { data: { deliveryId: string } }) => {
     const start = Date.now();
     try {
@@ -210,6 +197,23 @@ export async function handleReminderFlush(): Promise<void> {
     );
   } catch (err) {
     logging.error(err, `[Background Job] send-gift-reminders failed after ${Date.now() - start}ms`);
+  }
+}
+
+export async function handleDeliveryFlush(): Promise<void> {
+  if (!deliveryService) {
+    return;
+  }
+
+  const logging = require('@tryghost/logging');
+  const start = Date.now();
+  try {
+    const { sentCount, skippedCount, failedCount } = await deliveryService.recoverPending();
+    logging.info(
+      `Processed ${sentCount} due gift deliveries, skipped ${skippedCount}, failed ${failedCount} in ${Date.now() - start}ms`,
+    );
+  } catch (err) {
+    logging.error(err, 'Failed to process due gift deliveries');
   }
 }
 

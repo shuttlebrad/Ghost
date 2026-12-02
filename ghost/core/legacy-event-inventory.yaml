@@ -9,9 +9,6 @@
 domainEvents:
   boot.js:
     imports: 1
-  server/api/endpoints/gifts.js:
-    imports: 1
-    dispatch: 1
   server/services/automations/service.ts:
     typeImports: 1
   server/services/email-analytics/index.ts:
@@ -21,7 +18,7 @@ domainEvents:
     dispatch: 1
   server/services/gifts/index.ts:
     imports: 1
-    subscribe: 2
+    subscribe: 1
   server/services/members-events/index.js:
     imports: 1
   server/services/members/members-api/repositories/member-repository.js:
@@ -42,7 +39,7 @@ eventBusAccessors:
     getInstance: 1
   server/api/endpoints/gifts.js:
     imports: 1
-    getInstance: 1
+    getInstance: 2
   server/api/endpoints/slack.js:
     imports: 1
     getInstance: 1

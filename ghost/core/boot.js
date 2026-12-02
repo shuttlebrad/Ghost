@@ -535,6 +535,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { ActionLog } = require('./server/lib/action-log/action-log');
   const { recordSegmentChanges } = require('./server/lib/action-log/segments');
   assert(giftService.service, 'Gift service should be initialized');
+  assert(giftService.deliveryService, 'Gift delivery service should be initialized');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
   assert(members.api, 'Members service should be initialized');
   assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');

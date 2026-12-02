@@ -121,6 +121,7 @@ import {
   type MilestoneCreatedEventPayload,
 } from '../../core/server/services/milestones/milestone-created-event';
 import { StartAutomationsPollEvent } from '../../core/shared/events/start-automations-poll-event';
+import { StartGiftDeliveryFlushEvent } from '../../core/shared/events/start-gift-delivery-flush-event';
 import { StartGiftReminderFlushEvent } from '../../core/shared/events/start-gift-reminder-flush-event';
 import {
   MemberCommentEvent,
@@ -223,6 +224,7 @@ function createInitServicesDeps<
       handleSpamComplaint: sinon.stub().resolves(),
     },
     giftService: {
+      handleDeliveryFlush: sinon.stub().resolves(),
       handleReminderFlush: sinon.stub().resolves(),
       handleSubscriptionActivated: sinon.stub().resolves(),
     },
@@ -1611,6 +1613,22 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(deps.giftService.handleReminderFlush);
+  });
+
+  it('registers StartGiftDeliveryFlushEvent and invokes giftService.handleDeliveryFlush', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    eventBus.emit(StartGiftDeliveryFlushEvent, {});
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(deps.giftService.handleDeliveryFlush);
   });
 
   it(

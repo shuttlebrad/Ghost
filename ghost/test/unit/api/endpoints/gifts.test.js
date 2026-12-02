@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
-const domainEvents = require('@tryghost/domain-events');
 const { initTestEventBus } = require('../../../utils/event-bus');
 const giftsController = require('../../../../core/server/api/endpoints/gifts');
+const {
+  StartGiftDeliveryFlushEvent,
+} = require('../../../../core/shared/events/start-gift-delivery-flush-event');
 const {
   StartGiftReminderFlushEvent,
 } = require('../../../../core/shared/events/start-gift-reminder-flush-event');
@@ -25,14 +27,14 @@ describe('Gifts controller', function () {
   });
 
   describe('flushDeliveries', function () {
-    it('dispatches a delivery flush event', function () {
-      const dispatch = sinon.stub(domainEvents, 'dispatch');
+    it('emits a StartGiftDeliveryFlushEvent', function () {
+      const bus = initTestEventBus();
+      const emitStub = sinon.stub(bus, 'emit');
 
       const result = giftsController.flushDeliveries.query({});
 
+      sinon.assert.calledOnceWithExactly(emitStub, StartGiftDeliveryFlushEvent, {});
       assert.equal(result, undefined);
-      sinon.assert.calledOnce(dispatch);
-      assert.equal(dispatch.firstCall.firstArg.constructor.name, 'StartGiftDeliveryFlushEvent');
     });
   });
 });

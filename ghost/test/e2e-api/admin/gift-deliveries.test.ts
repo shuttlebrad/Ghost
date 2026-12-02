@@ -1,6 +1,6 @@
 import sinon from 'sinon';
 
-const domainEvents = require('@tryghost/domain-events');
+const { getEventBus } = require('../../utils/event-bus');
 const models = require('../../../core/server/models');
 const { getSignedAdminToken } = require('../../../core/server/adapters/scheduling/utils');
 const {
@@ -11,7 +11,7 @@ const {
 } = require('../../utils/e2e-framework');
 const {
   StartGiftDeliveryFlushEvent,
-} = require('../../../core/server/services/gifts/events/start-gift-delivery-flush-event');
+} = require('../../../core/shared/events/start-gift-delivery-flush-event');
 
 const { anyContentVersion, anyEtag, anyErrorId } = matchers;
 const { cacheInvalidateHeaderNotSet } = assertions;
@@ -39,10 +39,10 @@ describe('Gift Deliveries API', function () {
   });
 
   describe('flushDeliveries', function () {
-    let dispatchStub: sinon.SinonStub;
+    let emitStub: sinon.SinonStub;
 
     beforeEach(function () {
-      dispatchStub = sinon.stub(domainEvents, 'dispatch');
+      emitStub = sinon.stub(getEventBus(), 'emit');
     });
 
     it('does not flush when request lacks a token', async function () {
@@ -63,7 +63,7 @@ describe('Gift Deliveries API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('does not flush when request token is invalid', async function () {
@@ -89,7 +89,7 @@ describe('Gift Deliveries API', function () {
           ],
         });
 
-      sinon.assert.notCalled(dispatchStub);
+      sinon.assert.notCalled(emitStub);
     });
 
     it('dispatches a flush event with a valid scheduler integration token', async function () {
@@ -103,10 +103,7 @@ describe('Gift Deliveries API', function () {
           etag: anyEtag,
         });
 
-      sinon.assert.calledOnceWithExactly(
-        dispatchStub,
-        sinon.match.instanceOf(StartGiftDeliveryFlushEvent),
-      );
+      sinon.assert.calledOnceWithExactly(emitStub, StartGiftDeliveryFlushEvent, {});
     });
   });
 });

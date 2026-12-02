@@ -95,6 +95,11 @@ import {
   type LabelAddedToMembersEventPayload,
 } from '../../core/shared/events/label-added-to-members-event';
 import {
+  RedirectEvent,
+  type RedirectEventPayload,
+} from '../../core/server/services/link-redirection/redirect-event';
+import { LinkRedirect } from '../../core/server/services/link-redirection/link-redirect';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -193,6 +198,9 @@ function createInitServicesDeps<
     },
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
+    linkClickTracking: {
+      handleRedirect: sinon.stub().resolves(),
+    },
     paymentsService: {
       handleOfferCreated: sinon.stub().resolves(),
       handleTierCreated: sinon.stub().resolves(),
@@ -1280,6 +1288,37 @@ describe('register-event-subscribers', function () {
       offersModule.handleOfferCodeChange,
       sinon.match.same(payload),
     );
+  });
+
+  it('registers RedirectEvent and forwards the original payload to linkClickTracking', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const url = new URL('https://example.com/r/abc?m=member-1');
+    const link = new LinkRedirect({
+      from: new URL('https://example.com/r/abc'),
+      to: new URL('https://example.com/dest'),
+    });
+    const payload: RedirectEventPayload = {
+      url,
+      link,
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(RedirectEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.linkClickTracking.handleRedirect,
+      sinon.match.same(payload),
+    );
+    assert.equal(deps.linkClickTracking.handleRedirect.firstCall.args[0].url, url);
+    assert.equal(deps.linkClickTracking.handleRedirect.firstCall.args[0].link, link);
   });
 
   it(

@@ -34,16 +34,10 @@ domainEvents:
   server/services/gifts/index.ts:
     imports: 1
     subscribe: 3
-  server/services/link-redirection/index.ts:
-    imports: 1
-  server/services/link-redirection/link-redirects-service.js:
-    dispatch: 1
   server/services/link-tracking/index.js:
     imports: 1
   server/services/link-tracking/link-click-repository.js:
     dispatch: 2
-  server/services/link-tracking/link-click-tracking-service.js:
-    subscribe: 1
   server/services/members-events/index.js:
     imports: 1
   server/services/members-events/last-seen-at-updater.js:
@@ -108,6 +102,8 @@ opaqueFields:
   server/models/events/settings-events.ts:
     opaque: 2
   server/models/events/tag-events.ts:
+    opaque: 2
+  server/services/link-redirection/redirect-event.ts:
     opaque: 2
   server/services/offers/domain/events/offer-code-change-event.ts:
     opaque: 2

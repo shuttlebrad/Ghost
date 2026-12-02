@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const RedirectEvent = require('./redirect-event');
+const { RedirectEvent } = require('./redirect-event');
 const { LinkRedirect } = require('./link-redirect');
 
 /**
@@ -25,8 +25,8 @@ const isUniqueConstraintError = (err) =>
 class LinkRedirectsService {
   /** @type ILinkRedirectRepository */
   #linkRedirectRepository;
-  /** @type {{dispatch: (event: object) => void}} */
-  #DomainEvents;
+  /** @type {import('#support/events').EventBus} */
+  #eventBus;
   /** @type URL */
   #baseURL;
 
@@ -36,13 +36,13 @@ class LinkRedirectsService {
   /**
    * @param {object} deps
    * @param {ILinkRedirectRepository} deps.linkRedirectRepository
-   * @param {{dispatch: (event: object) => void}} deps.DomainEvents
+   * @param {import('#support/events').EventBus} deps.eventBus
    * @param {object} deps.config
    * @param {URL} deps.config.baseURL
    */
   constructor(deps) {
     this.#linkRedirectRepository = deps.linkRedirectRepository;
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
     if (!deps.config.baseURL.pathname.endsWith('/')) {
       this.#baseURL = new URL(deps.config.baseURL);
       this.#baseURL.pathname += '/';
@@ -158,12 +158,11 @@ class LinkRedirectsService {
 
       // Browsers click with GET; HEAD comes from email link checkers, so don't count it
       if (req.method !== 'HEAD') {
-        const event = RedirectEvent.create({
+        this.#eventBus.emit(RedirectEvent, {
           url,
           link,
+          timestamp: new Date(),
         });
-
-        this.#DomainEvents.dispatch(event);
       }
 
       // Substitute %%{uuid}%% placeholder if present in the destination URL

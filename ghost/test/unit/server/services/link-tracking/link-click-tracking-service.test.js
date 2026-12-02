@@ -3,7 +3,6 @@ const sinon = require('sinon');
 const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const PostLink = require('../../../../../core/server/services/link-tracking/post-link');
-const RedirectEvent = require('../../../../../core/server/services/link-redirection/redirect-event');
 const errors = require('@tryghost/errors');
 const nql = require('@tryghost/nql');
 const { escapeNqlString } = require('@tryghost/nql-string');
@@ -14,17 +13,10 @@ describe('LinkClickTrackingService', function () {
   });
 
   describe('init', function () {
-    it('initialises only once', function () {
-      const subscribe = sinon.stub();
-      const service = new LinkClickTrackingService({
-        DomainEvents: {
-          subscribe,
-        },
-      });
-      service.init();
-      sinon.assert.calledOnce(subscribe);
-      service.init();
-      sinon.assert.calledOnce(subscribe);
+    it('initialises idempotently without registering on DomainEvents', async function () {
+      const service = new LinkClickTrackingService({});
+      await service.init();
+      await service.init();
     });
   });
 
@@ -162,16 +154,16 @@ describe('LinkClickTrackingService', function () {
     });
   });
 
-  describe('subscribe', function () {
+  describe('handleRedirect', function () {
     const CLICKED_AT = new Date('2026-07-29T12:34:56.000Z');
 
-    let subscriber;
+    let service;
     let save;
     let trackEmailClicked;
     let runInTransaction;
     let transacting;
 
-    const createRedirectEvent = ({
+    const createRedirectPayload = ({
       memberUuid = 'memberUuid',
       automationActionRevisionId,
       automationRunStepId = 'run-step-id',
@@ -186,16 +178,14 @@ describe('LinkClickTrackingService', function () {
         url.searchParams.set('step', automationRunStepId);
       }
 
-      return RedirectEvent.create(
-        {
-          url,
-          link: {
-            link_id: linkId,
-            ...(automationActionRevisionId ? { automationActionRevisionId } : {}),
-          },
+      return {
+        url,
+        link: {
+          link_id: linkId,
+          ...(automationActionRevisionId ? { automationActionRevisionId } : {}),
         },
         timestamp,
-      );
+      };
     };
 
     beforeEach(function () {
@@ -204,35 +194,27 @@ describe('LinkClickTrackingService', function () {
       trackEmailClicked = sinon.stub().resolves();
       runInTransaction = sinon.stub().callsFake((callback) => callback(transacting));
 
-      const service = new LinkClickTrackingService({
-        DomainEvents: {
-          subscribe: (eventType, callback) => {
-            assert.equal(eventType, RedirectEvent);
-            subscriber = callback;
-          },
-        },
+      service = new LinkClickTrackingService({
         linkClickRepository: { save },
         automationsApi: { trackEmailClicked },
         runInTransaction,
       });
-
-      service.subscribe();
     });
 
     it('Ignores redirects without a member id', async function () {
-      await subscriber(createRedirectEvent({ memberUuid: null }));
+      await service.handleRedirect(createRedirectPayload({ memberUuid: null }));
 
       sinon.assert.notCalled(save);
     });
 
     it('Saves member clicks for newsletter redirects', async function () {
       const linkId = new ObjectID();
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         memberUuid: 'memberId',
         linkId,
       });
 
-      await subscriber(event);
+      await service.handleRedirect(event);
 
       sinon.assert.calledOnceWithExactly(
         save,
@@ -247,12 +229,12 @@ describe('LinkClickTrackingService', function () {
 
     it('Saves automation clicks and analytics in the same transaction', async function () {
       const linkId = new ObjectID();
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         linkId,
         automationActionRevisionId: 'revision-id',
       });
 
-      await subscriber(event);
+      await service.handleRedirect(event);
 
       sinon.assert.calledOnceWithExactly(runInTransaction, sinon.match.func);
       sinon.assert.calledOnceWithExactly(save, sinon.match.object, { transacting });
@@ -269,12 +251,12 @@ describe('LinkClickTrackingService', function () {
     });
 
     it('Saves automation clicks without a step ID but skips recipient analytics', async function () {
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         automationActionRevisionId: 'revision-id',
         automationRunStepId: null,
       });
 
-      await subscriber(event);
+      await service.handleRedirect(event);
 
       sinon.assert.calledOnceWithExactly(save, sinon.match.object);
       sinon.assert.notCalled(runInTransaction);
@@ -283,35 +265,35 @@ describe('LinkClickTrackingService', function () {
 
     it('Propagates raw click persistence failures', async function () {
       const error = new Error('click insert failed');
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         automationActionRevisionId: 'revision-id',
       });
       save.rejects(error);
 
-      await assert.rejects(subscriber(event), (thrown) => thrown === error);
+      await assert.rejects(service.handleRedirect(event), (thrown) => thrown === error);
       sinon.assert.notCalled(trackEmailClicked);
     });
 
     it('Skips automation analytics when the member cannot be found', async function () {
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         memberUuid: 'unknownMemberUuid',
         automationActionRevisionId: 'revision-id',
       });
       save.resolves();
 
-      await subscriber(event);
+      await service.handleRedirect(event);
 
       sinon.assert.notCalled(trackEmailClicked);
     });
 
     it('Propagates automation analytics failures so the transaction rolls back', async function () {
       const error = new Error('analytics update failed');
-      const event = createRedirectEvent({
+      const event = createRedirectPayload({
         automationActionRevisionId: 'revision-id',
       });
       trackEmailClicked.rejects(error);
 
-      await assert.rejects(subscriber(event), (thrown) => thrown === error);
+      await assert.rejects(service.handleRedirect(event), (thrown) => thrown === error);
       sinon.assert.calledOnceWithExactly(trackEmailClicked, sinon.match.object, { transacting });
     });
   });

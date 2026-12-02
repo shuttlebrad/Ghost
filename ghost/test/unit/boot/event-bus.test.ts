@@ -59,6 +59,7 @@ describe('Boot event bus wiring', function () {
     };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
+    const linkClickTracking = { handleRedirect: sinon.stub() };
     const offersModule = { handleOfferCreated: sinon.stub() };
     const paymentsService = {
       handleOfferCreated: sinon.stub(),
@@ -185,6 +186,7 @@ describe('Boot event bus wiring', function () {
           handleImportJob() {},
           verificationTrigger,
         },
+        './server/services/link-tracking': { init: async () => {}, service: linkClickTracking },
         './server/notify': { notifyServerReady() {} },
         'node:assert/strict': assert,
       },
@@ -247,6 +249,7 @@ describe('Boot event bus wiring', function () {
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
       membersApi: sinon.match.same(membersApi),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),
+      linkClickTracking: sinon.match.same(linkClickTracking),
       paymentsService: sinon.match.same(paymentsService),
       staffService: sinon.match.same(staffService),
       verificationTrigger: sinon.match.same(verificationTrigger),

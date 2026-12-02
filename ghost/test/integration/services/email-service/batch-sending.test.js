@@ -8,6 +8,7 @@ const _ = require('lodash');
 const configUtils = require('../../../utils/config-utils');
 const { settingsCache } = require('../../../../core/server/services/settings-helpers');
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../../utils/event-bus');
 const emailService = require('../../../../core/server/services/email-service');
 const { mockSetting, stripeMocker } = require('../../../utils/e2e-framework-mock-manager');
 const {
@@ -881,6 +882,7 @@ describe('Batch sending tests', function () {
         await frontendAgent.get(path).expect('Location', link.to.href).expect(302);
 
         // Wait for the link clicks to be processed
+        await getEventBusForTests().allSettled();
         await DomainEvents.allSettled();
 
         const clickEvent = await linkClickRepository.getAll({

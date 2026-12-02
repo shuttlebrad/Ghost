@@ -7,6 +7,7 @@ const { anyGhostAgent, anyContentVersion, anyContentLength, anyISODateTime, anyO
   matchers;
 const membersEventsService = require('../../core/server/services/members-events');
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../utils/event-bus');
 
 describe('Click Tracking', function () {
   let agent;
@@ -149,6 +150,7 @@ describe('Click Tracking', function () {
 
     await fetchWithoutFollowingRedirect(urlOfLinkToClick.href);
     // The redirect responds before the click is saved
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
 
     const {

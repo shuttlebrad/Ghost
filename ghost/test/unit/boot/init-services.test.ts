@@ -28,6 +28,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Staff captures the ready attribution service.
   const staff = sinon.stub().resolves();
   const linkTracking = sinon.stub().resolves();
+  const linkTrackingService = { handleRedirect: sinon.stub() };
   const memberWelcomeEmails = sinon.stub().resolves();
   const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
   const stripeService = { init: stripe, handleStripeSettingEdited: sinon.stub() };
@@ -124,7 +125,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         verificationTrigger,
       },
       './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
-      './server/services/link-tracking': { init: linkTracking },
+      './server/services/link-tracking': { init: linkTracking, service: linkTrackingService },
       './server/services/member-welcome-emails': {
         default: { init: memberWelcomeEmails, service: memberWelcomeEmailsService },
       },
@@ -180,6 +181,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     memberAttribution,
     staff,
     linkTracking,
+    linkTrackingService,
     memberWelcomeEmails,
     memberWelcomeEmailsService,
     stripeService,
@@ -552,6 +554,7 @@ it('registers event subscribers after services initialize and before jobs start'
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
+    linkClickTracking: sinon.match.same(boot.linkTrackingService),
     paymentsService: sinon.match.same(boot.paymentsService),
     staffService: sinon.match.same(boot.staffService),
     verificationTrigger: sinon.match.same(boot.verificationTrigger),

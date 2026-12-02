@@ -58,7 +58,6 @@ class LinkTrackingServiceWrapper {
       linkRedirectService: linkRedirection.service,
       linkClickRepository,
       postLinkRepository,
-      DomainEvents,
       urlUtils,
       automationsApi: this.#automationsApi,
       runInTransaction: (callback) => models.Base.transaction(callback),

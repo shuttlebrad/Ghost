@@ -11,6 +11,10 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  RedirectEvent,
+  type RedirectEventPayload,
+} from './server/services/link-redirection/redirect-event';
+import {
   OfferCodeChangeEvent,
   type OfferCodeChangeEventPayload,
 } from './server/services/offers/domain/events/offer-code-change-event';
@@ -181,6 +185,10 @@ export interface MembersApiEventHandlers {
   ): Promise<void>;
 }
 
+export interface LinkClickTrackingEventHandlers {
+  handleRedirect(event: RedirectEventPayload): Promise<void>;
+}
+
 export interface OffersEventHandlers {
   handleOfferCodeChange(event: OfferCodeChangeEventPayload): void;
   handleOfferCreated(event: OfferCreatedEventPayload): void;
@@ -253,6 +261,7 @@ export interface RegisterInInitServicesDependencies {
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
+  linkClickTracking: LinkClickTrackingEventHandlers;
   paymentsService: PaymentsEventHandlers;
   staffService: StaffEventHandlers;
   verificationTrigger: VerificationTriggerEventHandlers;
@@ -395,6 +404,7 @@ export function registerInInitServices({
   lastSeenAtUpdater,
   membersApi,
   recordSegmentChanges,
+  linkClickTracking,
   paymentsService,
   staffService,
   verificationTrigger,
@@ -436,6 +446,9 @@ export function registerInInitServices({
 
   eventBus.register(MemberPageViewEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberPageView(event)],
+  });
+  eventBus.register(RedirectEvent, {
+    afterCommit: [(event) => linkClickTracking.handleRedirect(event)],
   });
   eventBus.register(OfferCreatedEvent, {
     afterCommit: [(event) => paymentsService.handleOfferCreated(event)],

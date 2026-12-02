@@ -30,7 +30,7 @@ export default defineService(
     const config = require('../../../shared/config');
     const urlUtils = require('../../../shared/url-utils').default;
     const adapterManager = require('../adapter-manager').default;
-    const DomainEvents = require('@tryghost/domain-events');
+    const eventBus = require('../../../shared/event-bus').getInstance();
     const models = require('../../models');
     const LinkRedirectRepository = require('./link-redirect-repository');
     const LinkRedirectsService = require('./link-redirects-service');
@@ -49,7 +49,7 @@ export default defineService(
 
     const service = new LinkRedirectsService({
       linkRedirectRepository: repository,
-      DomainEvents,
+      eventBus,
       config: {
         baseURL,
       },

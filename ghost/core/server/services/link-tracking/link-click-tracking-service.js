@@ -1,4 +1,3 @@
-const RedirectEvent = require('../link-redirection/redirect-event');
 const LinkClick = require('./click-event');
 const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
@@ -56,8 +55,6 @@ class LinkClickTrackingService {
   #linkRedirectService;
   /** @type IPostLinkRepository */
   #postLinkRepository;
-  /** @type DomainEvents */
-  #DomainEvents;
   /** @type {Object} */
   #urlUtils;
   /** @type {object} */
@@ -70,7 +67,6 @@ class LinkClickTrackingService {
    * @param {ILinkClickRepository} deps.linkClickRepository
    * @param {ILinkRedirectService} deps.linkRedirectService
    * @param {IPostLinkRepository} deps.postLinkRepository
-   * @param {DomainEvents} deps.DomainEvents
    * @param {urlUtils} deps.urlUtils
    * @param {object} deps.automationsApi
    * @param {(callback: (transacting: object) => Promise<void>) => Promise<void>} deps.runInTransaction
@@ -79,7 +75,6 @@ class LinkClickTrackingService {
     this.#linkClickRepository = deps.linkClickRepository;
     this.#linkRedirectService = deps.linkRedirectService;
     this.#postLinkRepository = deps.postLinkRepository;
-    this.#DomainEvents = deps.DomainEvents;
     this.#urlUtils = deps.urlUtils;
     this.#automationsApi = deps.automationsApi;
     this.#runInTransaction = deps.runInTransaction;
@@ -89,7 +84,6 @@ class LinkClickTrackingService {
     if (this.#initialised) {
       return;
     }
-    this.subscribe();
     this.#initialised = true;
   }
 
@@ -268,42 +262,45 @@ class LinkClickTrackingService {
     return trackedUrl;
   }
 
-  subscribe() {
-    this.#DomainEvents.subscribe(RedirectEvent, async (event) => {
-      const uuid = event.data.url.searchParams.get('m');
-      if (!uuid) {
+  /**
+   * Handles `link.redirected` events by recording member clicks and automation analytics.
+   * @param {import('../link-redirection/redirect-event').RedirectEventPayload} event
+   * @returns {Promise<void>}
+   */
+  async handleRedirect(event) {
+    const uuid = event.url.searchParams.get('m');
+    if (!uuid) {
+      return;
+    }
+
+    const click = new LinkClick({
+      member_uuid: uuid,
+      link_id: event.link.link_id,
+      timestamp: event.timestamp,
+    });
+
+    const automationActionRevisionId = event.link.automationActionRevisionId;
+    const automationRunStepId = event.url.searchParams.get('step');
+    if (!automationActionRevisionId || !automationRunStepId) {
+      await this.#linkClickRepository.save(click);
+      return;
+    }
+
+    await this.#runInTransaction(async (transacting) => {
+      const memberId = await this.#linkClickRepository.save(click, { transacting });
+      if (!memberId) {
         return;
       }
 
-      const click = new LinkClick({
-        member_uuid: uuid,
-        link_id: event.data.link.link_id,
-        timestamp: event.timestamp,
-      });
-
-      const automationActionRevisionId = event.data.link.automationActionRevisionId;
-      const automationRunStepId = event.data.url.searchParams.get('step');
-      if (!automationActionRevisionId || !automationRunStepId) {
-        await this.#linkClickRepository.save(click);
-        return;
-      }
-
-      await this.#runInTransaction(async (transacting) => {
-        const memberId = await this.#linkClickRepository.save(click, { transacting });
-        if (!memberId) {
-          return;
-        }
-
-        await this.#automationsApi.trackEmailClicked(
-          {
-            automationActionRevisionId,
-            automationRunStepId,
-            memberId,
-            clickedAt: event.timestamp,
-          },
-          { transacting },
-        );
-      });
+      await this.#automationsApi.trackEmailClicked(
+        {
+          automationActionRevisionId,
+          automationRunStepId,
+          memberId,
+          clickedAt: event.timestamp,
+        },
+        { transacting },
+      );
     });
   }
 }

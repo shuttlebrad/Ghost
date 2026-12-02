@@ -12,7 +12,6 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
-const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 const STAFF_PATH = require.resolve('../../../../../core/server/services/staff');
 
@@ -83,6 +82,7 @@ describe('Staff notifications', function () {
       emails: Emails;
       handleMemberCreated: (event: unknown) => Promise<void>;
       handleSubscriptionActivated: (event: unknown) => Promise<void>;
+      handleSubscriptionCancelled: (event: unknown) => Promise<void>;
     };
   };
   let emails: Emails;
@@ -301,13 +301,15 @@ describe('Staff notifications', function () {
       subscriptionId: 'sub-1',
       ...data,
     });
-    const cancelled = () =>
-      SubscriptionCancelledEvent.create({
-        source: 'member',
-        memberId: 'member-1',
-        tierId: 'tier-1',
-        subscriptionId: 'sub-1',
-      });
+    const cancelled = () => ({
+      source: 'member',
+      memberId: 'member-1',
+      tierId: 'tier-1',
+      subscriptionId: 'sub-1',
+      cancelNow: false,
+      expiryAt: new Date('2024-08-01T12:00:00.000Z'),
+      canceledAt: new Date('2024-07-01T12:00:00.000Z'),
+    });
     const milestone = () =>
       MilestoneCreatedEvent.create({
         milestone: { type: 'members', value: 1000, emailSentAt: new Date() },
@@ -339,23 +341,27 @@ describe('Staff notifications', function () {
       );
     });
 
-    for (const [Event, createEvent, message] of [
-      [
-        SubscriptionCancelledEvent,
-        cancelled,
+    it('logs a failed SubscriptionCancelledEvent notification without rejecting', async function () {
+      const failure = new Error('SMTP down');
+      send.rejects(failure);
+
+      await root.service.handleSubscriptionCancelled(cancelled());
+
+      sinon.assert.calledOnceWithExactly(
+        error,
+        failure,
         'Failed to notify paid member subscription cancel - member-1',
-      ],
-      [MilestoneCreatedEvent, milestone, 'Failed to notify milestone'],
-    ] as const) {
-      it(`logs a failed ${Event.name} notification without rejecting`, async function () {
-        const failure = new Error('SMTP down');
-        send.rejects(failure);
+      );
+    });
 
-        await handlerFor(Event)(createEvent());
+    it('logs a failed MilestoneCreatedEvent notification without rejecting', async function () {
+      const failure = new Error('SMTP down');
+      send.rejects(failure);
 
-        sinon.assert.calledOnceWithExactly(error, failure, message);
-      });
-    }
+      await handlerFor(MilestoneCreatedEvent)(milestone());
+
+      sinon.assert.calledOnceWithExactly(error, failure, 'Failed to notify milestone');
+    });
 
     it('aborts the signup notification when supplied attribution cannot be resolved', async function () {
       const failure = new Error('resource lookup failed');
@@ -455,24 +461,18 @@ describe('Staff notifications', function () {
       );
     });
 
-    for (const [description, Event, createEvent, message, missing] of [
-      [
-        'the subscription of a cancelled subscription',
-        SubscriptionCancelledEvent,
-        cancelled,
+    it('logs a TypeError and sends nothing when the subscription of a cancelled subscription is missing', async function () {
+      findSubscription.resolves(null);
+
+      await root.service.handleSubscriptionCancelled(cancelled());
+
+      sinon.assert.notCalled(send);
+      sinon.assert.calledOnceWithExactly(
+        error,
+        sinon.match.instanceOf(TypeError),
         'Failed to notify paid member subscription cancel - member-1',
-        () => findSubscription.resolves(null),
-      ],
-    ] as const) {
-      it(`logs a TypeError and sends nothing when ${description} is missing`, async function () {
-        missing();
-
-        await handlerFor(Event)(createEvent());
-
-        sinon.assert.notCalled(send);
-        sinon.assert.calledOnceWithExactly(error, sinon.match.instanceOf(TypeError), message);
-      });
-    }
+      );
+    });
 
     it('logs a template failure and sends nothing', async function () {
       const failure = new Error('template unavailable');

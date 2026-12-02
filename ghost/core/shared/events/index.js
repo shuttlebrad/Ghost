@@ -4,5 +4,5 @@ module.exports = {
   MemberLinkClickEvent: require('./member-link-click-event'),
   MemberPageViewEvent: require('./member-page-view-event'),
   SubscriptionActivatedEvent: require('./subscription-activated-event').SubscriptionActivatedEvent,
-  SubscriptionCancelledEvent: require('./subscription-cancelled-event'),
+  SubscriptionCancelledEvent: require('./subscription-cancelled-event').SubscriptionCancelledEvent,
 };

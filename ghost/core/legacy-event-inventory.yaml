@@ -86,7 +86,7 @@ domainEvents:
   server/services/staff/index.ts:
     imports: 1
   server/services/staff/staff-service.js:
-    subscribe: 2
+    subscribe: 1
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:

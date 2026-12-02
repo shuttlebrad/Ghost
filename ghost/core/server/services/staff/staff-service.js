@@ -178,49 +178,46 @@ class StaffService {
     }
   }
 
-  /** @private */
-  async handleEvent(type, event) {
-    const { SubscriptionCancelledEvent, MilestoneCreatedEvent } = this.events;
+  /**
+   * @param {import('../../../shared/events/subscription-cancelled-event').SubscriptionCancelledEventPayload} event
+   */
+  async handleSubscriptionCancelled(event) {
+    try {
+      if (!['api', 'member'].includes(event.source)) {
+        return;
+      }
 
-    if (type === MilestoneCreatedEvent && event.data.milestone) {
-      await this.emails.notifyMilestoneReceived(event.data);
-    }
+      const { member, tier, subscription } = await this.getDataFromIds({
+        memberId: event.memberId,
+        tierId: event.tierId,
+        subscriptionId: event.subscriptionId,
+      });
 
-    if (!['api', 'member'].includes(event.data.source)) {
-      return;
-    }
-
-    const { member, tier, subscription } = await this.getDataFromIds({
-      memberId: event.data.memberId,
-      tierId: event.data.tierId,
-      subscriptionId: event.data.subscriptionId,
-      offerId: event.data.offerId,
-    });
-
-    if (type === SubscriptionCancelledEvent) {
       await this.emails.notifyPaidSubscriptionCanceled({
         member,
         tier,
         subscription,
-        ...event.data,
+        ...event,
       });
+    } catch (e) {
+      this.logging.error(
+        e,
+        `Failed to notify paid member subscription cancel - ${event?.memberId}`,
+      );
+    }
+  }
+
+  /** @private */
+  async handleEvent(type, event) {
+    const { MilestoneCreatedEvent } = this.events;
+
+    if (type === MilestoneCreatedEvent && event.data.milestone) {
+      await this.emails.notifyMilestoneReceived(event.data);
     }
   }
 
   subscribeEvents() {
-    const { SubscriptionCancelledEvent, MilestoneCreatedEvent } = this.events;
-
-    // Trigger email when a member cancels their subscription
-    this.DomainEvents.subscribe(SubscriptionCancelledEvent, async (event) => {
-      try {
-        await this.handleEvent(SubscriptionCancelledEvent, event);
-      } catch (e) {
-        this.logging.error(
-          e,
-          `Failed to notify paid member subscription cancel - ${event?.data?.memberId}`,
-        );
-      }
-    });
+    const { MilestoneCreatedEvent } = this.events;
 
     // Trigger email when a new milestone is reached
     this.DomainEvents.subscribe(MilestoneCreatedEvent, async (event) => {

@@ -29,7 +29,6 @@ export default defineService('Staff', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const { blogIcon } = require('../../lib/image');
   const settingsHelpers = require('../settings-helpers');
-  const { SubscriptionCancelledEvent } = require('../../../shared/events');
   const MilestoneCreatedEvent = require('../milestones/milestone-created-event');
 
   const service = new StaffService({
@@ -45,7 +44,6 @@ export default defineService('Staff', () => {
     memberAttributionService: memberAttribution.service,
     labs,
     events: {
-      SubscriptionCancelledEvent,
       MilestoneCreatedEvent,
     },
     // Reads are confined to the fixed staff template files in this directory.

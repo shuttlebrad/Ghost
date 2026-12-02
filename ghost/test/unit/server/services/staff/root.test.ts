@@ -13,7 +13,6 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
-const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 const Milestone = require('../../../../../core/server/services/milestones/milestone');
 const MilestonesService = require('../../../../../core/server/services/milestones/milestones-service');
@@ -36,7 +35,7 @@ type StaffApi = {
   handleMemberCreated: (event: unknown) => Promise<void>;
 };
 
-const SUBSCRIBED_EVENTS = [SubscriptionCancelledEvent, MilestoneCreatedEvent];
+const SUBSCRIBED_EVENTS = [MilestoneCreatedEvent];
 
 // A freshly loaded root, so these cases never depend on, or change, the root
 // other files in this worker have initialized.
@@ -122,7 +121,7 @@ describe('Staff service root', function () {
       assert.ok(api.emails.mailer instanceof mail.GhostMailer);
     });
 
-    it('subscribes the two remaining legacy notification handlers once, in order, across repeated init', async function () {
+    it('subscribes the remaining legacy notification handler once across repeated init', async function () {
       const root = createRoot();
       await root.init();
       const api = root.service;
@@ -156,7 +155,7 @@ describe('Staff service root', function () {
       await root.init();
 
       assert.equal(root.service.memberAttributionService, attribution);
-      sinon.assert.callCount(subscribe, 2);
+      sinon.assert.callCount(subscribe, 1);
     });
 
     it('fails without subscribing when the renderer cannot be built, and a later init succeeds', async function () {
@@ -172,7 +171,7 @@ describe('Staff service root', function () {
       await root.init();
 
       assert.ok(root.service instanceof StaffService);
-      sinon.assert.callCount(subscribe, 2);
+      sinon.assert.callCount(subscribe, 1);
     });
 
     it('keeps partial subscriptions and blocks re-subscription after a subscription failure', async function () {
@@ -180,12 +179,12 @@ describe('Staff service root', function () {
       // bus has no unsubscribe, so the root refuses later init calls rather than
       // registering those handlers twice.
       const failure = new Error('subscription failed');
-      subscribe.onSecondCall().throws(failure);
+      subscribe.onFirstCall().throws(failure);
       const root = createRoot();
 
       await assert.rejects(root.init(), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.callCount(subscribe, 2);
+      sinon.assert.callCount(subscribe, 1);
 
       await assert.rejects(root.init(), {
         name: 'IncorrectUsageError',
@@ -193,7 +192,7 @@ describe('Staff service root', function () {
       });
 
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.callCount(subscribe, 2);
+      sinon.assert.callCount(subscribe, 1);
     });
 
     it('keeps using the attribution instance captured at init after the attribution root changes', async function () {

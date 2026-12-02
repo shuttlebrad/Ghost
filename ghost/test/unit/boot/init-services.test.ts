@@ -48,6 +48,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const staffService = {
     handleMemberCreated: sinon.stub(),
     handleSubscriptionActivated: sinon.stub(),
+    handleSubscriptionCancelled: sinon.stub(),
   };
   const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
   const register = sinon.stub();

@@ -88,6 +88,10 @@ import {
   type SubscriptionActivatedEventPayload,
 } from '../../core/shared/events/subscription-activated-event';
 import {
+  SubscriptionCancelledEvent,
+  type SubscriptionCancelledEventPayload,
+} from '../../core/shared/events/subscription-cancelled-event';
+import {
   assertUniqueStaticEventNames,
   coreRoot,
   scanGhostCore,
@@ -158,6 +162,7 @@ function createInitServicesDeps<
     staffService: {
       handleMemberCreated: sinon.stub().resolves(),
       handleSubscriptionActivated: sinon.stub().resolves(),
+      handleSubscriptionCancelled: sinon.stub().resolves(),
     },
     verificationTrigger: {
       isVerified: sinon.stub().returns(false),
@@ -680,6 +685,34 @@ describe('register-event-subscribers', function () {
     );
     sinon.assert.calledOnceWithExactly(
       deps.staffService.handleSubscriptionActivated,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('registers SubscriptionCancelledEvent and forwards the original payload to staffService', async function () {
+    const eventBus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: SubscriptionCancelledEventPayload = {
+      source: 'member',
+      memberId: 'member-1',
+      tierId: 'tier-1',
+      subscriptionId: 'sub-1',
+      cancelNow: false,
+      expiryAt: new Date('2026-02-01T00:00:00.000Z'),
+      canceledAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(SubscriptionCancelledEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.staffService.handleSubscriptionCancelled,
       sinon.match.same(payload),
     );
   });

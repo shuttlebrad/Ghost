@@ -1,21 +1,22 @@
-module.exports = class SubscriptionCancelledEvent {
-  declare data: {
-    source: string;
-    memberId: string;
-    tierId: string;
-    subscriptionId: string;
-    cancelNow: boolean;
-    expiryAt: Date;
-    canceledAt: Date;
-  };
-  declare timestamp: Date;
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
 
-  constructor(data: SubscriptionCancelledEvent['data'], timestamp: Date) {
-    this.data = data;
-    this.timestamp = timestamp;
-  }
+/**
+ * Emitted when a member subscription is cancelled or scheduled to cancel at period end.
+ */
+export const SubscriptionCancelledEvent = defineEvent({
+  name: 'subscription.cancelled',
+  schema: z.object({
+    source: z.enum(['import', 'system', 'api', 'admin', 'member']),
+    memberId: z.string(),
+    tierId: z.string().nullable().optional(),
+    subscriptionId: z.string(),
+    cancelNow: z.boolean(),
+    // E1: Zod `z.date()` rejects Invalid Date; the bus logs a warning and still delivers
+    // the original payload (Decision 5 / Ruling 10). Tightening date invariants is #3.
+    expiryAt: z.date(),
+    canceledAt: z.date(),
+  }),
+});
 
-  static create(data: SubscriptionCancelledEvent['data'], timestamp?: Date) {
-    return new SubscriptionCancelledEvent(data, timestamp || new Date());
-  }
-};
+export type SubscriptionCancelledEventPayload = EventPayload<typeof SubscriptionCancelledEvent>;

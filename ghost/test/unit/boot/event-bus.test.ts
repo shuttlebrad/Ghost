@@ -61,6 +61,7 @@ describe('Boot event bus wiring', function () {
     const staffService = {
       handleMemberCreated: sinon.stub(),
       handleSubscriptionActivated: sinon.stub(),
+      handleSubscriptionCancelled: sinon.stub(),
     };
     const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };

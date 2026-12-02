@@ -7,7 +7,6 @@ const DomainEvents = require('@tryghost/domain-events');
 const { mockManager } = require('../../../../utils/e2e-framework');
 const models = require('../../../../../core/server/models');
 
-const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 
 describe('Staff Service:', function () {
@@ -180,22 +179,18 @@ describe('Staff Service:', function () {
       memberId: '1',
       tierId: 'tier-1',
       subscriptionId: 'sub-1',
+      cancelNow: false,
+      expiryAt: new Date('2024-08-01T07:30:39.882Z'),
+      canceledAt: new Date('2024-07-01T07:30:39.882Z'),
     };
 
     it('sends email for member source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        SubscriptionCancelledEvent.create(
-          {
-            source: 'member',
-            ...eventData,
-          },
-          new Date(),
-        ),
-      );
+      await staffService.service.handleSubscriptionCancelled({
+        source: 'member',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       mockManager.assert.sentEmail({
         to: 'owner@ghost.org',
         subject: /⚠️ Cancellation: Jamie/,
@@ -205,15 +200,11 @@ describe('Staff Service:', function () {
 
     it('sends email for api source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        SubscriptionCancelledEvent.create({
-          source: 'api',
-          ...eventData,
-        }),
-      );
+      await staffService.service.handleSubscriptionCancelled({
+        source: 'api',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       mockManager.assert.sentEmail({
         to: 'owner@ghost.org',
         subject: /⚠️ Cancellation: Jamie/,
@@ -223,15 +214,11 @@ describe('Staff Service:', function () {
 
     it('does not send email for importer source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        SubscriptionCancelledEvent.create({
-          source: 'import',
-          ...eventData,
-        }),
-      );
+      await staffService.service.handleSubscriptionCancelled({
+        source: 'import',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       emailMockReceiver.assertSentEmailCount(0);
     });
   });

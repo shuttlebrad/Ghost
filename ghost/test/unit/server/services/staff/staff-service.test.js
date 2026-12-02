@@ -2,7 +2,6 @@
 const assert = require('node:assert/strict');
 // const testUtils = require('./utils');
 const sinon = require('sinon');
-const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 
 // Stuff we are testing
@@ -14,7 +13,6 @@ const { staffEmailTemplateFiles } = require('../../../../utils/staff-email-templ
 // The collaborators the root injects.
 const collaborators = {
   events: {
-    SubscriptionCancelledEvent,
     MilestoneCreatedEvent,
   },
   templateFiles: staffEmailTemplateFiles,
@@ -205,8 +203,7 @@ describe('StaffService', function () {
     describe('subscribeEvents', function () {
       it('subscribes to events', async function () {
         service.subscribeEvents();
-        sinon.assert.callCount(subscribeStub, 2);
-        sinon.assert.calledWith(subscribeStub, SubscriptionCancelledEvent);
+        sinon.assert.callCount(subscribeStub, 1);
         sinon.assert.calledWith(subscribeStub, MilestoneCreatedEvent);
       });
 
@@ -233,17 +230,6 @@ describe('StaffService', function () {
         });
         service.subscribeEvents();
         sinon.spy(service, 'handleEvent');
-
-        DomainEvents.dispatch(
-          SubscriptionCancelledEvent.create({
-            source: 'member',
-            memberId: 'member-1',
-            subscriptionId: 'sub-1',
-            tierId: 'tier-1',
-          }),
-        );
-        await DomainEvents.allSettled();
-        sinon.assert.calledWith(service.handleEvent, SubscriptionCancelledEvent);
 
         DomainEvents.dispatch(
           MilestoneCreatedEvent.create({
@@ -438,13 +424,14 @@ describe('StaffService', function () {
       });
 
       it('handles paid member cancellation event', async function () {
-        await service.handleEvent(SubscriptionCancelledEvent, {
-          data: {
-            source: 'member',
-            memberId: 'member-1',
-            subscriptionId: 'sub-1',
-            tierId: 'tier-1',
-          },
+        await service.handleSubscriptionCancelled({
+          source: 'member',
+          memberId: 'member-1',
+          subscriptionId: 'sub-1',
+          tierId: 'tier-1',
+          cancelNow: false,
+          expiryAt: new Date('2024-08-01T07:30:39.882Z'),
+          canceledAt: new Date('2024-07-01T07:30:39.882Z'),
         });
 
         sinon.assert.calledWith(mailStub, sinon.match({ subject: '⚠️ Cancellation: Jamie' }));

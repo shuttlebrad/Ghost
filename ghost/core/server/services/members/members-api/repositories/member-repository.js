@@ -1739,17 +1739,21 @@ module.exports = class MemberRepository {
           const cancelNow = updatedStatus === 'expired';
           const { canceledAt, expiryAt } = cancellationDates(description, cancelNow);
 
-          const subscriptionCancelledEvent = SubscriptionCancelledEvent.create({
-            source,
-            tierId: ghostProduct?.get('id'),
-            memberId: memberModel.id,
-            subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
-            cancelNow,
-            canceledAt,
-            expiryAt,
-          });
-
-          this.dispatchEvent(subscriptionCancelledEvent, options);
+          // E1: `cancellationDates` may return an Invalid Date for `expiryAt`; the bus logs a
+          // Zod validation warning and delivers the original object unchanged until #3.
+          this._eventBus.emit(
+            SubscriptionCancelledEvent,
+            {
+              source,
+              tierId: ghostProduct?.get('id'),
+              memberId: memberModel.id,
+              subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
+              cancelNow,
+              canceledAt,
+              expiryAt,
+            },
+            { transacting: options?.transacting },
+          );
         }
       }
     } else {

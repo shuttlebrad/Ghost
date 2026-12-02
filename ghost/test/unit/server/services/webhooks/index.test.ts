@@ -5,12 +5,18 @@ import sinon from 'sinon';
 import ghostVersion from '@tryghost/version';
 import { EventBus } from '#support/events';
 import {
+  PageAddedEvent,
+  PageDeletedEvent,
+  PageEditedEvent,
   PagePublishedEditedEvent,
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
+  PostAddedEvent,
+  PostDeletedEvent,
+  PostEditedEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
   PostRescheduledEvent,
@@ -36,12 +42,6 @@ const { fixtureManager } = require('../../../../utils/e2e-framework');
 
 const LEGACY_WEBHOOKS = [
   'site.changed',
-  'post.added',
-  'post.deleted',
-  'post.edited',
-  'page.added',
-  'page.deleted',
-  'page.edited',
   'tag.added',
   'tag.edited',
   'tag.deleted',
@@ -55,12 +55,18 @@ const LEGACY_WEBHOOKS = [
 ];
 
 const PORTED_WEBHOOK_EVENTS = [
+  PostAddedEvent,
+  PostDeletedEvent,
+  PostEditedEvent,
   PostPublishedEvent,
   PostPublishedEditedEvent,
   PostUnpublishedEvent,
   PostScheduledEvent,
   PostRescheduledEvent,
   PostUnscheduledEvent,
+  PageAddedEvent,
+  PageDeletedEvent,
+  PageEditedEvent,
   PagePublishedEvent,
   PagePublishedEditedEvent,
   PageUnpublishedEvent,
@@ -281,13 +287,14 @@ describe('Webhooks service root', function () {
       toJSON: () => ({}),
     };
 
-    events.emit('post.added', { attributes: {} }, { importing: true });
+    events.emit('tag.added', { attributes: {} }, { importing: true });
+    bus.emit(PostAddedEvent, { model: stubModel, options: { importing: true } });
     bus.emit(PostPublishedEvent, { model: stubModel, options: { importing: true } });
     sinon.assert.notCalled(Webhook.findAllByEvent);
 
-    events.emit('post.added', { attributes: {} });
-    events.emit('post.added', { attributes: {} }, { importing: false });
-    bus.emit(PostPublishedEvent, { model: stubModel, options: { importing: false } });
+    events.emit('tag.added', { attributes: {} });
+    events.emit('tag.added', { attributes: {} }, { importing: false });
+    bus.emit(PostAddedEvent, { model: stubModel, options: { importing: false } });
     sinon.assert.calledThrice(Webhook.findAllByEvent);
   });
 

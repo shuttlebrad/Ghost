@@ -1,14 +1,6 @@
 const WEBHOOKS = [
   'site.changed',
 
-  'post.added',
-  'post.deleted',
-  'post.edited',
-
-  'page.added',
-  'page.deleted',
-  'page.edited',
-
   'tag.added',
   'tag.edited',
   'tag.deleted',

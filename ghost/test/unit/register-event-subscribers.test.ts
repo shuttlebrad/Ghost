@@ -10,12 +10,18 @@ import {
   registerInInitServices,
 } from '../../core/register-event-subscribers';
 import {
+  PageAddedEvent,
+  PageDeletedEvent,
+  PageEditedEvent,
   PagePublishedEditedEvent,
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
+  PostAddedEvent,
+  PostDeletedEvent,
+  PostEditedEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
   PostRescheduledEvent,
@@ -737,6 +743,61 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledWithExactly(postScheduling.handleRescheduled.secondCall, 'page', payload);
     sinon.assert.calledWithExactly(postScheduling.handleUnscheduled.firstCall, 'post', payload);
     sinon.assert.calledWithExactly(postScheduling.handleUnscheduled.secondCall, 'page', payload);
+  });
+
+  it('registers post and page CRUD events for webhooks', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const webhooks = { handleEvent: sinon.stub() };
+
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
+      webhooks,
+    });
+
+    const payload: PostEventPayload = {
+      model: {
+        get: () => undefined,
+        previous: () => undefined,
+        toJSON: () => ({ id: 'post-1' }),
+      },
+      options: { context: { user: 'user-1' } },
+    };
+    const crudEvents = [
+      PostAddedEvent,
+      PostDeletedEvent,
+      PostEditedEvent,
+      PageAddedEvent,
+      PageDeletedEvent,
+      PageEditedEvent,
+    ];
+
+    for (const eventDef of crudEvents) {
+      eventBus.emit(eventDef, payload);
+    }
+    await eventBus.forTests().allSettled();
+
+    assert.deepEqual(
+      webhooks.handleEvent.getCalls().map((call) => call.args),
+      crudEvents.map((eventDef) => [eventDef.name, payload]),
+    );
   });
 
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {

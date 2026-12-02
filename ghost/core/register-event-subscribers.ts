@@ -11,12 +11,18 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  PageAddedEvent,
+  PageDeletedEvent,
+  PageEditedEvent,
   PagePublishedEditedEvent,
   PagePublishedEvent,
   PageRescheduledEvent,
   PageScheduledEvent,
   PageUnpublishedEvent,
   PageUnscheduledEvent,
+  PostAddedEvent,
+  PostDeletedEvent,
+  PostEditedEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
   PostRescheduledEvent,
@@ -335,6 +341,18 @@ export function registerInInitServices({
       (event) => webhooks.handleEvent(PageUnscheduledEvent.name, event),
     ],
   });
+  for (const crudEvent of [
+    PostAddedEvent,
+    PostDeletedEvent,
+    PostEditedEvent,
+    PageAddedEvent,
+    PageDeletedEvent,
+    PageEditedEvent,
+  ]) {
+    eventBus.register(crudEvent, {
+      afterCommit: [(event) => webhooks.handleEvent(crudEvent.name, event)],
+    });
+  }
 }
 
 /**

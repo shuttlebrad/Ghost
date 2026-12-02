@@ -79,4 +79,34 @@ export const PageRescheduledEvent = defineEvent({
   schema: postEventPayloadSchema,
 });
 
+export const PostAddedEvent = defineEvent({
+  name: 'post.added',
+  schema: postEventPayloadSchema,
+});
+
+export const PostDeletedEvent = defineEvent({
+  name: 'post.deleted',
+  schema: postEventPayloadSchema,
+});
+
+export const PostEditedEvent = defineEvent({
+  name: 'post.edited',
+  schema: postEventPayloadSchema,
+});
+
+export const PageAddedEvent = defineEvent({
+  name: 'page.added',
+  schema: postEventPayloadSchema,
+});
+
+export const PageDeletedEvent = defineEvent({
+  name: 'page.deleted',
+  schema: postEventPayloadSchema,
+});
+
+export const PageEditedEvent = defineEvent({
+  name: 'page.edited',
+  schema: postEventPayloadSchema,
+});
+
 export type PostEventPayload = EventPayload<typeof PostPublishedEvent>;

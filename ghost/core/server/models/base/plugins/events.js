@@ -13,12 +13,18 @@ const {
   SettingsEditedEvent,
 } = require('../../events/settings-events');
 const {
+  PostAddedEvent,
+  PostDeletedEvent,
+  PostEditedEvent,
   PostPublishedEvent,
   PostPublishedEditedEvent,
   PostUnpublishedEvent,
   PostScheduledEvent,
   PostUnscheduledEvent,
   PostRescheduledEvent,
+  PageAddedEvent,
+  PageDeletedEvent,
+  PageEditedEvent,
   PagePublishedEvent,
   PagePublishedEditedEvent,
   PageUnpublishedEvent,
@@ -103,6 +109,30 @@ const PORTED_MODEL_EVENTS = {
   },
   'page.rescheduled': {
     event: PageRescheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.added': {
+    event: PostAddedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.deleted': {
+    event: PostDeletedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.edited': {
+    event: PostEditedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.added': {
+    event: PageAddedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.deleted': {
+    event: PageDeletedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.edited': {
+    event: PageEditedEvent,
     buildPayload: buildPostPayload,
   },
 };

@@ -3,6 +3,7 @@ import { defineEvent, type EventPayload } from '#support/events';
 
 export const EmailSuppressedEvent = defineEvent({
   name: 'email.suppressed',
+  transactional: true,
   schema: z.object({
     emailAddress: z.string(),
     emailId: z.string().nullable(),

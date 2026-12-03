@@ -69,7 +69,7 @@ describe('register-event-subscribers', function () {
     );
   });
 
-  it('registers EmailSuppressedEvent and forwards the original payload to membersApi', async function () {
+  it('registers EmailSuppressedEvent in transaction, forwards payload to membersApi, and skips afterCommit on rejection', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
@@ -89,16 +89,35 @@ describe('register-event-subscribers', function () {
       recordSegmentChanges: sinon.stub().resolves(),
     });
 
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
     const payload: EmailSuppressedEventPayload = {
       emailAddress: 'member@example.com',
       emailId: 'email-1',
       reason: 'bounce',
       timestamp: new Date('2026-01-01T00:00:00.000Z'),
     };
-    eventBus.emit(EmailSuppressedEvent, payload);
+    await eventBus.emitInTransaction(EmailSuppressedEvent, payload, { transacting: trx });
     await eventBus.forTests().allSettled();
 
-    sinon.assert.calledOnceWithExactly(membersApi.handleEmailSuppressed, sinon.match.same(payload));
+    sinon.assert.calledOnceWithExactly(
+      membersApi.handleEmailSuppressed,
+      sinon.match.same(payload),
+      {
+        transacting: sinon.match.same(trx),
+      },
+    );
+
+    const afterCommitSpy = sinon.stub();
+    eventBus.register(EmailSuppressedEvent, { afterCommit: [afterCommitSpy] });
+    const failure = new Error('member update failed');
+    membersApi.handleEmailSuppressed.rejects(failure);
+
+    await assert.rejects(
+      () => eventBus.emitInTransaction(EmailSuppressedEvent, payload, { transacting: trx }),
+      (err) => err === failure,
+    );
+    await eventBus.forTests().allSettled();
+    sinon.assert.notCalled(afterCommitSpy);
   });
 
   it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {

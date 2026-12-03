@@ -511,13 +511,20 @@ module.exports = function MembersAPI({
   /**
    * Handles `email.suppressed` events by disabling email for the matching member.
    * @param {import('../../../../shared/events/email-suppressed-event').EmailSuppressedEventPayload} event
+   * @param {{transacting?: import('knex').Knex.Transaction}} [options]
    */
-  async function handleEmailSuppressed(event) {
-    const member = await memberRepository.get({ email: event.emailAddress });
+  async function handleEmailSuppressed(event, { transacting } = {}) {
+    const member = await memberRepository.get(
+      { email: event.emailAddress },
+      transacting ? { transacting } : undefined,
+    );
     if (!member) {
       return;
     }
-    await memberRepository.update({ email_disabled: true }, { id: member.id });
+    await memberRepository.update(
+      { email_disabled: true },
+      transacting ? { id: member.id, transacting } : { id: member.id },
+    );
   }
 
   return {

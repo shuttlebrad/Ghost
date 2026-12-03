@@ -238,9 +238,11 @@ describe('MembersAPI', function () {
       timestamp: new Date('2026-01-01T00:00:00.000Z'),
     });
 
-    sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
-      email: 'jamie@example.com',
-    });
+    sinon.assert.calledOnceWithExactly(
+      MemberRepository.prototype.get,
+      { email: 'jamie@example.com' },
+      undefined,
+    );
     sinon.assert.calledOnceWithExactly(
       MemberRepository.prototype.update,
       { email_disabled: true },
@@ -248,19 +250,52 @@ describe('MembersAPI', function () {
     );
   });
 
+  it('forwards transacting on handleEmailSuppressed when provided', async function () {
+    const transacting = { id: 'trx' };
+    MemberRepository.prototype.get.resolves({ id: 'member_1' });
+    MemberRepository.prototype.update.resolves();
+
+    await membersAPI.handleEmailSuppressed(
+      {
+        emailAddress: 'jamie@example.com',
+        emailId: 'email_1',
+        reason: 'bounce',
+        timestamp: new Date('2026-01-01T00:00:00.000Z'),
+      },
+      { transacting },
+    );
+
+    sinon.assert.calledOnceWithExactly(
+      MemberRepository.prototype.get,
+      { email: 'jamie@example.com' },
+      { transacting },
+    );
+    sinon.assert.calledOnceWithExactly(
+      MemberRepository.prototype.update,
+      { email_disabled: true },
+      { id: 'member_1', transacting },
+    );
+  });
+
   it('does nothing on handleEmailSuppressed when no member matches', async function () {
+    const transacting = { id: 'trx' };
     MemberRepository.prototype.get.resolves(null);
 
-    await membersAPI.handleEmailSuppressed({
-      emailAddress: 'missing@example.com',
-      emailId: null,
-      reason: 'spam',
-      timestamp: new Date('2026-01-01T00:00:00.000Z'),
-    });
+    await membersAPI.handleEmailSuppressed(
+      {
+        emailAddress: 'missing@example.com',
+        emailId: null,
+        reason: 'spam',
+        timestamp: new Date('2026-01-01T00:00:00.000Z'),
+      },
+      { transacting },
+    );
 
-    sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
-      email: 'missing@example.com',
-    });
+    sinon.assert.calledOnceWithExactly(
+      MemberRepository.prototype.get,
+      { email: 'missing@example.com' },
+      { transacting },
+    );
     sinon.assert.notCalled(MemberRepository.prototype.update);
   });
 });

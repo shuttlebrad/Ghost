@@ -438,6 +438,37 @@ describe('MailgunEmailSuppressionList', function () {
     assert.equal(memberAfter.get('email_disabled'), false);
     assert.equal(await models.Suppression.findOne({ email: member.get('email') }), null);
   });
+
+  it('Rolls back the suppression row when disabling the member fails', async function () {
+    const member = await addMember('rollback-on-member-update-failure@example.com');
+    const { providerId } = await addSentEmail(member, { sentAt: new Date(2000, 0, 1) });
+    const membersService = require('../../../core/server/services/members');
+    const updateStub = sinon
+      .stub(membersService.api.members, 'update')
+      .rejects(new Error('member update failed'));
+
+    try {
+      events = [
+        createPermanentFailedEvent({
+          errorCode: 605,
+          providerId,
+          timestamp: new Date(2000, 0, 1),
+          recipient: member.get('email'),
+        }),
+      ];
+
+      await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+      await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
+
+      sinon.assert.calledOnce(updateStub);
+      assert.equal(await models.Suppression.findOne({ email: member.get('email') }), null);
+      const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
+      assert.equal(memberAfter.get('email_disabled'), false);
+    } finally {
+      updateStub.restore();
+    }
+  });
 });
 
 async function addMember(email) {

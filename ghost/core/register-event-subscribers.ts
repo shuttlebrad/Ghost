@@ -1,3 +1,4 @@
+import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
 import {
@@ -19,7 +20,10 @@ export interface LastSeenAtUpdaterEventHandlers {
 }
 
 export interface MembersApiEventHandlers {
-  handleEmailSuppressed(event: EmailSuppressedEventPayload): Promise<void>;
+  handleEmailSuppressed(
+    event: EmailSuppressedEventPayload,
+    options?: { transacting?: Knex.Transaction },
+  ): Promise<void>;
 }
 
 export interface RegisterInInitServicesDependencies {
@@ -46,7 +50,9 @@ export function registerInInitServices({
   recordSegmentChanges,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
-    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
+    inTransaction: [
+      (trx, _context, event) => membersApi.handleEmailSuppressed(event, { transacting: trx }),
+    ],
   });
 
   eventBus.register(MemberCommentEvent, {

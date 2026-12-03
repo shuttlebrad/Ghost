@@ -19,13 +19,17 @@ export function initTestEventBus(): GhostEventBus {
   });
 }
 
-export function ensureTestEventBus(): GhostEventBus {
+export function ensureTestEventBusForSettings(): GhostEventBus {
   const eventBusModule = loadEventBusModule();
   if (eventBusModule.isInitialized()) {
     return eventBusModule.getInstance();
   }
 
-  return initTestEventBus();
+  const bus = initTestEventBus();
+  const settingsCache = require('../../core/shared/settings-cache');
+  const { registerInInitCoreSettings } = require('../../core/register-event-subscribers');
+  registerInInitCoreSettings({ eventBus: bus, settingsCache });
+  return bus;
 }
 
 export function getEventBus(): GhostEventBus {

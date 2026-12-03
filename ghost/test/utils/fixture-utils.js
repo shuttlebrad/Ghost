@@ -889,6 +889,9 @@ const fixtures = {
   },
 
   async enableAllLabsFeatures() {
+    const { ensureTestEventBusForSettings } = require('./event-bus');
+    ensureTestEventBusForSettings();
+
     const labsValue = Object.fromEntries(
       labsService.WRITABLE_KEYS_ALLOWLIST.map((key) => [key, true]),
     );
@@ -953,6 +956,8 @@ const toDoList = {
     return fixtures.insertExtraTags();
   },
   settings: function populateSettings() {
+    const { ensureTestEventBusForSettings } = require('./event-bus');
+    ensureTestEventBusForSettings();
     return settingsService.init();
   },
   'users:roles': function createUsersWithRoles() {

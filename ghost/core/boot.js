@@ -93,8 +93,9 @@ async function initDatabase({ config }) {
  * @param {object} options
  * @param {object} options.ghostServer
  * @param {object} options.config
+ * @param {import('#support/events').EventBus} options.eventBus
  */
-async function initCore({ ghostServer, config }) {
+async function initCore({ ghostServer, config, eventBus }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
@@ -126,6 +127,9 @@ async function initCore({ ghostServer, config }) {
   debug('Begin: settings');
   const settings = require('./server/services/settings/settings-service');
   await settings.init();
+  const settingsCache = require('./shared/settings-cache');
+  const { registerInInitCoreSettings } = require('./register-event-subscribers');
+  registerInInitCoreSettings({ eventBus, settingsCache });
   await settings.syncEmailSettings(config.get('hostSettings:emailVerification:verified'));
   debug('End: settings');
 
@@ -782,7 +786,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
 
-    await initCore({ ghostServer, config });
+    await initCore({ ghostServer, config, eventBus });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners

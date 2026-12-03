@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { EventBus } from '#support/events';
-import { registerInInitServices } from '../../core/register-event-subscribers';
+import {
+  registerInInitCoreSettings,
+  registerInInitServices,
+} from '../../core/register-event-subscribers';
+import {
+  SettingsAddedEvent,
+  type SettingsAddedEventPayload,
+} from '../../core/server/models/events/settings-events';
 import {
   SegmentAddedEvent,
   SegmentDeletedEvent,
@@ -32,6 +39,36 @@ const EVENTS_WITHOUT_SUBSCRIBERS = new Set<string>([]);
 describe('register-event-subscribers', function () {
   afterEach(function () {
     sinon.restore();
+  });
+
+  it('registers SettingsAddedEvent and forwards payloads to settingsCache.handleSettingAdded', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const settingsCache = {
+      handleSettingAdded: sinon.stub(),
+    };
+
+    registerInInitCoreSettings({ eventBus, settingsCache });
+
+    const payload = {
+      key: 'title',
+      model: {
+        attributes: { key: 'title', value: 'Ghost' },
+        _previousAttributes: {},
+        get: (k: string) => (k === 'key' ? 'title' : 'Ghost'),
+        previous: () => undefined,
+        toJSON: () => ({ key: 'title', value: 'Ghost' }),
+      },
+      options: { context: { internal: true } },
+    } as SettingsAddedEventPayload;
+
+    eventBus.emit(SettingsAddedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(settingsCache.handleSettingAdded, sinon.match.same(payload));
   });
 
   it('registers MemberCommentEvent and forwards the original payload to lastSeenAtUpdater', async function () {
@@ -254,6 +291,9 @@ describe('register-event-subscribers', function () {
       afterCommit: (_tx, fn) => fn(),
     });
     const registerSpy = sinon.spy(eventBus, 'register');
+    const settingsCache = {
+      handleSettingAdded: sinon.stub(),
+    };
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
     };
@@ -264,6 +304,7 @@ describe('register-event-subscribers', function () {
     // Call every boot registration phase here as slices add them (e.g.
     // registerInInitCore / registerInInitBackgroundServices), or the
     // completeness check below will flag their events as unregistered.
+    registerInInitCoreSettings({ eventBus, settingsCache });
     registerInInitServices({
       eventBus,
       lastSeenAtUpdater,

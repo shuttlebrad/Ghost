@@ -7,8 +7,18 @@ const schema = require('../../../data/schema');
 // This wires up our model event system
 const events = require('../../../lib/common/events');
 const eventBus = require('../../../../shared/event-bus');
+const { SettingsAddedEvent } = require('../../events/settings-events');
 
-const PORTED_MODEL_EVENTS = {};
+const PORTED_MODEL_EVENTS = {
+  'settings.added': {
+    event: SettingsAddedEvent,
+    buildPayload: (model, options) => ({
+      key: model.attributes.key ?? model.get('key'),
+      model,
+      options,
+    }),
+  },
+};
 
 // Run tests or development with NUMERIC_IDS=1 to enable numeric object IDs
 const forceNumericObjectIds = process.env.NODE_ENV !== 'production' && !!process.env.NUMERIC_IDS;

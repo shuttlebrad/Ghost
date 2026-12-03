@@ -34,8 +34,10 @@ describe('Boot event bus wiring', function () {
     const eventBusInit = sinon.stub().returns(busInstance);
     const databaseMakeReady = sinon.stub().resolves(null);
     const adapterManagerInit = sinon.stub();
+    const settingsCache = { get: () => 'site-uuid' };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
+    const registerInInitCoreSettings = sinon.stub();
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
     const recordSegmentHistory = sinon.stub();
@@ -70,7 +72,11 @@ describe('Boot event bus wiring', function () {
         './server/services/adapter-manager': {
           default: { init: adapterManagerInit, getAdapter: () => anything() },
         },
-        './register-event-subscribers': { registerInInitServices },
+        './shared/settings-cache': settingsCache,
+        './register-event-subscribers': {
+          registerInInitCoreSettings,
+          registerInInitServices,
+        },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
@@ -109,8 +115,13 @@ describe('Boot event bus wiring', function () {
       eventBusInit,
       databaseMakeReady,
       adapterManagerInit,
+      registerInInitCoreSettings,
       registerInInitServices,
     );
+    sinon.assert.calledOnceWithExactly(registerInInitCoreSettings, {
+      eventBus: sinon.match.same(busInstance),
+      settingsCache: sinon.match.same(settingsCache),
+    });
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),

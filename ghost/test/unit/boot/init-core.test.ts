@@ -8,6 +8,9 @@ function createCoreHarness() {
     init: sinon.stub().resolves(),
     syncEmailSettings: sinon.stub().resolves(),
   };
+  const settingsCache = {};
+  const registerInInitCoreSettings = sinon.stub();
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const signingKeys = { init: sinon.stub().resolves() };
   const i18n = { init: sinon.stub().resolves() };
   const giftLinks = { init: sinon.stub().resolves() };
@@ -21,6 +24,8 @@ function createCoreHarness() {
     './shared/url-utils': {},
     './server/services/limits': { init: async () => {} },
     './server/services/settings/settings-service': settings,
+    './shared/settings-cache': settingsCache,
+    './register-event-subscribers': { registerInInitCoreSettings },
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
     './server/lib/common/events': {},
@@ -36,10 +41,13 @@ function createCoreHarness() {
   });
   return {
     init: (): Promise<void> =>
-      initCore({ config: { get: (key: string) => (key === 'uploads' ? uploads : {}) } }),
+      initCore({ config: { get: (key: string) => (key === 'uploads' ? uploads : {}) }, eventBus }),
     applyImageUploadConfig,
     uploads,
     settings,
+    settingsCache,
+    registerInInitCoreSettings,
+    eventBus,
     signingKeys,
     i18n,
     giftLinks,
@@ -185,4 +193,19 @@ it('applies the uploads config to image handling before anything initializes', a
 
   sinon.assert.calledOnceWithExactly(boot.applyImageUploadConfig, sinon.match.same(boot.uploads));
   sinon.assert.callOrder(boot.applyImageUploadConfig, boot.settings.init);
+});
+
+it('registers core settings event subscribers immediately after settings.init and before syncEmailSettings', async function () {
+  const boot = createCoreHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.registerInInitCoreSettings, {
+    eventBus: sinon.match.same(boot.eventBus),
+    settingsCache: sinon.match.same(boot.settingsCache),
+  });
+  sinon.assert.callOrder(
+    boot.settings.init,
+    boot.registerInInitCoreSettings,
+    boot.settings.syncEmailSettings,
+  );
 });

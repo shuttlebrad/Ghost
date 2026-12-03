@@ -11,9 +11,22 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  SettingsAddedEvent,
+  type SettingsAddedEventPayload,
+} from './server/models/events/settings-events';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
+
+export interface SettingsCacheEventHandlers {
+  handleSettingAdded(event: SettingsAddedEventPayload): void;
+}
+
+export interface RegisterInInitCoreSettingsDependencies {
+  eventBus: GhostEventBus;
+  settingsCache: SettingsCacheEventHandlers;
+}
 
 export interface LastSeenAtUpdaterEventHandlers {
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
@@ -31,6 +44,21 @@ export interface RegisterInInitServicesDependencies {
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
+}
+
+/**
+ * Registers typed settings cache subscribers right after `settings.init()`.
+ *
+ * Called in `initCore` immediately after `settings.init()` so `syncEmailSettings`
+ * and `signingKeys.init()` keep updating the cache synchronously on commit.
+ */
+export function registerInInitCoreSettings({
+  eventBus,
+  settingsCache,
+}: RegisterInInitCoreSettingsDependencies): void {
+  eventBus.register(SettingsAddedEvent, {
+    afterCommit: [(event) => settingsCache.handleSettingAdded(event)],
+  });
 }
 
 /**

@@ -1,10 +1,8 @@
 const assert = require('node:assert/strict');
-const logging = require('@tryghost/logging');
 const models = require('../../../core/server/models');
-const { afterCommit } = require('../../../core/server/lib/after-commit');
-const eventBus = require('../../../core/shared/event-bus');
 const commentsService = require('../../../core/server/services/comments').default;
 const testUtils = require('../../utils');
+const { ensureTestEventBusForSettings } = require('../../utils/event-bus');
 const { mockSetting, restore: restoreMocks } = require('../../utils/e2e-framework-mock-manager');
 
 describe('CommentsService', function () {
@@ -13,7 +11,7 @@ describe('CommentsService', function () {
   afterEach(testUtils.teardownDb);
 
   beforeEach(async function () {
-    eventBus.init({ logger: logging, afterCommit });
+    ensureTestEventBusForSettings();
     await commentsService.init();
     mockSetting('comments_enabled', 'all');
   });

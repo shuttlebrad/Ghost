@@ -189,8 +189,8 @@ commonEvents:
     'on': 1
     removeListener: 1
   shared/settings-cache/cache-manager.js:
-    'on': 4
-    removeListener: 4
+    'on': 3
+    removeListener: 3
 modelEvents:
   server/models/comment-like.js:
     emitChange: 1
@@ -209,7 +209,7 @@ modelEvents:
   server/models/post.js:
     emitChange: 25
   server/models/settings.js:
-    emitChange: 6
+    emitChange: 5
   server/models/tag.js:
     emitChange: 3
   server/models/user.js:
@@ -227,4 +227,6 @@ eventBusAccessors:
   server/models/base/plugins/events.js:
     imports: 1
     getInstance: 1
-opaqueFields: {}
+opaqueFields:
+  server/models/events/settings-events.ts:
+    opaque: 2

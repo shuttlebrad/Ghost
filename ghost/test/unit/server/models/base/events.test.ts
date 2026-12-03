@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import errors from '@tryghost/errors';
 import sinon from 'sinon';
+import { SettingsAddedEvent } from '../../../../../core/server/models/events/settings-events';
+import { initTestEventBus } from '../../../../utils/event-bus';
 
 // CJS singletons loaded with require() to share the exact module instance with models/base/plugins/events.js
 const Base = require('../../../../../core/server/models/base');
 const events = require('../../../../../core/server/lib/common/events');
+const SHARED_EVENT_BUS_PATH = require.resolve('../../../../../core/shared/event-bus');
+const EVENTS_PLUGIN_PATH = require.resolve('../../../../../core/server/models/base/plugins/events');
 
 describe('Unit: models/base/plugins/events', function () {
   let TestModel: {
@@ -246,6 +251,154 @@ describe('Unit: models/base/plugins/events', function () {
       );
 
       sinon.assert.notCalled(subsequentListener);
+    });
+  });
+
+  describe('ported typed model events (settings.*)', function () {
+    let loggerErrorStub: sinon.SinonStub;
+
+    beforeEach(function () {
+      const bus = initTestEventBus();
+      // Replace bus logger isn't possible on singleton, so spy on logging.error instead.
+      const logging = require('@tryghost/logging');
+      loggerErrorStub = sinon.stub(logging, 'error');
+      assert.ok(bus);
+    });
+
+    it('delivers settings.added synchronously on direct emit without calling legacy events', function () {
+      const model = TestModel.forge({ id: 'setting-1', key: 'title', value: 'Ghost' });
+      const options = { context: { user: 'user-1' }, importing: false };
+      const legacySpy = sinon.spy(events, 'emit');
+      const bus = initTestEventBus();
+      const received: unknown[] = [];
+
+      bus.forTests().subscribe(SettingsAddedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      model.emitChange(model, 'settings.added', options);
+
+      assert.equal(received.length, 1);
+      const payload = received[0] as { key: string; model: unknown; options: unknown };
+      assert.equal(payload.key, 'title');
+      assert.equal(payload.model, model);
+      assert.equal(payload.options, options);
+      sinon.assert.notCalled(legacySpy);
+    });
+
+    it('defers settings.added until committed(true), strips transactional options, and skips rollback/unchanged', function () {
+      const model = TestModel.forge({ id: 'setting-2', key: 'description', value: 'Hello' });
+      const transacting = new EventEmitter();
+      const context = { internal: true };
+      const options = {
+        transacting,
+        importing: false,
+        context,
+        extraKey: 'stripped',
+      };
+
+      const bus = initTestEventBus();
+      const received: Array<{ key: string; model: unknown; options: Record<string, unknown> }> = [];
+      bus.forTests().subscribe(SettingsAddedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      model.emitChange(model, 'settings.added', options);
+      assert.equal(received.length, 0);
+
+      transacting.emit('committed', true);
+      assert.equal(received.length, 1);
+      assert.equal(received[0].key, 'description');
+      assert.equal(received[0].model, model);
+      assert.deepEqual(Object.keys(received[0].options).sort(), ['context', 'importing']);
+      assert.equal(received[0].options.context, context);
+      assert.equal(received[0].options.importing, false);
+
+      // Rollback skips emit.
+      const rollbackTx = new EventEmitter();
+      const rollbackModel = TestModel.forge({ id: 'setting-3', key: 'title', value: 'Rollback' });
+      rollbackModel.emitChange(rollbackModel, 'settings.added', { transacting: rollbackTx });
+      rollbackTx.emit('committed', false);
+      assert.equal(received.length, 1);
+
+      // Unchanged skips emit at commit time.
+      const unchangedTx = new EventEmitter();
+      const unchangedModel = TestModel.forge({ id: 'setting-4', key: 'title', value: 'Same' });
+      unchangedModel.emitChange(unchangedModel, 'settings.added', { transacting: unchangedTx });
+      unchangedModel._changed = {};
+      unchangedTx.emit('committed', true);
+      assert.equal(received.length, 1);
+    });
+
+    it('catches and logs synchronous handler throws on typed settings.added without halting later subscribers (stated exception)', function () {
+      const bus = initTestEventBus();
+      const model = TestModel.forge({ id: 'setting-5', key: 'title', value: 'Boom' });
+      const boom = new Error('typed sync throw');
+      const secondSubscriber = sinon.stub();
+
+      bus.forTests().subscribe(SettingsAddedEvent, () => {
+        throw boom;
+      });
+      bus.forTests().subscribe(SettingsAddedEvent, secondSubscriber);
+
+      model.emitChange(model, 'settings.added', { context: { internal: true } });
+
+      sinon.assert.calledOnce(loggerErrorStub);
+      sinon.assert.calledOnce(secondSubscriber);
+    });
+
+    it('fails loudly with IncorrectUsageError if a ported model event emits before eventBus.init()', function () {
+      const previousBus = require.cache[SHARED_EVENT_BUS_PATH];
+      const previousPlugin = require.cache[EVENTS_PLUGIN_PATH];
+      delete require.cache[SHARED_EVENT_BUS_PATH];
+      delete require.cache[EVENTS_PLUGIN_PATH];
+
+      try {
+        const freshEventsPlugin = require(EVENTS_PLUGIN_PATH);
+        let extendedProto: Record<string, unknown> | undefined;
+        const FreshBookshelf = {
+          Model: {
+            extend(proto: Record<string, unknown>) {
+              extendedProto = proto;
+              return { prototype: proto };
+            },
+          },
+        };
+        freshEventsPlugin(FreshBookshelf);
+        const emitChange = extendedProto?.emitChange as (
+          model: unknown,
+          event: string,
+          options: Record<string, unknown>,
+        ) => void;
+        const fakeModel = {
+          tableName: 'settings',
+          attributes: { key: 'title' },
+          get: () => 'title',
+          wasChanged: () => true,
+        };
+
+        assert.throws(
+          () => {
+            emitChange.call(fakeModel, fakeModel, 'settings.added', {
+              context: { internal: true },
+            });
+          },
+          (err: unknown) =>
+            err instanceof errors.IncorrectUsageError &&
+            /Event bus used before init\(\)/.test(err.message),
+        );
+      } finally {
+        if (previousPlugin) {
+          require.cache[EVENTS_PLUGIN_PATH] = previousPlugin;
+        } else {
+          delete require.cache[EVENTS_PLUGIN_PATH];
+        }
+        if (previousBus) {
+          require.cache[SHARED_EVENT_BUS_PATH] = previousBus;
+        } else {
+          delete require.cache[SHARED_EVENT_BUS_PATH];
+        }
+      }
     });
   });
 });

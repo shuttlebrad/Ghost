@@ -273,4 +273,23 @@ describe('settings cache', function () {
     assert.equal(localEvents.listenerCount('settings.dependent_key.edited'), 0);
     assert.equal(localCache._calculatedFieldHandlers.size, 0);
   });
+
+  it('handleSettingAdded updates cache when active and ignores events after reset()', function () {
+    cache.handleSettingAdded({
+      model: {
+        get: () => 'key1',
+        toJSON: () => ({ value: 'added value' }),
+      },
+    });
+    assert.equal(cache.get('key1'), 'added value');
+
+    cache.reset(events);
+    cache.handleSettingAdded({
+      model: {
+        get: () => 'key2',
+        toJSON: () => ({ value: 'ignored after reset' }),
+      },
+    });
+    assert.equal(cache.get('key2'), undefined);
+  });
 });

@@ -3,17 +3,21 @@ const { assertExists } = require('../../../utils/assertions');
 const sinon = require('sinon');
 const mockDb = require('../../../utils/mock-knex');
 const { Settings } = require('../../../../core/server/models/settings');
+const { SettingsAddedEvent } = require('../../../../core/server/models/events/settings-events');
 const config = require('../../../../core/shared/config');
 const { knex } = require('../../../../core/server/data/db');
 const events = require('../../../../core/server/lib/common/events');
+const { getEventBusForTests, initTestEventBus } = require('../../../utils/event-bus');
 const errors = require('@tryghost/errors');
 
 describe('Unit: models/settings', function () {
   describe('events', function () {
     let tracker;
     let eventSpy;
+    let unsubscribe;
 
     beforeEach(function () {
+      initTestEventBus();
       mockDb.mock(knex);
       tracker = mockDb.getTracker();
       tracker.install();
@@ -21,12 +25,21 @@ describe('Unit: models/settings', function () {
     });
 
     afterEach(function () {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
       tracker.uninstall();
       mockDb.unmock(knex);
       sinon.restore();
     });
 
-    it('emits add events', function () {
+    it('emits SettingsAddedEvent without emitting per-key legacy events', function () {
+      const received = [];
+      unsubscribe = getEventBusForTests().subscribe(SettingsAddedEvent, (payload) => {
+        received.push(payload);
+      });
+
       tracker.on('query', (query, step) => {
         return [
           function fetchAddQuery() {
@@ -48,9 +61,13 @@ describe('Unit: models/settings', function () {
         value: 'added value',
         type: 'string',
       }).then(() => {
-        sinon.assert.calledTwice(eventSpy);
-        sinon.assert.calledWith(eventSpy.firstCall, 'settings.added');
-        sinon.assert.calledWith(eventSpy.secondCall, 'settings.description.added');
+        assert.equal(received.length, 1);
+        assert.equal(received[0].key, 'description');
+        assert.equal(received[0].model.get('key'), 'description');
+        assert.equal(received[0].model.get('value'), 'added value');
+        assert.ok(received[0].options);
+        assert.equal(eventSpy.calledWith('settings.added'), false);
+        assert.equal(eventSpy.calledWith('settings.description.added'), false);
       });
     });
 
@@ -192,6 +209,10 @@ describe('Unit: models/settings', function () {
   });
 
   describe('validation', function () {
+    beforeEach(function () {
+      initTestEventBus();
+    });
+
     async function testInvalidSetting({ key, value, type, group }) {
       const setting = Settings.forge({ key, value, type, group });
 

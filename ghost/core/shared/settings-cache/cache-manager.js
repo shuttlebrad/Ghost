@@ -78,6 +78,7 @@ class CacheManager {
     this.settingsOverrides = {};
     this.publicSettings = publicSettings;
     this.calculatedFields = [];
+    this._active = false;
     // Memoized per-field calculated-field listeners, so reset() can remove the
     // exact function reference init() added. _updateCalculatedField() returns a
     // fresh closure each call, so the old removeListener() never matched and the
@@ -93,6 +94,15 @@ class CacheManager {
     this._doGet = this._doGet.bind(this);
     this._updateSettingFromModel = this._updateSettingFromModel.bind(this);
     this._updateCalculatedField = this._updateCalculatedField.bind(this);
+    this.handleSettingAdded = this.handleSettingAdded.bind(this);
+  }
+
+  handleSettingAdded({ model }) {
+    if (!this._active) {
+      return;
+    }
+
+    this._updateSettingFromModel(model);
   }
 
   // Local function, only ever used for initializing
@@ -277,6 +287,7 @@ class CacheManager {
     this.settingsOverrides = settingsOverrides;
     // First, reset the cache and
     this.reset(events);
+    this._active = true;
 
     // // if we have been passed a collection of settings, use this to populate the cache
     if (settingsCollection && settingsCollection.models) {
@@ -287,7 +298,6 @@ class CacheManager {
 
     // Bind to events to automatically keep up-to-date
     events.on('settings.edited', this._updateSettingFromModel);
-    events.on('settings.added', this._updateSettingFromModel);
     events.on('settings.deleted', this._updateSettingFromModel);
 
     // set and bind calculated fields
@@ -306,12 +316,13 @@ class CacheManager {
    * @param {import('events').EventEmitter} events
    */
   reset(events) {
+    this._active = false;
+
     if (this.settingsCache) {
       this.settingsCache.reset();
     }
 
     events.removeListener('settings.edited', this._updateSettingFromModel);
-    events.removeListener('settings.added', this._updateSettingFromModel);
     events.removeListener('settings.deleted', this._updateSettingFromModel);
 
     //unbind calculated fields

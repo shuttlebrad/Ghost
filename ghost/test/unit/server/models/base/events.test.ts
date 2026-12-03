@@ -7,12 +7,16 @@ import {
   SettingsDeletedEvent,
   SettingsEditedEvent,
 } from '../../../../../core/server/models/events/settings-events';
-import { PostPublishedEvent } from '../../../../../core/server/models/events/post-events';
+import {
+  PostAddedEvent,
+  PostEditedEvent,
+  PostPublishedEvent,
+  type PostEventPayload,
+} from '../../../../../core/server/models/events/post-events';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
 // CJS singletons loaded with require() to share the exact module instance with models/base/plugins/events.js
 const Base = require('../../../../../core/server/models/base');
-const events = require('../../../../../core/server/lib/common/events');
 const SHARED_EVENT_BUS_PATH = require.resolve('../../../../../core/shared/event-bus');
 const EVENTS_PLUGIN_PATH = require.resolve('../../../../../core/server/models/base/plugins/events');
 
@@ -27,31 +31,24 @@ describe('Unit: models/base/plugins/events', function () {
       emitChange(model: unknown, event: string, options: Record<string, unknown>): void;
     };
   };
-  let cleanups: Array<() => void>;
-
-  function onEvent(eventName: string, handler: (...args: unknown[]) => void) {
-    events.on(eventName, handler);
-    cleanups.push(() => {
-      events.removeListener(eventName, handler);
-    });
-  }
+  let loggerErrorStub: sinon.SinonStub;
+  let bus: ReturnType<typeof initTestEventBus>;
 
   beforeEach(function () {
-    cleanups = [];
+    bus = initTestEventBus();
+    const logging = require('@tryghost/logging');
+    loggerErrorStub = sinon.stub(logging, 'error');
     TestModel = Base.Model.extend({
       tableName: 'test_events_models',
     });
   });
 
   afterEach(function () {
-    for (const cleanup of cleanups) {
-      cleanup();
-    }
     sinon.restore();
   });
 
   describe('without a transaction', function () {
-    it('delivers synchronously before returning with exact (model, options) object identity', function () {
+    it('delivers synchronously before returning with exact { model, options } object identity', function () {
       const model = TestModel.forge({ id: 'model-1', title: 'Hello' });
       const options = {
         context: { user: 'user-1' },
@@ -59,12 +56,12 @@ describe('Unit: models/base/plugins/events', function () {
         customFlag: 'preserved-on-direct-emit',
       };
 
-      const received: Array<{ model: unknown; options: unknown }> = [];
-      onEvent('test_events_model.added', (receivedModel, receivedOptions) => {
-        received.push({ model: receivedModel, options: receivedOptions });
+      const received: PostEventPayload[] = [];
+      bus.forTests().subscribe(PostAddedEvent, (payload) => {
+        received.push(payload);
       });
 
-      model.emitChange(model, 'test_events_model.added', options);
+      model.emitChange(model, 'post.added', options);
 
       assert.equal(received.length, 1);
       assert.equal(received[0].model, model);
@@ -76,31 +73,40 @@ describe('Unit: models/base/plugins/events', function () {
       model._changed = {};
 
       const listener = sinon.stub();
-      onEvent('test_events_model.edited', listener);
+      bus.forTests().subscribe(PostEditedEvent, listener);
 
-      model.emitChange(model, 'test_events_model.edited', { context: { internal: true } });
+      model.emitChange(model, 'post.edited', { context: { internal: true } });
 
       sinon.assert.notCalled(listener);
     });
 
-    it('propagates a synchronous listener throw to the caller and stops subsequent listeners', function () {
+    it('catches and logs a synchronous subscriber throw without halting subsequent subscribers (stated exception)', function () {
       const model = TestModel.forge({ id: 'model-3' });
       const boom = new Error('sync listener failure');
       const secondListener = sinon.stub();
 
-      onEvent('test_events_model.edited', () => {
+      bus.forTests().subscribe(PostEditedEvent, () => {
         throw boom;
       });
-      onEvent('test_events_model.edited', secondListener);
+      bus.forTests().subscribe(PostEditedEvent, secondListener);
+
+      model.emitChange(model, 'post.edited', { context: { internal: true } });
+
+      sinon.assert.calledOnceWithMatch(loggerErrorStub, sinon.match.string, boom);
+      sinon.assert.calledOnce(secondListener);
+    });
+
+    it('throws IncorrectUsageError when emitChange is called with an unknown event name (stated exception)', function () {
+      const model = TestModel.forge({ id: 'model-unknown' });
 
       assert.throws(
         () => {
-          model.emitChange(model, 'test_events_model.edited', { context: { internal: true } });
+          model.emitChange(model, 'test_events_model.unknown', { context: { internal: true } });
         },
-        (err: unknown) => err === boom,
+        (err: unknown) =>
+          err instanceof errors.IncorrectUsageError &&
+          /Unknown model event: test_events_model\.unknown/.test(err.message),
       );
-
-      sinon.assert.notCalled(secondListener);
     });
   });
 
@@ -110,10 +116,10 @@ describe('Unit: models/base/plugins/events', function () {
       const transacting = new EventEmitter();
       const order: string[] = [];
 
-      onEvent('test_events_model.edited', () => {
+      bus.forTests().subscribe(PostEditedEvent, () => {
         order.push('edited');
       });
-      onEvent('test_events_model.published', () => {
+      bus.forTests().subscribe(PostPublishedEvent, () => {
         order.push('published');
       });
 
@@ -123,8 +129,8 @@ describe('Unit: models/base/plugins/events', function () {
         importing: true,
       };
 
-      model.emitChange(model, 'test_events_model.edited', options);
-      model.emitChange(model, 'test_events_model.published', options);
+      model.emitChange(model, 'post.edited', options);
+      model.emitChange(model, 'post.published', options);
 
       assert.deepEqual(order, []);
       assert.equal(model.ghostEvents?.length, 2);
@@ -148,12 +154,12 @@ describe('Unit: models/base/plugins/events', function () {
 
       let receivedModel: unknown;
       let receivedOptions: Record<string, unknown> | undefined;
-      onEvent('test_events_model.added', (m, opts) => {
-        receivedModel = m;
-        receivedOptions = opts as Record<string, unknown>;
+      bus.forTests().subscribe(PostAddedEvent, (payload) => {
+        receivedModel = payload.model;
+        receivedOptions = payload.options;
       });
 
-      model.emitChange(model, 'test_events_model.added', options);
+      model.emitChange(model, 'post.added', options);
       transacting.emit('committed', true);
 
       assert.equal(receivedModel, model);
@@ -170,9 +176,9 @@ describe('Unit: models/base/plugins/events', function () {
       const transacting = new EventEmitter();
       const listener = sinon.stub();
 
-      onEvent('test_events_model.edited', listener);
+      bus.forTests().subscribe(PostEditedEvent, listener);
 
-      model.emitChange(model, 'test_events_model.edited', {
+      model.emitChange(model, 'post.edited', {
         transacting,
         context: { internal: true },
       });
@@ -187,11 +193,11 @@ describe('Unit: models/base/plugins/events', function () {
       const transacting = new EventEmitter();
       const listener = sinon.stub();
 
-      onEvent('test_events_model.edited', listener);
+      bus.forTests().subscribe(PostEditedEvent, listener);
 
       // Changed attributes present when emitChange is called, cleared before commit.
       model._changed = { title: 'Updated' };
-      model.emitChange(model, 'test_events_model.edited', {
+      model.emitChange(model, 'post.edited', {
         transacting,
         context: { internal: true },
       });
@@ -213,7 +219,7 @@ describe('Unit: models/base/plugins/events', function () {
         const transacting = new EventEmitter();
         const setMaxListenersSpy = sinon.spy(transacting, 'setMaxListeners');
 
-        model.emitChange(model, 'test_events_model.added', {
+        model.emitChange(model, 'post.added', {
           transacting,
           [flag]: true,
         });
@@ -225,7 +231,7 @@ describe('Unit: models/base/plugins/events', function () {
       const plainTransacting = new EventEmitter();
       const plainSpy = sinon.spy(plainTransacting, 'setMaxListeners');
 
-      plainModel.emitChange(plainModel, 'test_events_model.added', {
+      plainModel.emitChange(plainModel, 'post.added', {
         transacting: plainTransacting,
         context: { internal: true },
       });
@@ -233,49 +239,33 @@ describe('Unit: models/base/plugins/events', function () {
       sinon.assert.notCalled(plainSpy);
     });
 
-    it('propagates a synchronous listener throw out of transacting.emit("committed", true)', function () {
+    it('catches and logs a synchronous subscriber throw during transacting.emit("committed", true) without halting later subscribers (stated exception)', function () {
       const model = TestModel.forge({ id: 'model-8' });
       const transacting = new EventEmitter();
       const boom = new Error('sync transactional listener failure');
       const subsequentListener = sinon.stub();
 
-      onEvent('test_events_model.edited', () => {
+      bus.forTests().subscribe(PostEditedEvent, () => {
         throw boom;
       });
-      onEvent('test_events_model.edited', subsequentListener);
+      bus.forTests().subscribe(PostEditedEvent, subsequentListener);
 
-      model.emitChange(model, 'test_events_model.edited', {
+      model.emitChange(model, 'post.edited', {
         transacting,
         context: { internal: true },
       });
 
-      assert.throws(
-        () => {
-          transacting.emit('committed', true);
-        },
-        (err: unknown) => err === boom,
-      );
+      transacting.emit('committed', true);
 
-      sinon.assert.notCalled(subsequentListener);
+      sinon.assert.calledOnceWithMatch(loggerErrorStub, sinon.match.string, boom);
+      sinon.assert.calledOnce(subsequentListener);
     });
   });
 
   describe('ported typed model events (settings.*)', function () {
-    let loggerErrorStub: sinon.SinonStub;
-
-    beforeEach(function () {
-      const bus = initTestEventBus();
-      // Replace bus logger isn't possible on singleton, so spy on logging.error instead.
-      const logging = require('@tryghost/logging');
-      loggerErrorStub = sinon.stub(logging, 'error');
-      assert.ok(bus);
-    });
-
-    it('delivers settings.added synchronously on direct emit without calling legacy events', function () {
+    it('delivers settings.added synchronously on direct emit', function () {
       const model = TestModel.forge({ id: 'setting-1', key: 'title', value: 'Ghost' });
       const options = { context: { user: 'user-1' }, importing: false };
-      const legacySpy = sinon.spy(events, 'emit');
-      const bus = initTestEventBus();
       const received: unknown[] = [];
 
       bus.forTests().subscribe(SettingsAddedEvent, (payload) => {
@@ -289,15 +279,12 @@ describe('Unit: models/base/plugins/events', function () {
       assert.equal(payload.key, 'title');
       assert.equal(payload.model, model);
       assert.equal(payload.options, options);
-      sinon.assert.notCalled(legacySpy);
     });
 
     it('delivers settings.deleted using _previousAttributes.key', function () {
       const model = TestModel.forge({ id: 'setting-del-1', key: 'title', value: 'Ghost' });
       model._previousAttributes = { key: 'description', value: 'Old' };
       const options = { context: { internal: true } };
-      const legacySpy = sinon.spy(events, 'emit');
-      const bus = initTestEventBus();
       const received: Array<{ key: string; model: unknown; options: unknown }> = [];
 
       bus.forTests().subscribe(SettingsDeletedEvent, (payload) => {
@@ -310,14 +297,11 @@ describe('Unit: models/base/plugins/events', function () {
       assert.equal(received[0].key, 'description');
       assert.equal(received[0].model, model);
       assert.equal(received[0].options, options);
-      sinon.assert.notCalled(legacySpy);
     });
 
-    it('delivers settings.edited directly and skips legacy events', function () {
+    it('delivers settings.edited directly', function () {
       const model = TestModel.forge({ id: 'setting-edit-1', key: 'locale', value: 'fr' });
       const options = { context: { user: 'user-1' } };
-      const legacySpy = sinon.spy(events, 'emit');
-      const bus = initTestEventBus();
       const received: Array<{ key: string; model: unknown; options: unknown }> = [];
 
       bus.forTests().subscribe(SettingsEditedEvent, (payload) => {
@@ -330,14 +314,11 @@ describe('Unit: models/base/plugins/events', function () {
       assert.equal(received[0].key, 'locale');
       assert.equal(received[0].model, model);
       assert.equal(received[0].options, options);
-      sinon.assert.notCalled(legacySpy);
     });
 
-    it('delivers post.published with { model, options } and skips legacy events', function () {
+    it('delivers post.published with { model, options }', function () {
       const model = TestModel.forge({ id: 'post-pub-1', type: 'post', status: 'published' });
       const options = { context: { user: 'user-1' } };
-      const legacySpy = sinon.spy(events, 'emit');
-      const bus = initTestEventBus();
       const received: Array<{ model: unknown; options: unknown }> = [];
 
       bus.forTests().subscribe(PostPublishedEvent, (payload) => {
@@ -349,7 +330,6 @@ describe('Unit: models/base/plugins/events', function () {
       assert.equal(received.length, 1);
       assert.equal(received[0].model, model);
       assert.equal(received[0].options, options);
-      sinon.assert.notCalled(legacySpy);
     });
 
     it('defers settings.added until committed(true), strips transactional options, and skips rollback/unchanged', function () {
@@ -363,7 +343,6 @@ describe('Unit: models/base/plugins/events', function () {
         extraKey: 'stripped',
       };
 
-      const bus = initTestEventBus();
       const received: Array<{ key: string; model: unknown; options: Record<string, unknown> }> = [];
       bus.forTests().subscribe(SettingsAddedEvent, (payload) => {
         received.push(payload);
@@ -397,7 +376,6 @@ describe('Unit: models/base/plugins/events', function () {
     });
 
     it('catches and logs synchronous handler throws on typed settings.added without halting later subscribers (stated exception)', function () {
-      const bus = initTestEventBus();
       const model = TestModel.forge({ id: 'setting-5', key: 'title', value: 'Boom' });
       const boom = new Error('typed sync throw');
       const secondSubscriber = sinon.stub();
@@ -413,7 +391,7 @@ describe('Unit: models/base/plugins/events', function () {
       sinon.assert.calledOnce(secondSubscriber);
     });
 
-    it('fails loudly with IncorrectUsageError if a ported model event emits before eventBus.init()', function () {
+    it('fails loudly with IncorrectUsageError if a model event emits before eventBus.init()', function () {
       const previousBus = require.cache[SHARED_EVENT_BUS_PATH];
       const previousPlugin = require.cache[EVENTS_PLUGIN_PATH];
       delete require.cache[SHARED_EVENT_BUS_PATH];

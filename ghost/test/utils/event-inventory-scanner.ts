@@ -38,7 +38,6 @@ const METRIC_ORDER = [
   'removeListener',
   'off',
   'hasRegisteredListener',
-  'emitChange',
   'getInstance',
   'opaque',
 ] as const;
@@ -56,7 +55,6 @@ export interface DefinedEventSite {
 export interface ScanResult {
   readonly domainEvents: SectionMap;
   readonly commonEvents: SectionMap;
-  readonly modelEvents: SectionMap;
   readonly routingEvents: SectionMap;
   readonly eventBusAccessors: SectionMap;
   readonly opaqueFields: SectionMap;
@@ -189,7 +187,6 @@ export function scanSourceText(
   target: ScanResult = {
     domainEvents: {},
     commonEvents: {},
-    modelEvents: {},
     routingEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
@@ -447,10 +444,6 @@ export function scanSourceText(
         const method = node.expression.name.text;
         const receiver = node.expression.expression;
 
-        if (method === 'emitChange') {
-          incrementMetric(target.modelEvents, relPosix, 'emitChange');
-        }
-
         if (DOMAIN_METHODS.has(method)) {
           const recv = unwrapChainReceiver(receiver, DOMAIN_METHODS);
           const term = terminalName(recv);
@@ -578,7 +571,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
   const acc: ScanResult = {
     domainEvents: {},
     commonEvents: {},
-    modelEvents: {},
     routingEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
@@ -593,7 +585,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
   return {
     domainEvents: sortSection(acc.domainEvents),
     commonEvents: sortSection(acc.commonEvents),
-    modelEvents: sortSection(acc.modelEvents),
     routingEvents: sortSection(acc.routingEvents),
     eventBusAccessors: sortSection(acc.eventBusAccessors),
     opaqueFields: sortSection(acc.opaqueFields),

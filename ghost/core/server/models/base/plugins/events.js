@@ -1,11 +1,11 @@
 const _ = require('lodash');
 const debug = require('@tryghost/debug')('models:base:model-events');
+const errors = require('@tryghost/errors');
 const ObjectId = require('bson-objectid').default;
 
 const schema = require('../../../data/schema');
 
 // This wires up our model event system
-const events = require('../../../lib/common/events');
 const eventBus = require('../../../../shared/event-bus');
 const {
   SettingsAddedEvent,
@@ -50,13 +50,38 @@ const {
   TagAttachedEvent,
   TagDetachedEvent,
 } = require('../../events/tag-events');
+const {
+  UserAddedEvent,
+  UserEditedEvent,
+  UserDeletedEvent,
+  UserActivatedEvent,
+  UserActivatedEditedEvent,
+  UserDeactivatedEvent,
+  UserAttachedEvent,
+  UserDetachedEvent,
+  LabelAddedEvent,
+  LabelEditedEvent,
+  LabelDeletedEvent,
+  LabelAttachedEvent,
+  LabelDetachedEvent,
+  EmailAddedEvent,
+  EmailEditedEvent,
+  EmailDeletedEvent,
+  WebhookAddedEvent,
+  WebhookEditedEvent,
+  WebhookDeletedEvent,
+  IntegrationAddedEvent,
+  CommentAddedEvent,
+  CommentLikeAddedEvent,
+  CommentReportAddedEvent,
+} = require('../../events/model-events');
 
 const buildModelPayload = (model, options) => ({
   model,
   options: options ?? {},
 });
 
-const PORTED_MODEL_EVENTS = {
+const MODEL_EVENTS = {
   'settings.added': {
     event: SettingsAddedEvent,
     buildPayload: (model, options) => ({
@@ -209,6 +234,98 @@ const PORTED_MODEL_EVENTS = {
     event: TagDetachedEvent,
     buildPayload: buildModelPayload,
   },
+  'user.added': {
+    event: UserAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.edited': {
+    event: UserEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.deleted': {
+    event: UserDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.activated': {
+    event: UserActivatedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.activated.edited': {
+    event: UserActivatedEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.deactivated': {
+    event: UserDeactivatedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.attached': {
+    event: UserAttachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'user.detached': {
+    event: UserDetachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'label.added': {
+    event: LabelAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'label.edited': {
+    event: LabelEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'label.deleted': {
+    event: LabelDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'label.attached': {
+    event: LabelAttachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'label.detached': {
+    event: LabelDetachedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'email.added': {
+    event: EmailAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'email.edited': {
+    event: EmailEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'email.deleted': {
+    event: EmailDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'webhook.added': {
+    event: WebhookAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'webhook.edited': {
+    event: WebhookEditedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'webhook.deleted': {
+    event: WebhookDeletedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'integration.added': {
+    event: IntegrationAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'comment.added': {
+    event: CommentAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'comment_like.added': {
+    event: CommentLikeAddedEvent,
+    buildPayload: buildModelPayload,
+  },
+  'comment_report.added': {
+    event: CommentReportAddedEvent,
+    buildPayload: buildModelPayload,
+  },
 };
 
 // Run tests or development with NUMERIC_IDS=1 to enable numeric object IDs
@@ -265,14 +382,14 @@ module.exports = function (Bookshelf) {
 
           debug(_model.tableName, ghostEvent);
 
-          if (Object.hasOwn(PORTED_MODEL_EVENTS, ghostEvent)) {
-            const { event: eventDef, buildPayload } = PORTED_MODEL_EVENTS[ghostEvent];
-            eventBus.getInstance().emit(eventDef, buildPayload(_model, opts));
-            return;
+          if (!Object.hasOwn(MODEL_EVENTS, ghostEvent)) {
+            throw new errors.IncorrectUsageError({
+              message: `Unknown model event: ${ghostEvent}`,
+            });
           }
 
-          // @NOTE: Internal Ghost events. These are very granular e.g. post.published
-          events.emit(ghostEvent, _model, opts);
+          const { event: eventDef, buildPayload } = MODEL_EVENTS[ghostEvent];
+          eventBus.getInstance().emit(eventDef, buildPayload(_model, opts));
         };
 
         if (!options.transacting) {

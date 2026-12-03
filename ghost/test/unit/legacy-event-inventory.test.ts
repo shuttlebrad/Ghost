@@ -46,12 +46,6 @@ const commonEventsEntrySchema = nonEmptyEntry(
   }),
 );
 
-const modelEventsEntrySchema = z
-  .object({
-    emitChange: positiveCount,
-  })
-  .strict();
-
 const routingEventsEntrySchema = nonEmptyEntry(
   z.object({
     imports: positiveCount.optional(),
@@ -82,7 +76,6 @@ const inventorySchema = z
   .object({
     domainEvents: z.record(filePathKey, domainEventsEntrySchema).optional(),
     commonEvents: z.record(filePathKey, commonEventsEntrySchema).optional(),
-    modelEvents: z.record(filePathKey, modelEventsEntrySchema).optional(),
     routingEvents: z.record(filePathKey, routingEventsEntrySchema).optional(),
     eventBusAccessors: z.record(filePathKey, eventBusAccessorEntrySchema),
     opaqueFields: z.record(filePathKey, opaqueFieldEntrySchema),
@@ -105,12 +98,7 @@ describe('legacy event inventory', function () {
   const scanned = scanGhostCore(coreRoot);
 
   it('validates schema, non-empty legacy bus sections, sorted paths, and existing files', function () {
-    const legacySections = [
-      'domainEvents',
-      'commonEvents',
-      'modelEvents',
-      'routingEvents',
-    ] as const;
+    const legacySections = ['domainEvents', 'commonEvents', 'routingEvents'] as const;
     for (const sectionName of legacySections) {
       const section = inventory[sectionName];
       if (section !== undefined) {
@@ -124,7 +112,6 @@ describe('legacy event inventory', function () {
     const allSections = [
       ['domainEvents', inventory.domainEvents],
       ['commonEvents', inventory.commonEvents],
-      ['modelEvents', inventory.modelEvents],
       ['routingEvents', inventory.routingEvents],
       ['eventBusAccessors', inventory.eventBusAccessors],
       ['opaqueFields', inventory.opaqueFields],
@@ -159,14 +146,6 @@ describe('legacy event inventory', function () {
       scanned.commonEvents,
       inventory.commonEvents ?? {},
       'Update ghost/core/legacy-event-inventory.yaml only when removing ported common/events sites; do not add new legacy sites',
-    );
-  });
-
-  it('matches every model emitChange site in ghost/core', function () {
-    assert.deepEqual(
-      scanned.modelEvents,
-      inventory.modelEvents ?? {},
-      'Update ghost/core/legacy-event-inventory.yaml only when removing ported model emitChange sites; do not add new legacy sites',
     );
   });
 

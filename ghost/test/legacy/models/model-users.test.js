@@ -8,7 +8,7 @@ const DataGenerator = require('../../utils/fixtures/data-generator');
 const _ = require('lodash');
 
 // Stuff we are testing
-const events = require('../../../core/server/lib/common/events');
+const { getEventBus } = require('../../utils/event-bus');
 
 const imageLib = require('../../../core/server/lib/image');
 const UserModel = require('../../../core/server/models/user').User;
@@ -139,12 +139,13 @@ describe('User Model', function run() {
 
     beforeEach(function () {
       eventsTriggered = {};
-      sinon.stub(events, 'emit').callsFake(function (eventName, eventObj) {
+      sinon.stub(getEventBus(), 'emit').callsFake(function (eventDef, payload) {
+        const eventName = eventDef.name;
         if (!eventsTriggered[eventName]) {
           eventsTriggered[eventName] = [];
         }
 
-        eventsTriggered[eventName].push(eventObj);
+        eventsTriggered[eventName].push(payload?.model ?? payload);
       });
     });
 

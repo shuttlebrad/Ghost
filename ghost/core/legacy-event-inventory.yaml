@@ -2,7 +2,7 @@
 # ghost/test/unit/legacy-event-inventory.test.ts (covers ghost/core/ server/,
 # shared/, frontend/, and root wiring files).
 # Paths are relative to ghost/core/.
-# Legacy bus sections (domainEvents, commonEvents, modelEvents, routingEvents)
+# Legacy bus sections (domainEvents, commonEvents, routingEvents)
 # only shrink as events are ported and are deleted once empty.
 # eventBusAccessors tracks shared/event-bus getInstance() callers outside boot.js and service roots.
 # opaqueFields tracks opaque<T>() fields on typed event definitions.
@@ -116,9 +116,6 @@ commonEvents:
   server/api/endpoints/themes.js:
     imports: 1
     emit: 2
-  server/models/base/plugins/events.js:
-    imports: 1
-    emit: 1
   server/services/link-redirection/index.ts:
     imports: 1
   server/services/link-redirection/link-redirect-repository.js:
@@ -142,31 +139,6 @@ commonEvents:
   server/web/parent/middleware/emit-events.js:
     imports: 1
     emit: 1
-modelEvents:
-  server/models/comment-like.js:
-    emitChange: 1
-  server/models/comment-report.js:
-    emitChange: 1
-  server/models/comment.js:
-    emitChange: 1
-  server/models/email.js:
-    emitChange: 3
-  server/models/integration.js:
-    emitChange: 1
-  server/models/label.js:
-    emitChange: 3
-  server/models/member.js:
-    emitChange: 7
-  server/models/post.js:
-    emitChange: 25
-  server/models/settings.js:
-    emitChange: 3
-  server/models/tag.js:
-    emitChange: 3
-  server/models/user.js:
-    emitChange: 7
-  server/models/webhook.js:
-    emitChange: 3
 routingEvents:
   frontend/services/routing/router-manager.js:
     imports: 1
@@ -180,6 +152,8 @@ eventBusAccessors:
     getInstance: 1
 opaqueFields:
   server/models/events/member-events.ts:
+    opaque: 2
+  server/models/events/model-events.ts:
     opaque: 2
   server/models/events/post-events.ts:
     opaque: 2

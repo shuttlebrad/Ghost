@@ -9,7 +9,6 @@ const ghostBookshelf = require('../../../core/server/models/base');
 const models = require('../../../core/server/models');
 const db = require('../../../core/server/data/db');
 const settingsCache = require('../../../core/shared/settings-cache');
-const events = require('../../../core/server/lib/common/events');
 const { getEventBus } = require('../../utils/event-bus');
 const configUtils = require('../../utils/config-utils');
 const urlUtilsHelper = require('../../utils/url-utils');
@@ -35,7 +34,6 @@ describe('Post Model', function () {
       eventsTriggered[eventName].push(eventObj);
     };
 
-    sinon.stub(events, 'emit').callsFake(record);
     sinon.stub(getEventBus(), 'emit').callsFake(function (eventDef, payload) {
       record(eventDef.name, payload?.model ?? payload);
     });

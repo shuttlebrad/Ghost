@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import errors from '@tryghost/errors';
+import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { z } from 'zod';
 import type { AfterCommitFn, EventBusTransaction } from '#support/events';
@@ -328,5 +329,135 @@ describe('shared/event-bus', function () {
     await wait;
     assert.equal(settled, true);
     assert.equal(completed, true);
+  });
+
+  it('delivers emitInTransaction sequentially with real afterCommit, rolls back cleanly, and skips afterCommit on handler error', async function () {
+    const sharedEventBus = loadSharedEventBus();
+    const loggerError = sinon.stub();
+    const bus = sharedEventBus.init({
+      logger: { error: loggerError, warn: sinon.stub() },
+      afterCommit: realAfterCommit,
+    });
+
+    const RealInTxEvent = defineEvent({
+      name: 'shared.real-in-transaction',
+      transactional: true,
+      schema: z.object({ id: z.string() }),
+    });
+
+    const trace: string[] = [];
+    const firstDone = Promise.withResolvers<void>();
+    const context = { actor: { id: 'actor-1', type: 'user' as const } };
+
+    const outerCommit = Promise.withResolvers<void>();
+    const innerCommit = Promise.withResolvers<void>();
+    const nestedTx = {
+      executionPromise: innerCommit.promise,
+      parentTransaction: { executionPromise: outerCommit.promise },
+    } as unknown as Knex.Transaction;
+
+    bus.register(RealInTxEvent, {
+      inTransaction: [
+        async (trx, ctx, payload) => {
+          assert.equal(trx, nestedTx);
+          assert.equal(ctx, context);
+          trace.push(`inTx-1:start:${payload.id}`);
+          await firstDone.promise;
+          trace.push(`inTx-1:end:${payload.id}`);
+        },
+        (trx, ctx, payload) => {
+          assert.equal(trx, nestedTx);
+          assert.equal(ctx, context);
+          trace.push(`inTx-2:${payload.id}`);
+        },
+      ],
+      afterCommit: [
+        (payload) => {
+          trace.push(`afterCommit:${payload.id}`);
+        },
+      ],
+    });
+
+    const emitDone = bus.emitInTransaction(
+      RealInTxEvent,
+      { id: 'committed' },
+      { transacting: nestedTx, context },
+    );
+    await Promise.resolve();
+    assert.deepEqual(trace, ['inTx-1:start:committed']);
+
+    firstDone.resolve();
+    await emitDone;
+    assert.deepEqual(trace, ['inTx-1:start:committed', 'inTx-1:end:committed', 'inTx-2:committed']);
+
+    innerCommit.resolve();
+    await Promise.resolve();
+    assert.deepEqual(trace, ['inTx-1:start:committed', 'inTx-1:end:committed', 'inTx-2:committed']);
+
+    outerCommit.resolve();
+    await bus.forTests().allSettled();
+    assert.deepEqual(trace, [
+      'inTx-1:start:committed',
+      'inTx-1:end:committed',
+      'inTx-2:committed',
+      'afterCommit:committed',
+    ]);
+    assert.equal(loggerError.callCount, 0);
+
+    // Rolled back outer transaction skips afterCommit and logs error.
+    bus.clearSubscribers();
+    trace.length = 0;
+    const afterCommitSpy = sinon.stub();
+    bus.register(RealInTxEvent, {
+      inTransaction: [
+        (_trx, _ctx, payload) => {
+          trace.push(`inTx:${payload.id}`);
+        },
+      ],
+      afterCommit: [afterCommitSpy],
+    });
+
+    const rollback = Promise.withResolvers<void>();
+    const rollbackErr = new Error('in-tx-rollback');
+    await bus.emitInTransaction(
+      RealInTxEvent,
+      { id: 'rolled-back' },
+      { transacting: { executionPromise: rollback.promise } as unknown as Knex.Transaction },
+    );
+    rollback.reject(rollbackErr);
+    await bus.forTests().allSettled();
+
+    assert.deepEqual(trace, ['inTx:rolled-back']);
+    assert.equal(afterCommitSpy.callCount, 0);
+    assert.equal(loggerError.callCount, 1);
+    assert.equal(loggerError.firstCall.args[1], rollbackErr);
+
+    // Handler failure rejects emitInTransaction and never schedules afterCommit.
+    bus.clearSubscribers();
+    trace.length = 0;
+    const handlerErr = new Error('in-tx-handler-failed');
+    const handlerAfterSpy = sinon.stub();
+    bus.register(RealInTxEvent, {
+      inTransaction: [
+        () => {
+          trace.push('before-throw');
+          throw handlerErr;
+        },
+        () => {
+          trace.push('after-throw-unreached');
+        },
+      ],
+      afterCommit: [handlerAfterSpy],
+    });
+
+    const okTx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    await assert.rejects(
+      () => bus.emitInTransaction(RealInTxEvent, { id: 'failed' }, { transacting: okTx }),
+      (err) => err === handlerErr,
+    );
+    await bus.forTests().allSettled();
+    assert.deepEqual(trace, ['before-throw']);
+    assert.equal(handlerAfterSpy.callCount, 0);
+    assert.equal(loggerError.callCount, 1);
   });
 });

@@ -1,4 +1,10 @@
-import type { EventBus } from '#support/events';
+import type { GhostEventBus } from './shared/event-bus';
+import type { OnSegmentUpdated } from './server/services/segments/changes';
+import {
+  SegmentAddedEvent,
+  SegmentDeletedEvent,
+  SegmentEditedEvent,
+} from './server/services/segments/events';
 import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
@@ -9,8 +15,9 @@ export interface LastSeenAtUpdaterEventHandlers {
 }
 
 export interface RegisterInInitServicesDependencies {
-  eventBus: EventBus;
+  eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
+  recordSegmentChanges: OnSegmentUpdated;
 }
 
 /**
@@ -19,15 +26,27 @@ export interface RegisterInInitServicesDependencies {
  * `boot.js` calls this at the end of `initServices`, after every service's `init()`
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
- * before this call. This does not affect `member.commented`; each migration slice
- * must check its events for emits during boot and either state the exception or
- * move the registration call.
+ * before this call. This does not affect `member.commented` or `segment.*`; each
+ * migration slice must check its events for emits during boot and either state the
+ * exception or move the registration call.
  */
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
+  recordSegmentChanges,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(MemberCommentEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
   });
+
+  const recordSegmentHistory = (
+    trx: Parameters<OnSegmentUpdated>[0],
+    context: Parameters<OnSegmentUpdated>[1] | undefined,
+    change: Parameters<OnSegmentUpdated>[2],
+  ) => recordSegmentChanges(trx, context ?? { actor: null }, change);
+  for (const segmentEvent of [SegmentAddedEvent, SegmentEditedEvent, SegmentDeletedEvent]) {
+    eventBus.register(segmentEvent, {
+      inTransaction: [recordSegmentHistory],
+    });
+  }
 }

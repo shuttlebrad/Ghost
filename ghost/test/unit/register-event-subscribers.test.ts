@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
+import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { EventBus } from '#support/events';
 import { registerInInitServices } from '../../core/register-event-subscribers';
 import {
+  SegmentAddedEvent,
+  SegmentDeletedEvent,
+  SegmentEditedEvent,
+  type SegmentAddedEventPayload,
+  type SegmentDeletedEventPayload,
+  type SegmentEditedEventPayload,
+} from '../../core/server/services/segments/events';
+import { SegmentId, SegmentSlug } from '../../core/server/services/segments/models';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
+import type { RequestContext } from '../../core/shared/request-context';
 import {
   assertUniqueStaticEventNames,
   coreRoot,
@@ -20,7 +31,7 @@ describe('register-event-subscribers', function () {
   });
 
   it('registers MemberCommentEvent and forwards the original payload to lastSeenAtUpdater', async function () {
-    const eventBus = new EventBus({
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
@@ -29,7 +40,11 @@ describe('register-event-subscribers', function () {
       handleMemberComment: sinon.stub().resolves(),
     };
 
-    registerInInitServices({ eventBus, lastSeenAtUpdater });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      recordSegmentChanges: sinon.stub().resolves(),
+    });
 
     const payload: MemberCommentEventPayload = {
       memberId: 'member-1',
@@ -46,14 +61,129 @@ describe('register-event-subscribers', function () {
     );
   });
 
+  it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const lastSeenAtUpdater = {
+      handleMemberComment: sinon.stub().resolves(),
+    };
+    const recordSegmentChanges = sinon.stub().resolves();
+
+    registerInInitServices({ eventBus, lastSeenAtUpdater, recordSegmentChanges });
+
+    const baseSegment = {
+      id: SegmentId.parse('segment-1'),
+      name: 'Paid Members',
+      slug: SegmentSlug.parse('paid-members'),
+      filter: 'status:paid',
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      updated_at: new Date('2026-01-01T00:00:00Z'),
+    };
+    const editedSegment = {
+      ...baseSegment,
+      name: 'VIP Members',
+      updated_at: new Date('2026-01-02T00:00:00Z'),
+    };
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const context: RequestContext = { actor: { id: 'user-1', type: 'user' } };
+
+    const addedPayload: SegmentAddedEventPayload = {
+      type: 'SegmentAdded',
+      verb: 'added',
+      next: baseSegment,
+    };
+    await eventBus.emitInTransaction(SegmentAddedEvent, addedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledOnceWithExactly(
+      recordSegmentChanges,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(addedPayload),
+    );
+
+    const editedPayload: SegmentEditedEventPayload = {
+      type: 'SegmentEdited',
+      verb: 'edited',
+      previous: baseSegment,
+      next: editedSegment,
+    };
+    await eventBus.emitInTransaction(SegmentEditedEvent, editedPayload, { transacting: trx });
+    sinon.assert.calledTwice(recordSegmentChanges);
+    assert.deepEqual(recordSegmentChanges.secondCall.args, [trx, { actor: null }, editedPayload]);
+
+    const deletedPayload: SegmentDeletedEventPayload = {
+      type: 'SegmentDeleted',
+      verb: 'deleted',
+      previous: editedSegment,
+    };
+    await eventBus.emitInTransaction(SegmentDeletedEvent, deletedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledThrice(recordSegmentChanges);
+    sinon.assert.calledWithExactly(
+      recordSegmentChanges.thirdCall,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(deletedPayload),
+    );
+  });
+
+  it('propagates recordSegmentChanges rejections and skips afterCommit on segment events', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const failure = new Error('action log insert failed');
+    const lastSeenAtUpdater = {
+      handleMemberComment: sinon.stub().resolves(),
+    };
+    const recordSegmentChanges = sinon.stub().rejects(failure);
+
+    registerInInitServices({ eventBus, lastSeenAtUpdater, recordSegmentChanges });
+
+    const afterCommitSpy = sinon.stub();
+    eventBus.register(SegmentAddedEvent, { afterCommit: [afterCommitSpy] });
+
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const payload: SegmentAddedEventPayload = {
+      type: 'SegmentAdded',
+      verb: 'added',
+      next: {
+        id: SegmentId.parse('segment-2'),
+        name: 'Free Members',
+        slug: SegmentSlug.parse('free-members'),
+        filter: 'status:free',
+        created_at: new Date('2026-01-01T00:00:00Z'),
+        updated_at: new Date('2026-01-01T00:00:00Z'),
+      },
+    };
+
+    await assert.rejects(
+      () => eventBus.emitInTransaction(SegmentAddedEvent, payload, { transacting: trx }),
+      (err) => err === failure,
+    );
+    await eventBus.forTests().allSettled();
+    sinon.assert.notCalled(afterCommitSpy);
+  });
+
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
     const { definedEvents } = scanGhostCore(coreRoot);
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
     assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
     assert.ok(definedNames.includes('member.commented'));
+    assert.ok(definedNames.includes('segment.added'));
+    assert.ok(definedNames.includes('segment.edited'));
+    assert.ok(definedNames.includes('segment.deleted'));
 
-    const eventBus = new EventBus({
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
     });
@@ -65,12 +195,23 @@ describe('register-event-subscribers', function () {
     // Call every boot registration phase here as slices add them (e.g.
     // registerInInitCore / registerInInitBackgroundServices), or the
     // completeness check below will flag their events as unregistered.
-    registerInInitServices({ eventBus, lastSeenAtUpdater });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      recordSegmentChanges: sinon.stub().resolves(),
+    });
 
     const registeredNames = new Set<string>();
     for (const call of registerSpy.getCalls()) {
-      const [eventDef, phases] = call.args;
-      if (phases.afterCommit && phases.afterCommit.length > 0) {
+      const [eventDef, rawPhases] = call.args;
+      const phases = rawPhases as {
+        afterCommit?: readonly unknown[];
+        inTransaction?: readonly unknown[];
+      };
+      if (
+        (phases.afterCommit && phases.afterCommit.length > 0) ||
+        (phases.inTransaction && phases.inTransaction.length > 0)
+      ) {
         registeredNames.add(eventDef.name);
       }
     }

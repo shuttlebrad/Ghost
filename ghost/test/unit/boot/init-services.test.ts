@@ -40,6 +40,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const reschedule = sinon.stub().resolves();
   const jobsService = { start };
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
+  class MockActionLog {}
+  const recordSegmentHistory = sinon.stub();
+  const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
   const genericService = {
     init: async () => {},
     listen() {},
@@ -93,6 +96,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './register-event-subscribers': {
         registerInInitServices: registerEventSubscribers,
       },
+      './server/lib/action-log/action-log': { ActionLog: MockActionLog },
+      './server/lib/action-log/segments': { recordSegmentChanges },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
@@ -132,6 +137,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     start,
     automations,
     reschedule,
+    recordSegmentHistory,
   };
 }
 
@@ -467,6 +473,7 @@ it('registers event subscribers after services initialize and before jobs start'
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
+    recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

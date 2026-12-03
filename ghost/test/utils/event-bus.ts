@@ -1,5 +1,6 @@
-import type { EventBus, EventBusTestHelpers } from '#support/events';
+import type { EventBusTestHelpers } from '#support/events';
 import type * as EventBusModule from '../../core/shared/event-bus';
+import type { GhostEventBus } from '../../core/shared/event-bus';
 
 // Ghost's runtime code loads `core/shared/event-bus` via CommonJS `require()`
 // (under tsx in tests). Using `require()` here too guarantees test helpers
@@ -8,7 +9,7 @@ function loadEventBusModule(): typeof EventBusModule {
   return require('../../core/shared/event-bus');
 }
 
-export function getEventBus(): EventBus {
+export function getEventBus(): GhostEventBus {
   return loadEventBusModule().getInstance();
 }
 

@@ -4,10 +4,7 @@ const models = require('../../models');
 const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
 
-// Listen to settings.timezone.edited and settings.notifications.edited to bind extra logic to settings, similar to the bridge and member service
-const events = require('../../lib/common/events');
-
-const onTimezoneEdited = function (settingModel, options) {
+const onTimezoneEdited = function ({ model: settingModel, options }) {
   options = options || {};
   options = _.merge({}, options, { context: { internal: true } });
 
@@ -82,7 +79,7 @@ const onTimezoneEdited = function (settingModel, options) {
   });
 };
 
-const onNotificationsEdited = function (settingModel) {
+const onNotificationsEdited = function ({ model: settingModel }) {
   let allNotifications = JSON.parse(settingModel.attributes.value || []);
   const options = { context: { internal: true } };
   let skip = true;
@@ -116,24 +113,7 @@ const onNotificationsEdited = function (settingModel) {
   });
 };
 
-const registerListeners = function (eventEmitter = events) {
-  /**
-   * WHEN timezone changes, we will:
-   * - reschedule all scheduled posts
-   * - draft scheduled posts, when the published_at would be in the past
-   */
-  eventEmitter.on('settings.timezone.edited', onTimezoneEdited);
-
-  /**
-   * Remove all notifications, which are seen, older than 3 months.
-   * No transaction, because notifications are not sensitive and we would have to add `forUpdate`
-   * to the settings model to create real lock.
-   */
-  eventEmitter.on('settings.notifications.edited', onNotificationsEdited);
-};
-
-registerListeners();
-
 module.exports = {
-  registerListeners,
+  onTimezoneEdited,
+  onNotificationsEdited,
 };

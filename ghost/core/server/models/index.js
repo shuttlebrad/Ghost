@@ -80,9 +80,6 @@ const { Webhook, Webhooks } = require('./webhook');
 const { WelcomeEmailAutomatedEmail } = require('./welcome-email-automated-email');
 const { WelcomeEmailAutomationRun } = require('./welcome-email-automation-run');
 
-// enable event listeners
-require('./base/listeners');
-
 /**
  * Expose all models
  */

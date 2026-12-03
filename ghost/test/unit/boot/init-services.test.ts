@@ -23,6 +23,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const staff = sinon.stub().resolves();
   const linkTracking = sinon.stub().resolves();
   const memberWelcomeEmails = sinon.stub().resolves();
+  const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
+  const stripeService = { init: stripe, handleStripeSettingEdited: sinon.stub() };
+  const emailServiceRoot = { init: email, service: {}, handleLocaleEdited: sinon.stub() };
   const indexnow = sinon.stub().resolves();
   const indexnowStop = sinon.stub().resolves();
   const slack = sinon.stub().resolves();
@@ -62,7 +65,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/adapters/scheduling/error-capture': { withErrorCapture: (value: unknown) => value },
       './shared/url-utils': { default: { urlFor: () => 'https://example.com/ghost/api/admin' } },
       './shared/settings-cache': { get: () => 'site-id' },
-      './server/services/stripe': { init: stripe },
+      './server/services/stripe': stripeService,
       './server/services/email-address': { init: emailAddress },
       './server/services/gifts': {
         init: gifts,
@@ -80,7 +83,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         getNewsletters: () => ({}),
         init: analytics,
       },
-      './server/services/email-service': { init: email, service: {} },
+      './server/services/email-service': emailServiceRoot,
       './server/services/email-suppression-list': emailSuppressionList,
       './server/services/donations': { default: { init: donations } },
       './server/services/tiers': { default: { init: tiers } },
@@ -93,7 +96,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       },
       './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
       './server/services/link-tracking': { init: linkTracking },
-      './server/services/member-welcome-emails': { default: { init: memberWelcomeEmails } },
+      './server/services/member-welcome-emails': {
+        default: { init: memberWelcomeEmails, service: memberWelcomeEmailsService },
+      },
       './server/services/webhooks': { listen: webhooks },
       './server/services/indexnow-ping': { default: { init: indexnow, stop: indexnowStop } },
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
@@ -130,6 +135,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     staff,
     linkTracking,
     memberWelcomeEmails,
+    memberWelcomeEmailsService,
+    stripeService,
+    emailServiceRoot,
     webhooks,
     indexnow,
     indexnowStop,
@@ -484,6 +492,9 @@ it('registers event subscribers after services initialize and before jobs start'
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
+    stripe: sinon.match.same(boot.stripeService),
+    emailService: sinon.match.same(boot.emailServiceRoot),
+    memberWelcomeEmails: sinon.match.same(boot.memberWelcomeEmailsService),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
+import sinon from 'sinon';
 import { afterCommit } from '../../../core/server/lib/after-commit';
+import {
+  forSettingKey,
+  SettingsEditedEvent,
+  type SettingsEditedEventPayload,
+} from '../../../core/server/models/events/settings-events';
+import { getEventBusForTests } from '../../utils/event-bus';
 
 // CJS singletons loaded with require() to share the exact module instance with the booted DB stack
+const logging = require('@tryghost/logging');
 const testUtils = require('../../utils');
 const models = require('../../../core/server/models');
-const events = require('../../../core/server/lib/common/events');
 const settingsCache = require('../../../core/shared/settings-cache');
 const settingsService = require('../../../core/server/services/settings/settings-service');
 
@@ -19,14 +26,9 @@ interface ModelLike {
 describe('Models: model events integration', function () {
   let cleanups: Array<() => void> = [];
 
-  function onEvent(
-    eventName: string,
-    handler: (model: ModelLike, options?: Record<string, unknown>) => void,
-  ) {
-    events.on(eventName, handler);
-    cleanups.push(() => {
-      events.removeListener(eventName, handler);
-    });
+  function onSettingsEdited(handler: (payload: SettingsEditedEventPayload) => void) {
+    const unsubscribe = getEventBusForTests().subscribe(SettingsEditedEvent, handler);
+    cleanups.push(unsubscribe);
   }
 
   beforeAll(testUtils.teardownDb);
@@ -34,6 +36,7 @@ describe('Models: model events integration', function () {
   afterAll(testUtils.teardownDb);
 
   afterEach(function () {
+    sinon.restore();
     for (const cleanup of cleanups) {
       cleanup();
     }
@@ -98,11 +101,8 @@ describe('Models: model events integration', function () {
     const previousTitle = settingsCache.get('title');
     const fired: string[] = [];
 
-    onEvent('settings.edited', () => {
-      fired.push('settings.edited');
-    });
-    onEvent('settings.title.edited', () => {
-      fired.push('settings.title.edited');
+    onSettingsEdited((payload) => {
+      fired.push(`settings.edited:${payload.key}`);
     });
 
     await assert.rejects(
@@ -127,11 +127,8 @@ describe('Models: model events integration', function () {
     const previousTitle = settingsCache.get('title');
     const fired: string[] = [];
 
-    onEvent('settings.edited', () => {
-      fired.push('settings.edited');
-    });
-    onEvent('settings.title.edited', () => {
-      fired.push('settings.title.edited');
+    onSettingsEdited((payload) => {
+      fired.push(`settings.edited:${payload.key}`);
     });
 
     let afterCommitOutcome: 'ran' | 'failed' | null = null;
@@ -171,37 +168,66 @@ describe('Models: model events integration', function () {
     assert.equal(afterCommitOutcome, 'ran');
   });
 
-  it('propagates synchronous listener throws out of Settings.edit and halts subsequent listeners', async function () {
+  it('catches and logs synchronous subscriber throws without failing Settings.edit or halting subsequent subscribers (stated exception)', async function () {
     const boom = new Error('sync listener boom');
     const secondEditedCalls: unknown[] = [];
-    const titleEditedCalls: unknown[] = [];
+    const loggingErrorStub = sinon.stub(logging, 'error');
 
-    onEvent('settings.edited', () => {
-      throw boom;
-    });
-    onEvent('settings.edited', (model) => {
-      secondEditedCalls.push(model);
-    });
-    onEvent('settings.title.edited', (model) => {
-      titleEditedCalls.push(model);
-    });
-
-    await assert.rejects(
-      models.Settings.edit(
-        { key: 'title', value: 'Title During Listener Throw' },
-        testUtils.context.internal,
-      ),
-      /sync listener boom/,
+    onSettingsEdited(
+      forSettingKey('title', () => {
+        throw boom;
+      }),
+    );
+    onSettingsEdited(
+      forSettingKey('title', (payload) => {
+        secondEditedCalls.push(payload.model);
+      }),
     );
 
-    assert.deepEqual(secondEditedCalls, []);
-    assert.deepEqual(titleEditedCalls, []);
+    await models.Settings.edit(
+      { key: 'title', value: 'Title During Listener Throw' },
+      testUtils.context.internal,
+    );
+
+    sinon.assert.calledOnceWithMatch(loggingErrorStub, sinon.match.string, boom);
+    assert.equal(secondEditedCalls.length, 1);
   });
 
-  it('delivers (model, options) in order for direct and transactional edits and skips unchanged edits', async function () {
+  it('recomputes dependent calculated fields before subsequent SettingsEditedEvent subscribers run', async function () {
+    await models.Settings.edit(
+      { key: 'members_signup_access', value: 'all' },
+      testUtils.context.internal,
+    );
+    assert.equal(settingsCache.get('members_enabled'), true);
+
+    const observedInSubscriber: Array<{ signup: unknown; enabled: unknown }> = [];
+    onSettingsEdited(
+      forSettingKey('members_signup_access', () => {
+        observedInSubscriber.push({
+          signup: settingsCache.get('members_signup_access'),
+          enabled: settingsCache.get('members_enabled'),
+        });
+      }),
+    );
+
+    try {
+      await models.Settings.edit(
+        { key: 'members_signup_access', value: 'none' },
+        testUtils.context.internal,
+      );
+      assert.deepEqual(observedInSubscriber, [{ signup: 'none', enabled: false }]);
+    } finally {
+      await models.Settings.edit(
+        { key: 'members_signup_access', value: 'all' },
+        testUtils.context.internal,
+      );
+    }
+  });
+
+  it('delivers { key, model, options } in order for direct and transactional edits and skips unchanged edits', async function () {
     interface EditRecord {
-      event: string;
       key: unknown;
+      modelKey: unknown;
       value: unknown;
       prevValue: unknown;
       attrValue: unknown;
@@ -213,20 +239,20 @@ describe('Models: model events integration', function () {
     const directValue = 'Updated Description Direct';
 
     const attachEditRecorder = (target: EditRecord[]) => {
-      const record = (eventName: string) => (model: ModelLike, opts?: Record<string, unknown>) => {
-        target.push({
-          event: eventName,
-          key: model.get('key'),
-          value: model.get('value'),
-          prevValue: model.previous('value'),
-          attrValue: model.attributes.value,
-          prevAttrValue: model._previousAttributes.value,
-          options: opts,
-        });
-      };
-
-      onEvent('settings.edited', record('settings.edited'));
-      onEvent('settings.description.edited', record('settings.description.edited'));
+      onSettingsEdited(
+        forSettingKey('description', ({ key, model, options }) => {
+          const typedModel = model as ModelLike;
+          target.push({
+            key,
+            modelKey: typedModel.get('key'),
+            value: typedModel.get('value'),
+            prevValue: typedModel.previous('value'),
+            attrValue: typedModel.attributes.value,
+            prevAttrValue: typedModel._previousAttributes.value,
+            options,
+          });
+        }),
+      );
     };
 
     const directRecords: EditRecord[] = [];
@@ -237,19 +263,17 @@ describe('Models: model events integration', function () {
       { ...testUtils.context.internal, importing: false },
     );
 
-    assert.equal(directRecords.length, 2);
-    assert.deepEqual(
-      directRecords.map((entry) => entry.event),
-      ['settings.edited', 'settings.description.edited'],
+    assert.equal(directRecords.length, 1);
+    assert.equal(directRecords[0].key, 'description');
+    assert.equal(directRecords[0].modelKey, 'description');
+    assert.equal(directRecords[0].value, directValue);
+    assert.equal(directRecords[0].prevValue, initialDescription);
+    assert.equal(directRecords[0].attrValue, directValue);
+    assert.equal(directRecords[0].prevAttrValue, initialDescription);
+    assert.equal(
+      (directRecords[0].options?.context as { internal?: boolean } | undefined)?.internal,
+      true,
     );
-    for (const entry of directRecords) {
-      assert.equal(entry.key, 'description');
-      assert.equal(entry.value, directValue);
-      assert.equal(entry.prevValue, initialDescription);
-      assert.equal(entry.attrValue, directValue);
-      assert.equal(entry.prevAttrValue, initialDescription);
-      assert.equal((entry.options?.context as { internal?: boolean } | undefined)?.internal, true);
-    }
 
     // Unchanged value skips model events completely.
     const unchangedRecords: EditRecord[] = [];
@@ -272,47 +296,33 @@ describe('Models: model events integration', function () {
       assert.equal(txRecords.length, 0);
     });
 
-    assert.equal(txRecords.length, 2);
-    assert.deepEqual(
-      txRecords.map((entry) => entry.event),
-      ['settings.edited', 'settings.description.edited'],
-    );
-    for (const entry of txRecords) {
-      assert.equal(entry.key, 'description');
-      assert.equal(entry.value, txValue);
-      assert.equal(entry.prevValue, directValue);
-      assert.equal(entry.options?.importing, false);
-      assert.deepEqual(entry.options?.context, testUtils.context.internal.context);
-      assert.equal(entry.options?.transacting, undefined);
-    }
+    assert.equal(txRecords.length, 1);
+    assert.equal(txRecords[0].key, 'description');
+    assert.equal(txRecords[0].modelKey, 'description');
+    assert.equal(txRecords[0].value, txValue);
+    assert.equal(txRecords[0].prevValue, directValue);
+    assert.equal(txRecords[0].options?.importing, false);
+    assert.deepEqual(txRecords[0].options?.context, testUtils.context.internal.context);
+    assert.equal(txRecords[0].options?.transacting, undefined);
   });
 
-  it('emits settings.edited and settings.email_verification_required.edited during boot-time syncEmailSettings', async function () {
+  it('emits SettingsEditedEvent for email_verification_required during boot-time syncEmailSettings', async function () {
     await models.Settings.edit(
       { key: 'email_verification_required', value: true },
       testUtils.context.internal,
     );
     assert.equal(settingsCache.get('email_verification_required'), true);
 
-    const fired: Array<{ event: string; value: unknown }> = [];
-    onEvent('settings.edited', (model) => {
-      if (model.get('key') === 'email_verification_required') {
-        fired.push({ event: 'settings.edited', value: model.get('value') });
-      }
-    });
-    onEvent('settings.email_verification_required.edited', (model) => {
-      fired.push({
-        event: 'settings.email_verification_required.edited',
-        value: model.get('value'),
-      });
-    });
+    const fired: Array<{ key: string; value: unknown }> = [];
+    onSettingsEdited(
+      forSettingKey('email_verification_required', ({ key, model }) => {
+        fired.push({ key, value: (model as ModelLike).get('value') });
+      }),
+    );
 
     await settingsService.syncEmailSettings(true);
 
-    assert.deepEqual(fired, [
-      { event: 'settings.edited', value: false },
-      { event: 'settings.email_verification_required.edited', value: false },
-    ]);
+    assert.deepEqual(fired, [{ key: 'email_verification_required', value: false }]);
     assert.equal(settingsCache.get('email_verification_required'), false);
   });
 });

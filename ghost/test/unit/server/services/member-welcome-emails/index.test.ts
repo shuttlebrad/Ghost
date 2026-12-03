@@ -148,36 +148,31 @@ describe('Member welcome emails root', function () {
       assert.throws(() => root.service, { errorType: 'IncorrectUsageError' });
     });
 
-    it('builds the service for the configured locale with one locale listener once dependencies are ready', async function () {
+    it('builds the service for the configured locale without subscribing to legacy events', async function () {
       settings.locale = 'fr';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
       const on = sinon.stub(events, 'on');
 
       await root.init();
 
-      sinon.assert.calledOnceWithExactly(on, 'settings.locale.edited', sinon.match.func);
+      sinon.assert.notCalled(on);
       assert.ok(root.service instanceof MemberWelcomeEmailService);
     });
 
-    it('retains the same instance and listener across repeated init', async function () {
+    it('retains the same instance across repeated init', async function () {
       await initRoot();
-      const on = sinon.stub(events, 'on');
       const service = root.service;
 
       await root.init();
       await Promise.all([root.init(), root.init()]);
 
       assert.equal(root.service, service);
-      sinon.assert.notCalled(on);
     });
 
     it('renders with the translator it built for the configured locale and follows locale edits', async function () {
       settings.locale = 'fr';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
-      const on = sinon.stub(events, 'on');
       await root.init();
-      const localeListener: (model: { get: (key: string) => string }) => unknown =
-        on.firstCall.args[1];
       sinon.stub(models.Newsletter, 'getDefaultNewsletter').resolves(newsletter('First'));
       sinon.stub(models.Automation, 'findOne').resolves(welcomeRow());
       await root.service.loadMemberWelcomeEmails();
@@ -185,7 +180,9 @@ describe('Member welcome emails root', function () {
       assert.notEqual(french, 'Manage your preferences');
 
       await root.service.send({ member, memberStatus: 'free' });
-      await localeListener({ get: (key) => (key === 'value' ? 'en' : '') });
+      await root.service.handleLocaleEdited({
+        model: { get: (key: string) => (key === 'value' ? 'en' : '') },
+      });
       await root.service.send({ member, memberStatus: 'free' });
 
       // The HTML entity-encodes accents, so the finalized plaintext carries the footer label.

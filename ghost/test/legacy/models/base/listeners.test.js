@@ -1,17 +1,20 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const moment = require('moment-timezone');
-const events = require('../../../../core/server/lib/common/events');
 const models = require('../../../../core/server/models');
 const listeners = require('../../../../core/server/models/base/listeners');
+const {
+  forSettingKey,
+  SettingsEditedEvent,
+} = require('../../../../core/server/models/events/settings-events');
 const testUtils = require('../../../utils');
+const { getEventBusForTests } = require('../../../utils/event-bus');
 
 describe('Models: listeners', function () {
-  const eventsToRemember = {};
-
   const scope = {
     posts: [],
   };
+  let unsubscribes = [];
 
   const assertPreservedLocalTime = (post, scheduledAt, oldTimezone, newTimezone) => {
     const format = 'YYYY-MM-DD HH:mm:ss';
@@ -24,16 +27,11 @@ describe('Models: listeners', function () {
 
   beforeEach(testUtils.setup('owner:pre', 'settings'));
 
-  beforeEach(function () {
-    sinon.stub(events, 'on').callsFake(function (eventName, callback) {
-      eventsToRemember[eventName] = callback;
-    });
-
-    listeners.registerListeners(events);
-  });
-
   afterEach(function () {
-    events.on.restore();
+    for (const unsubscribe of unsubscribes) {
+      unsubscribe();
+    }
+    unsubscribes = [];
     sinon.restore();
     scope.posts = [];
     return testUtils.teardownDb();
@@ -128,9 +126,11 @@ describe('Models: listeners', function () {
         scope.newTimezone = 'America/Los_Angeles';
         scope.oldTimezone = 'Europe/London';
 
-        await eventsToRemember['settings.timezone.edited']({
-          attributes: { value: scope.newTimezone },
-          _previousAttributes: { value: scope.oldTimezone },
+        await listeners.onTimezoneEdited({
+          model: {
+            attributes: { value: scope.newTimezone },
+            _previousAttributes: { value: scope.oldTimezone },
+          },
         });
 
         await assertPostStates(['scheduled', 'scheduled', 'scheduled']);
@@ -155,9 +155,11 @@ describe('Models: listeners', function () {
         scope.oldTimezone = 'Asia/Baghdad';
         scope.newTimezone = 'Etc/UTC';
 
-        await eventsToRemember['settings.timezone.edited']({
-          attributes: { value: scope.newTimezone },
-          _previousAttributes: { value: scope.oldTimezone },
+        await listeners.onTimezoneEdited({
+          model: {
+            attributes: { value: scope.newTimezone },
+            _previousAttributes: { value: scope.oldTimezone },
+          },
         });
 
         await assertPostStates(['scheduled', 'scheduled', 'scheduled']);
@@ -182,9 +184,11 @@ describe('Models: listeners', function () {
         scope.oldTimezone = 'Europe/Amsterdam';
         scope.newTimezone = 'Asia/Seoul';
 
-        await eventsToRemember['settings.timezone.edited']({
-          attributes: { value: scope.newTimezone },
-          _previousAttributes: { value: scope.oldTimezone },
+        await listeners.onTimezoneEdited({
+          model: {
+            attributes: { value: scope.newTimezone },
+            _previousAttributes: { value: scope.oldTimezone },
+          },
         });
 
         await assertPostStates(['scheduled', 'draft', 'scheduled']);
@@ -193,9 +197,11 @@ describe('Models: listeners', function () {
 
     describe('db has no scheduled posts', function () {
       it('no scheduled posts', async function () {
-        await eventsToRemember['settings.timezone.edited']({
-          attributes: { value: 'America/Los_Angeles' },
-          _previousAttributes: { value: 'Europe/London' },
+        await listeners.onTimezoneEdited({
+          model: {
+            attributes: { value: 'America/Los_Angeles' },
+            _previousAttributes: { value: 'Europe/London' },
+          },
         });
 
         const results = await models.Post.findAll({ context: { internal: true } });
@@ -226,9 +232,11 @@ describe('Models: listeners', function () {
         testUtils.context.internal,
       );
 
-      eventsToRemember['settings.notifications.edited']({
-        attributes: {
-          value: notifications,
+      listeners.onNotificationsEdited({
+        model: {
+          attributes: {
+            value: notifications,
+          },
         },
       });
 
@@ -240,6 +248,13 @@ describe('Models: listeners', function () {
     });
 
     it('expect deletion', async function () {
+      unsubscribes.push(
+        getEventBusForTests().subscribe(
+          SettingsEditedEvent,
+          forSettingKey('notifications', (payload) => listeners.onNotificationsEdited(payload)),
+        ),
+      );
+
       const notifications = JSON.stringify([
         {
           content: 'keep-1',
@@ -263,11 +278,7 @@ describe('Models: listeners', function () {
         testUtils.context.internal,
       );
 
-      // Wait for the fire-and-forget settings.notifications.edited listener to
-      // delete the stale notification before re-reading the value.
-      await new Promise(function (resolve) {
-        setTimeout(resolve, 100);
-      });
+      await getEventBusForTests().allSettled();
 
       const model = await models.Settings.findOne(
         { key: 'notifications' },

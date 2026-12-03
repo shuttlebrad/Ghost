@@ -21,9 +21,6 @@ const routerManager = require('./frontend/services/routing').routerManager;
 const settingsCache = require('./shared/settings-cache');
 const labs = require('./shared/labs');
 
-// Listen to settings.locale.edited, similar to the member service and models/base/listeners
-const events = require('./server/lib/common/events');
-
 const messages = {
   activateFailed: 'Unable to activate the theme "{theme}".',
 };
@@ -34,38 +31,32 @@ class Bridge {
     this.previousThemeTranslationState = labs.isSet('themeTranslation');
   }
 
-  init() {
-    /**
-     * When locale changes, we reload theme translations
-     */
-    events.on('settings.locale.edited', (model) => {
-      debug('locale changed, updating i18n to', model.get('value'));
-      this.getActiveTheme().initI18n({ locale: model.get('value') });
-    });
+  init() {}
 
-    events.on('settings.labs.edited', () => {
-      const currentThemeTranslationState = labs.isSet('themeTranslation');
+  handleLocaleEdited({ model }) {
+    debug('locale changed, updating i18n to', model.get('value'));
+    this.getActiveTheme().initI18n({ locale: model.get('value') });
+  }
 
-      if (currentThemeTranslationState !== this.previousThemeTranslationState) {
-        debug(
-          'themeTranslation flag changed from %s to %s',
-          this.previousThemeTranslationState,
-          currentThemeTranslationState,
-        );
-        const locale = settingsCache.get('locale');
-        this.getActiveTheme().initI18n({ locale });
+  handleLabsEdited() {
+    const currentThemeTranslationState = labs.isSet('themeTranslation');
 
-        // Update the tracked state
-        this.previousThemeTranslationState = currentThemeTranslationState;
-      }
-    });
+    if (currentThemeTranslationState !== this.previousThemeTranslationState) {
+      debug(
+        'themeTranslation flag changed from %s to %s',
+        this.previousThemeTranslationState,
+        currentThemeTranslationState,
+      );
+      const locale = settingsCache.get('locale');
+      this.getActiveTheme().initI18n({ locale });
 
-    // NOTE: eventually this event should somehow be listened on and handled by the URL Service
-    //       for now this eliminates the need for the frontend routing to listen to
-    //       server events
-    events.on('settings.timezone.edited', (model) => {
-      routerManager.handleTimezoneEdit(model);
-    });
+      // Update the tracked state
+      this.previousThemeTranslationState = currentThemeTranslationState;
+    }
+  }
+
+  handleTimezoneEdited({ model }) {
+    routerManager.handleTimezoneEdit(model);
   }
 
   getActiveTheme() {

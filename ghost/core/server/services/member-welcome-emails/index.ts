@@ -41,7 +41,6 @@ export default defineService('Member welcome emails', () => {
   const sentry = require('../../../shared/sentry');
   const settingsCache = require('../../../shared/settings-cache');
   const urlUtils = require('../../../shared/url-utils').default;
-  const events = require('../../lib/common/events');
   const lexicalLib = require('../../lib/lexical');
   const mail = require('../../lib/mail');
   const MailgunClient = require('../../lib/mailgun/mailgun-client');
@@ -102,11 +101,7 @@ export default defineService('Member welcome emails', () => {
       validityPeriodAfterUsage: VERIFICATION_TOKEN_VALIDITY_AFTER_USAGE,
       maxUsageCount: VERIFICATION_TOKEN_MAX_USAGE_COUNT,
     }),
-  });
-
-  // Subscribe last, so a construction failure leaves no listener behind for the retry.
-  events.on('settings.locale.edited', (model: { get: (key: string) => string }) => {
-    i18n.changeLanguage(model.get('value'));
+    changeLanguage: (locale: string) => i18n.changeLanguage(locale),
   });
 
   return service;

@@ -11,6 +11,9 @@ function createBackgroundHarness(
   const recovery = sinon.stub().resolves();
   const giftRecovery = sinon.stub().resolves();
   const activity = sinon.stub().resolves();
+  const activitypub = { init: activity, configureActivityPub: sinon.stub() };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
+  const registerInInitBackgroundServices = sinon.stub();
   const themes = { loadInactiveThemes: sinon.stub() };
   const logging = { error: sinon.stub() };
   const updateCheck = { scheduleJobs: sinon.stub().resolves() };
@@ -44,7 +47,8 @@ function createBackgroundHarness(
       './server/auth/better-auth/cleanup': authCleanup,
       './server/services/stripe/jobs': stripeJobs,
       './server/services/jobs-service': { getInstance: () => jobsInstance },
-      './server/services/activitypub': { init: activity },
+      './server/services/activitypub': activitypub,
+      './register-event-subscribers': { registerInInitBackgroundServices },
       './server/services/tinybird-sync': tinybirdSync,
       './server/services/update-check': updateCheck,
       './server/services/remote-flags': remoteFlags,
@@ -53,11 +57,14 @@ function createBackgroundHarness(
     { globals: { process: { env: { NODE_ENV: environment } } } },
   );
   return {
-    init: (): Promise<void> => initBackgroundServices({ config: { get: () => true } }),
+    init: (): Promise<void> => initBackgroundServices({ config: { get: () => true }, eventBus }),
     themes,
     recovery,
     giftRecovery,
     activity,
+    activitypub,
+    eventBus,
+    registerInInitBackgroundServices,
     emailAnalyticsJobs,
     logging,
     updateCheck,
@@ -113,6 +120,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
     boot.emailAnalyticsJobs.scheduleRecurringJobs,
     boot.activity,
+    boot.registerInInitBackgroundServices,
     boot.tinybirdSync.scheduleJob,
     boot.updateCheck.scheduleJobs,
     boot.remoteFlags.init,

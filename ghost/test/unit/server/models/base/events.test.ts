@@ -5,6 +5,7 @@ import sinon from 'sinon';
 import {
   SettingsAddedEvent,
   SettingsDeletedEvent,
+  SettingsEditedEvent,
 } from '../../../../../core/server/models/events/settings-events';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
@@ -306,6 +307,26 @@ describe('Unit: models/base/plugins/events', function () {
 
       assert.equal(received.length, 1);
       assert.equal(received[0].key, 'description');
+      assert.equal(received[0].model, model);
+      assert.equal(received[0].options, options);
+      sinon.assert.notCalled(legacySpy);
+    });
+
+    it('delivers settings.edited directly and skips legacy events', function () {
+      const model = TestModel.forge({ id: 'setting-edit-1', key: 'locale', value: 'fr' });
+      const options = { context: { user: 'user-1' } };
+      const legacySpy = sinon.spy(events, 'emit');
+      const bus = initTestEventBus();
+      const received: Array<{ key: string; model: unknown; options: unknown }> = [];
+
+      bus.forTests().subscribe(SettingsEditedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      model.emitChange(model, 'settings.edited', options);
+
+      assert.equal(received.length, 1);
+      assert.equal(received[0].key, 'locale');
       assert.equal(received[0].model, model);
       assert.equal(received[0].options, options);
       sinon.assert.notCalled(legacySpy);

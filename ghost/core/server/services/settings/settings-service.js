@@ -2,7 +2,6 @@
  * Settings Lib
  * A collection of utilities for handling settings including a cache
  */
-const events = require('../../lib/common/events');
 const logging = require('@tryghost/logging');
 const { tracer } = require('../../lib/tracing');
 const models = require('../../models');
@@ -107,7 +106,6 @@ module.exports = {
       span.setAttribute('phase', 'cache_rebuild');
       const settingsOverrides = getSettingsOverrides();
       SettingsCache.init(
-        events,
         settingsCollection,
         this.getCalculatedFields(),
         cacheStore,
@@ -190,7 +188,7 @@ module.exports = {
    * Restore the cache, used during e2e testing only
    */
   reset() {
-    SettingsCache.reset(events);
+    SettingsCache.reset();
   },
 
   /**

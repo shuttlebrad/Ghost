@@ -11,10 +11,13 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  forSettingKey,
   SettingsAddedEvent,
   SettingsDeletedEvent,
+  SettingsEditedEvent,
   type SettingsAddedEventPayload,
   type SettingsDeletedEventPayload,
+  type SettingsEditedEventPayload,
 } from './server/models/events/settings-events';
 import {
   MemberCommentEvent,
@@ -24,11 +27,38 @@ import {
 export interface SettingsCacheEventHandlers {
   handleSettingAdded(event: SettingsAddedEventPayload): void;
   handleSettingDeleted(event: SettingsDeletedEventPayload): void;
+  handleSettingEdited(event: SettingsEditedEventPayload): void;
 }
 
 export interface RegisterInInitCoreSettingsDependencies {
   eventBus: GhostEventBus;
   settingsCache: SettingsCacheEventHandlers;
+}
+
+export interface I18nLocaleEventHandlers {
+  handleLocaleEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+}
+
+export interface ModelListenersEventHandlers {
+  onTimezoneEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+  onNotificationsEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+}
+
+export interface RegisterInInitCoreDependencies {
+  eventBus: GhostEventBus;
+  i18n: I18nLocaleEventHandlers;
+  modelListeners: ModelListenersEventHandlers;
+}
+
+export interface BridgeEventHandlers {
+  handleLocaleEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+  handleLabsEdited(): Promise<unknown> | void;
+  handleTimezoneEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+}
+
+export interface RegisterInInitDynamicRoutingDependencies {
+  eventBus: GhostEventBus;
+  bridge: BridgeEventHandlers;
 }
 
 export interface LastSeenAtUpdaterEventHandlers {
@@ -42,18 +72,52 @@ export interface MembersApiEventHandlers {
   ): Promise<void>;
 }
 
+export interface StripeSettingEventHandlers {
+  handleStripeSettingEdited(): Promise<unknown> | void;
+}
+
+export interface EmailServiceLocaleEventHandlers {
+  handleLocaleEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+}
+
+export interface MemberWelcomeEmailLocaleEventHandlers {
+  handleLocaleEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
+}
+
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
+  stripe: StripeSettingEventHandlers;
+  emailService: EmailServiceLocaleEventHandlers;
+  memberWelcomeEmails: MemberWelcomeEmailLocaleEventHandlers;
 }
+
+export interface ActivityPubEventHandlers {
+  configureActivityPub(): Promise<unknown> | void;
+}
+
+export interface RegisterInInitBackgroundServicesDependencies {
+  eventBus: GhostEventBus;
+  activitypub: ActivityPubEventHandlers;
+}
+
+const STRIPE_SETTING_KEYS = [
+  'stripe_publishable_key',
+  'stripe_secret_key',
+  'stripe_connect_publishable_key',
+  'stripe_connect_secret_key',
+] as const;
+
+const ACTIVITYPUB_SETTING_KEYS = ['labs', 'social_web', 'is_private'] as const;
 
 /**
  * Registers typed settings cache subscribers right after `settings.init()`.
  *
  * Called in `initCore` immediately after `settings.init()` so `syncEmailSettings`
- * and `signingKeys.init()` keep updating the cache synchronously on commit.
+ * and `signingKeys.init()` keep updating the cache synchronously on commit, and
+ * before any later `SettingsEditedEvent` subscriber runs.
  */
 export function registerInInitCoreSettings({
   eventBus,
@@ -65,6 +129,42 @@ export function registerInInitCoreSettings({
   eventBus.register(SettingsDeletedEvent, {
     afterCommit: [(event) => settingsCache.handleSettingDeleted(event)],
   });
+  eventBus.register(SettingsEditedEvent, {
+    afterCommit: [(event) => settingsCache.handleSettingEdited(event)],
+  });
+}
+
+/**
+ * Registers typed event subscribers for core modules initialized in `initCore`.
+ */
+export function registerInInitCore({
+  eventBus,
+  i18n,
+  modelListeners,
+}: RegisterInInitCoreDependencies): void {
+  eventBus.register(SettingsEditedEvent, {
+    afterCommit: [
+      forSettingKey('locale', (event) => i18n.handleLocaleEdited(event)),
+      forSettingKey('timezone', (event) => modelListeners.onTimezoneEdited(event)),
+      forSettingKey('notifications', (event) => modelListeners.onNotificationsEdited(event)),
+    ],
+  });
+}
+
+/**
+ * Registers typed event subscribers for the frontend bridge initialized in `initDynamicRouting`.
+ */
+export function registerInInitDynamicRouting({
+  eventBus,
+  bridge,
+}: RegisterInInitDynamicRoutingDependencies): void {
+  eventBus.register(SettingsEditedEvent, {
+    afterCommit: [
+      forSettingKey('locale', (event) => bridge.handleLocaleEdited(event)),
+      forSettingKey('labs', () => bridge.handleLabsEdited()),
+      forSettingKey('timezone', (event) => bridge.handleTimezoneEdited(event)),
+    ],
+  });
 }
 
 /**
@@ -73,15 +173,17 @@ export function registerInInitCoreSettings({
  * `boot.js` calls this at the end of `initServices`, after every service's `init()`
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
- * before this call. This does not affect `email.suppressed`, `member.commented`, or
- * `segment.*`; each migration slice must check its events for emits during boot and
- * either state the exception or move the registration call.
+ * before this call. None of `email.suppressed`, `member.commented`, `segment.*`,
+ * `stripe_*key` edits, or `locale` edits are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
   membersApi,
   recordSegmentChanges,
+  stripe,
+  emailService,
+  memberWelcomeEmails,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
     inTransaction: [
@@ -103,4 +205,26 @@ export function registerInInitServices({
       inTransaction: [recordSegmentHistory],
     });
   }
+
+  eventBus.register(SettingsEditedEvent, {
+    afterCommit: [
+      forSettingKey(STRIPE_SETTING_KEYS, () => stripe.handleStripeSettingEdited()),
+      forSettingKey('locale', (event) => emailService.handleLocaleEdited(event)),
+      forSettingKey('locale', (event) => memberWelcomeEmails.handleLocaleEdited(event)),
+    ],
+  });
+}
+
+/**
+ * Registers typed event subscribers for background services initialized in `initBackgroundServices`.
+ */
+export function registerInInitBackgroundServices({
+  eventBus,
+  activitypub,
+}: RegisterInInitBackgroundServicesDependencies): void {
+  eventBus.register(SettingsEditedEvent, {
+    afterCommit: [
+      forSettingKey(ACTIVITYPUB_SETTING_KEYS, () => activitypub.configureActivityPub()),
+    ],
+  });
 }

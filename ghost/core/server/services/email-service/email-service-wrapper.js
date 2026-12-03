@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const debug = require('@tryghost/debug')('i18n');
 const url = require('../../api/endpoints/utils/serializers/output/utils/url');
-const events = require('../../lib/common/events');
 
 class EmailServiceWrapper {
   getPostUrl(post) {
@@ -69,11 +68,7 @@ class EmailServiceWrapper {
     });
     const i18nLanguage = settingsCache.get('locale') || 'en';
     const i18n = i18nLib(i18nLanguage, 'ghost');
-
-    events.on('settings.locale.edited', (model) => {
-      debug('locale changed, updating i18n to', model.get('value'));
-      i18n.changeLanguage(model.get('value'));
-    });
+    this.i18n = i18n;
 
     const mailgunEmailProvider = new MailgunEmailProvider({
       mailgunClient,
@@ -172,6 +167,15 @@ class EmailServiceWrapper {
       getRequiredUrlRelations,
       sendingStatusService,
     });
+  }
+
+  handleLocaleEdited({ model }) {
+    if (!this.i18n) {
+      return;
+    }
+
+    debug('locale changed, updating i18n to', model.get('value'));
+    return this.i18n.changeLanguage(model.get('value'));
   }
 
   registerShutdownTasks(ghostServer) {

@@ -105,11 +105,6 @@ domainEvents:
     imports: 1
     subscribe: 1
 commonEvents:
-  boot.js:
-    imports: 1
-  bridge.js:
-    imports: 1
-    'on': 3
   frontend/services/proxy.js:
     imports: 1
     'on': 1
@@ -121,18 +116,9 @@ commonEvents:
   server/api/endpoints/themes.js:
     imports: 1
     emit: 2
-  server/models/base/listeners.js:
-    imports: 1
-    'on': 2
   server/models/base/plugins/events.js:
     imports: 1
     emit: 1
-  server/services/activitypub/activity-pub-service-wrapper.js:
-    imports: 1
-    'on': 3
-  server/services/email-service/email-service-wrapper.js:
-    imports: 1
-    'on': 1
   server/services/indexnow-ping/index.ts:
     imports: 1
   server/services/indexnow-ping/indexnow-ping-service.ts:
@@ -141,9 +127,6 @@ commonEvents:
   server/services/link-redirection/index.ts:
     imports: 1
   server/services/link-redirection/link-redirect-repository.js:
-    'on': 1
-  server/services/member-welcome-emails/index.ts:
-    imports: 1
     'on': 1
   server/services/members-events/index.js:
     imports: 1
@@ -163,17 +146,11 @@ commonEvents:
   server/services/posts-public/index.ts:
     imports: 1
     'on': 1
-  server/services/settings/settings-service.js:
-    imports: 1
   server/services/slack-ping/index.ts:
     imports: 1
   server/services/slack-ping/slack-ping-service.ts:
     'on': 2
     removeListener: 4
-  server/services/stripe/service.js:
-    imports: 1
-    'on': 1
-    removeListener: 1
   server/services/tags-public/index.ts:
     imports: 1
     'on': 1
@@ -185,12 +162,6 @@ commonEvents:
   server/web/parent/middleware/emit-events.js:
     imports: 1
     emit: 1
-  shared/i18n/index.js:
-    'on': 1
-    removeListener: 1
-  shared/settings-cache/cache-manager.js:
-    'on': 2
-    removeListener: 2
 modelEvents:
   server/models/comment-like.js:
     emitChange: 1
@@ -209,7 +180,7 @@ modelEvents:
   server/models/post.js:
     emitChange: 25
   server/models/settings.js:
-    emitChange: 4
+    emitChange: 3
   server/models/tag.js:
     emitChange: 3
   server/models/user.js:

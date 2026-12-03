@@ -10,9 +10,11 @@ function createCoreHarness() {
   };
   const settingsCache = {};
   const registerInInitCoreSettings = sinon.stub();
+  const registerInInitCore = sinon.stub();
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const signingKeys = { init: sinon.stub().resolves() };
-  const i18n = { init: sinon.stub().resolves() };
+  const i18n = { init: sinon.stub().resolves(), handleLocaleEdited: sinon.stub() };
+  const modelListeners = { onTimezoneEdited: sinon.stub(), onNotificationsEdited: sinon.stub() };
   const giftLinks = { init: sinon.stub().resolves() };
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
@@ -25,11 +27,11 @@ function createCoreHarness() {
     './server/services/limits': { init: async () => {} },
     './server/services/settings/settings-service': settings,
     './shared/settings-cache': settingsCache,
-    './register-event-subscribers': { registerInInitCoreSettings },
+    './register-event-subscribers': { registerInInitCoreSettings, registerInInitCore },
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
-    './server/lib/common/events': {},
     './shared/i18n': i18n,
+    './server/models/base/listeners': modelListeners,
     './server/auth': { isBetterAuth: false },
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
@@ -47,9 +49,11 @@ function createCoreHarness() {
     settings,
     settingsCache,
     registerInInitCoreSettings,
+    registerInInitCore,
     eventBus,
     signingKeys,
     i18n,
+    modelListeners,
     giftLinks,
     integrations,
     stripeCheckoutConfig,
@@ -208,4 +212,10 @@ it('registers core settings event subscribers immediately after settings.init an
     boot.registerInInitCoreSettings,
     boot.settings.syncEmailSettings,
   );
+  sinon.assert.calledOnceWithExactly(boot.registerInInitCore, {
+    eventBus: sinon.match.same(boot.eventBus),
+    i18n: sinon.match.same(boot.i18n),
+    modelListeners: sinon.match.same(boot.modelListeners),
+  });
+  sinon.assert.callOrder(boot.i18n.init, boot.registerInInitCore, boot.giftLinks.init);
 });

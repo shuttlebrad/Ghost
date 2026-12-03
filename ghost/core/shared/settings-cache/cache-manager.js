@@ -79,12 +79,6 @@ class CacheManager {
     this.publicSettings = publicSettings;
     this.calculatedFields = [];
     this._active = false;
-    // Memoized per-field calculated-field listeners, so reset() can remove the
-    // exact function reference init() added. _updateCalculatedField() returns a
-    // fresh closure each call, so the old removeListener() never matched and the
-    // listeners leaked across every boot (harmless in production — boot happens
-    // once — but accumulates in test runs that boot repeatedly).
-    this._calculatedFieldHandlers = new Map();
 
     this.get = this.get.bind(this);
     this.set = this.set.bind(this);
@@ -96,6 +90,7 @@ class CacheManager {
     this._updateCalculatedField = this._updateCalculatedField.bind(this);
     this.handleSettingAdded = this.handleSettingAdded.bind(this);
     this.handleSettingDeleted = this.handleSettingDeleted.bind(this);
+    this.handleSettingEdited = this.handleSettingEdited.bind(this);
   }
 
   handleSettingAdded({ model }) {
@@ -114,6 +109,20 @@ class CacheManager {
     this._updateSettingFromModel(model);
   }
 
+  handleSettingEdited({ key, model }) {
+    if (!this._active) {
+      return;
+    }
+
+    this._updateSettingFromModel(model);
+
+    for (const field of this.calculatedFields) {
+      if (field.dependents.includes(key)) {
+        this._updateCalculatedField(field)();
+      }
+    }
+  }
+
   // Local function, only ever used for initializing
   // We deliberately call "set" on each model so that set is a consistent interface
   _updateSettingFromModel(settingModel) {
@@ -126,15 +135,6 @@ class CacheManager {
       debug('Auto updating', field.key);
       this.set(field.key, field.getSetting());
     };
-  }
-
-  // Stable per-field handler so events.on()/removeListener() use the same
-  // function reference (otherwise calculated-field listeners leak across boots).
-  _getCalculatedFieldHandler(field) {
-    if (!this._calculatedFieldHandlers.has(field)) {
-      this._calculatedFieldHandlers.set(field, this._updateCalculatedField(field));
-    }
-    return this._calculatedFieldHandlers.get(field);
   }
 
   _doGet(key, options) {
@@ -284,18 +284,17 @@ class CacheManager {
    *
    * Optionally takes a collection of settings & can populate the cache with these.
    *
-   * @param {import('events').EventEmitter} events
    * @param {import('bookshelf').Collection<import('bookshelf').Model>} settingsCollection
    * @param {Array} calculatedFields
    * @param {Object} cacheStore - cache storage instance base on Cache Base Adapter
    * @param {Object} settingsOverrides - key/value pairs of settings which are overridden (i.e. via config)
    * @return {Object} - filled out instance for Cache Base Adapter
    */
-  init(events, settingsCollection, calculatedFields, cacheStore, settingsOverrides) {
+  init(settingsCollection, calculatedFields, cacheStore, settingsOverrides) {
     this.settingsCache = cacheStore;
     this.settingsOverrides = settingsOverrides;
-    // First, reset the cache and
-    this.reset(events);
+    // First, reset the cache
+    this.reset();
     this._active = true;
 
     // // if we have been passed a collection of settings, use this to populate the cache
@@ -305,45 +304,25 @@ class CacheManager {
 
     this.calculatedFields = Array.isArray(calculatedFields) ? calculatedFields : [];
 
-    // Bind to events to automatically keep up-to-date
-    events.on('settings.edited', this._updateSettingFromModel);
-
-    // set and bind calculated fields
+    // set initial calculated fields
     this.calculatedFields.forEach((field) => {
       this._updateCalculatedField(field)();
-      field.dependents.forEach((dependent) => {
-        events.on(`settings.${dependent}.edited`, this._getCalculatedFieldHandler(field));
-      });
     });
 
     return this.settingsCache;
   }
 
   /**
-   * Reset both the cache and the listeners, must be called during init
-   * @param {import('events').EventEmitter} events
+   * Reset both the cache and calculated field state, must be called during init
    */
-  reset(events) {
+  reset() {
     this._active = false;
 
     if (this.settingsCache) {
       this.settingsCache.reset();
     }
 
-    events.removeListener('settings.edited', this._updateSettingFromModel);
-
-    //unbind calculated fields
-    this.calculatedFields.forEach((field) => {
-      field.dependents.forEach((dependent) => {
-        events.removeListener(
-          `settings.${dependent}.edited`,
-          this._getCalculatedFieldHandler(field),
-        );
-      });
-    });
-
     this.calculatedFields = [];
-    this._calculatedFieldHandlers.clear();
   }
 }
 

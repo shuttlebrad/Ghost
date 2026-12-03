@@ -12,11 +12,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/activitypub/activity-pub-service-wrapper.js",
-    "to": "ghost/core/server/lib/common/events.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/activitypub/activity-pub-service-wrapper.js",
     "to": "ghost/core/server/services/identity-tokens/index.js"
   },
   {
@@ -253,11 +248,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/server/data/db/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/server/lib/common/events.js"
   },
   {
     "rule": "service-dependencies",
@@ -1038,11 +1028,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
     "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/server/lib/common/events.js"
   },
   {
     "rule": "service-dependencies",

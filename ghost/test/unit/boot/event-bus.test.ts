@@ -35,13 +35,31 @@ describe('Boot event bus wiring', function () {
     const databaseMakeReady = sinon.stub().resolves(null);
     const adapterManagerInit = sinon.stub();
     const settingsCache = { get: () => 'site-uuid' };
+    const i18n = { init: sinon.stub().resolves(), handleLocaleEdited: sinon.stub() };
+    const modelListeners = { onTimezoneEdited: sinon.stub(), onNotificationsEdited: sinon.stub() };
+    const bridge = {
+      init: sinon.stub(),
+      handleLocaleEdited: sinon.stub(),
+      handleLabsEdited: sinon.stub(),
+      handleTimezoneEdited: sinon.stub(),
+    };
+    const stripe = { init: sinon.stub().resolves(), handleStripeSettingEdited: sinon.stub() };
+    const emailService = {
+      init: sinon.stub().resolves(),
+      service: {},
+      handleLocaleEdited: sinon.stub(),
+    };
+    const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
     const registerInInitCoreSettings = sinon.stub();
+    const registerInInitCore = sinon.stub();
+    const registerInInitDynamicRouting = sinon.stub();
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
     const recordSegmentHistory = sinon.stub();
     const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
+    const registerInInitBackgroundServices = sinon.stub();
 
     const config = {
       get: (key: string) => {
@@ -73,9 +91,20 @@ describe('Boot event bus wiring', function () {
           default: { init: adapterManagerInit, getAdapter: () => anything() },
         },
         './shared/settings-cache': settingsCache,
+        './shared/i18n': i18n,
+        './server/models/base/listeners': modelListeners,
+        './bridge': bridge,
+        './server/services/stripe': stripe,
+        './server/services/email-service': emailService,
+        './server/services/member-welcome-emails': {
+          default: { init: sinon.stub().resolves(), service: memberWelcomeEmailsService },
+        },
         './register-event-subscribers': {
           registerInInitCoreSettings,
+          registerInInitCore,
+          registerInInitDynamicRouting,
           registerInInitServices,
+          registerInInitBackgroundServices,
         },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
@@ -116,17 +145,31 @@ describe('Boot event bus wiring', function () {
       databaseMakeReady,
       adapterManagerInit,
       registerInInitCoreSettings,
+      registerInInitCore,
+      registerInInitDynamicRouting,
       registerInInitServices,
     );
     sinon.assert.calledOnceWithExactly(registerInInitCoreSettings, {
       eventBus: sinon.match.same(busInstance),
       settingsCache: sinon.match.same(settingsCache),
     });
+    sinon.assert.calledOnceWithExactly(registerInInitCore, {
+      eventBus: sinon.match.same(busInstance),
+      i18n: sinon.match.same(i18n),
+      modelListeners: sinon.match.same(modelListeners),
+    });
+    sinon.assert.calledOnceWithExactly(registerInInitDynamicRouting, {
+      eventBus: sinon.match.same(busInstance),
+      bridge: sinon.match.same(bridge),
+    });
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
       membersApi: sinon.match.same(membersApi),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),
+      stripe: sinon.match.same(stripe),
+      emailService: sinon.match.same(emailService),
+      memberWelcomeEmails: sinon.match.same(memberWelcomeEmailsService),
     });
   });
 });

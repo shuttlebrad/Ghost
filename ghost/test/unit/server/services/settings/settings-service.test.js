@@ -113,7 +113,7 @@ describe('Settings Service', function () {
       await settingsService.init();
 
       sinon.assert.calledOnce(initStub);
-      assert.deepEqual(initStub.firstCall.args[4], {
+      assert.deepEqual(initStub.firstCall.args[3], {
         title: 'Custom title',
         transistor: false,
       });
@@ -136,7 +136,7 @@ describe('Settings Service', function () {
       await settingsService.init();
 
       sinon.assert.calledOnce(initStub);
-      assert.deepEqual(initStub.firstCall.args[4], {
+      assert.deepEqual(initStub.firstCall.args[3], {
         title: 'Custom title',
         transistor: true,
       });
@@ -208,9 +208,9 @@ describe('Settings Service', function () {
         validate,
       );
       sinon.assert.calledOnceWithExactly(read, { context: { internal: true } });
-      assert.equal(rebuild.firstCall.args[1], collection);
-      assert.equal(rebuild.firstCall.args[2], fields);
-      assert.equal(rebuild.firstCall.args[3], store);
+      assert.equal(rebuild.firstCall.args[0], collection);
+      assert.equal(rebuild.firstCall.args[1], fields);
+      assert.equal(rebuild.firstCall.args[2], store);
       sinon.assert.calledOnce(metric);
       const [name, document] = metric.firstCall.args;
       assert.equal(name, 'ghost-spans');

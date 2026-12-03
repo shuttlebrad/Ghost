@@ -146,7 +146,10 @@ async function initCore({ ghostServer, config, eventBus }) {
 
   debug('Begin: i18n');
   const i18n = require('./shared/i18n');
-  await i18n.init({ events: require('./server/lib/common/events') });
+  await i18n.init();
+  const modelListeners = require('./server/models/base/listeners');
+  const { registerInInitCore } = require('./register-event-subscribers');
+  registerInInitCore({ eventBus, i18n, modelListeners });
   debug('End: i18n');
 
   // Reads admin_session_secret, so it follows settings. Under legacy nothing loads
@@ -322,13 +325,15 @@ function initPrometheusClient({ config }) {
  * frontend. The APIs, the email service and webhooks all build URLs, so a
  * backend-only boot that skipped this resolved every resource to /404/.
  */
-async function initDynamicRouting({ frontend }) {
+async function initDynamicRouting({ frontend, eventBus }) {
   debug('Begin: Dynamic Routing');
   const routing = require('./frontend/services/routing');
   const routeSettingsModule = require('./server/services/route-settings');
   const urlService = require('./server/services/url');
   const bridge = require('./bridge');
   bridge.init();
+  const { registerInInitDynamicRouting } = require('./register-event-subscribers');
+  registerInInitDynamicRouting({ eventBus, bridge });
 
   // With a frontend, initFrontend has already called this to build the site
   // app's router. Without one there is nothing to mount, but the URL service
@@ -515,6 +520,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
     membersApi: members.api,
     recordSegmentChanges: recordSegmentHistory,
+    stripe,
+    emailService,
+    memberWelcomeEmails: memberWelcomeEmails.service,
   });
   debug('End: Register event subscribers');
 
@@ -595,8 +603,9 @@ async function runIsolated(step) {
 
  * @param {object} options
  * @param {object} options.config
+ * @param {import('#support/events').EventBus} options.eventBus
  */
-async function initBackgroundServices({ config }) {
+async function initBackgroundServices({ config, eventBus }) {
   debug('Begin: initBackgroundServices');
 
   // Load all inactive themes
@@ -652,6 +661,12 @@ async function initBackgroundServices({ config }) {
 
   // Isolated like the jobs around it: a failed start is logged and the work below still starts.
   await runIsolated(() => require('./server/services/activitypub').init());
+
+  const { registerInInitBackgroundServices } = require('./register-event-subscribers');
+  registerInInitBackgroundServices({
+    eventBus,
+    activitypub: require('./server/services/activitypub'),
+  });
 
   const jobsAfterActivityPub = [
     () => require('./server/services/tinybird-sync').scheduleJob(jobsService),
@@ -801,7 +816,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     }
     const ghostApp = await initExpressApps({ frontend, backend, config });
 
-    await initDynamicRouting({ frontend });
+    await initDynamicRouting({ frontend, eventBus });
 
     if (frontend) {
       await initAppService();
@@ -830,7 +845,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     notifyServerReady();
 
     // Step 7 - Init our background services, we don't wait for this to finish
-    initBackgroundServices({ config });
+    initBackgroundServices({ config, eventBus });
 
     // If we pass the env var, kill Ghost
     if (process.env.GHOST_CI_SHUTDOWN_AFTER_BOOT) {

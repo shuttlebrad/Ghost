@@ -12,7 +12,7 @@ const {
   NOTHING_COLLECTED,
 } = require('../../../../../core/server/services/stripe-checkout-config/checkout-service');
 
-i18n.init({ events: require('../../../../../core/server/lib/common/events') });
+i18n.init();
 
 describe('StripeAPI', function () {
   const mockCustomerEmail = 'foo@example.com';

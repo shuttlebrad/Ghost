@@ -118,6 +118,7 @@ type Dependencies = {
   renderer: MemberWelcomeEmailRenderer;
   verifyEmailTemplate: (options: { url: string; email: string }) => string;
   singleUseTokenProvider: unknown;
+  changeLanguage?: (locale: string) => unknown;
 };
 
 type WelcomeEmail = {
@@ -192,6 +193,7 @@ export class MemberWelcomeEmailService {
   #magicLinkService: MagicLinkService;
   #memberWelcomeEmails: Record<string, WelcomeEmail | null> = { free: null, paid: null };
   #defaultNewsletterSenderOptions: SenderOptions | null = null;
+  #changeLanguage?: (locale: string) => unknown;
 
   constructor({
     logging,
@@ -208,6 +210,7 @@ export class MemberWelcomeEmailService {
     renderer,
     verifyEmailTemplate,
     singleUseTokenProvider,
+    changeLanguage,
   }: Dependencies) {
     this.#logging = logging;
     this.#config = config;
@@ -220,6 +223,7 @@ export class MemberWelcomeEmailService {
     this.#transactionalMailer = transactionalMailer;
     this.#bulkMailer = bulkMailer;
     this.#renderer = renderer;
+    this.#changeLanguage = changeLanguage;
 
     const getSigninURL = (token: string) => {
       const adminUrl = urlUtils.urlFor('admin', true);
@@ -260,6 +264,10 @@ export class MemberWelcomeEmailService {
       },
       sentry,
     });
+  }
+
+  handleLocaleEdited({ model }: { model: { get(key: string): unknown } }): unknown {
+    return this.#changeLanguage?.(model.get('value') as string);
   }
 
   #getSiteSettings() {

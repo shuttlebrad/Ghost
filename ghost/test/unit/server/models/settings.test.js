@@ -6,6 +6,7 @@ const { Settings } = require('../../../../core/server/models/settings');
 const {
   SettingsAddedEvent,
   SettingsDeletedEvent,
+  SettingsEditedEvent,
 } = require('../../../../core/server/models/events/settings-events');
 const config = require('../../../../core/shared/config');
 const { knex } = require('../../../../core/server/data/db');
@@ -74,7 +75,12 @@ describe('Unit: models/settings', function () {
       });
     });
 
-    it('emits edit events', function () {
+    it('emits SettingsEditedEvent without emitting per-key legacy events', function () {
+      const received = [];
+      unsubscribe = getEventBusForTests().subscribe(SettingsEditedEvent, (payload) => {
+        received.push(payload);
+      });
+
       tracker.on('query', (query) => {
         if (query.method === 'select') {
           return query.response([
@@ -93,9 +99,13 @@ describe('Unit: models/settings', function () {
         key: 'description',
         value: 'edited value',
       }).then(() => {
-        sinon.assert.calledTwice(eventSpy);
-        sinon.assert.calledWith(eventSpy.firstCall, 'settings.edited');
-        sinon.assert.calledWith(eventSpy.secondCall, 'settings.description.edited');
+        assert.equal(received.length, 1);
+        assert.equal(received[0].key, 'description');
+        assert.equal(received[0].model.get('key'), 'description');
+        assert.equal(received[0].model.get('value'), 'edited value');
+        assert.ok(received[0].options);
+        assert.equal(eventSpy.calledWith('settings.edited'), false);
+        assert.equal(eventSpy.calledWith('settings.description.edited'), false);
       });
     });
 

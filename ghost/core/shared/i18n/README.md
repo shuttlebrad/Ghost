@@ -9,18 +9,16 @@ eventual owner is the same as theirs, whatever the settings module becomes.
 
 ## Contracts
 
-- The exports are `init`, `t`, `dir` and `changeLanguage`. No instance, reset
+- The exports are `init`, `handleLocaleEdited`, `t`, `dir` and `changeLanguage`. No instance, reset
   or shutdown is exposed.
 - `t`, `dir` and `changeLanguage` delegate to the current translator and assert
   that one exists. They can be destructured and kept before `init`; calling them
   before it throws.
-- Boot calls `init({ events })` once, after settings are ready and before the
-  frontend services. It reads the locale from the settings cache, falling back
-  to `en`, creates a `ghost` namespace translator and subscribes to
-  `settings.locale.edited` on the bus it was given. Shared code may not require
-  the server's event bus, so boot supplies it.
-- A repeated `init` replaces the translator and removes the previous listener,
-  so there is only ever one. A kept `t` or `dir` follows the replacement.
+- Boot calls `init()` once, after settings are ready and before the
+  frontend services, and registers `handleLocaleEdited` on `SettingsEditedEvent`
+  (filtered to `locale`) in `registerInInitCore`. It reads the locale from the
+  settings cache, falling back to `en`, and creates a `ghost` namespace translator.
+- A repeated `init` replaces the translator. A kept `t` or `dir` follows the replacement.
 - `changeLanguage` resolves to the library's own translator, bound to that
   instance. Unlike the exported `t`, it does not follow a later `init`.
 - The locale listener neither catches errors nor awaits `changeLanguage`.

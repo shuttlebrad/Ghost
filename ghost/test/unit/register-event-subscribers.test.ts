@@ -3,14 +3,21 @@ import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { EventBus } from '#support/events';
 import {
+  registerInInitBackgroundServices,
+  registerInInitCore,
   registerInInitCoreSettings,
+  registerInInitDynamicRouting,
   registerInInitServices,
 } from '../../core/register-event-subscribers';
 import {
+  forSettingKey,
   SettingsAddedEvent,
   SettingsDeletedEvent,
+  SettingsEditedEvent,
+  type SettingKey,
   type SettingsAddedEventPayload,
   type SettingsDeletedEventPayload,
+  type SettingsEditedEventPayload,
 } from '../../core/server/models/events/settings-events';
 import {
   SegmentAddedEvent,
@@ -36,14 +43,32 @@ import {
   scanGhostCore,
 } from '../utils/event-inventory-scanner';
 
+const CacheManager = require('../../core/shared/settings-cache/cache-manager');
+const publicSettings = require('../../core/shared/settings-cache/public');
+const MemoryCache = require('../../core/server/adapters/cache/MemoryCache');
+
 const EVENTS_WITHOUT_SUBSCRIBERS = new Set<string>([]);
+
+function makeSettingPayload(key: SettingKey, value: unknown = 'value'): SettingsEditedEventPayload {
+  return {
+    key,
+    model: {
+      attributes: { key, value },
+      _previousAttributes: {},
+      get: (k: string) => (k === 'key' ? key : value),
+      previous: () => undefined,
+      toJSON: () => ({ key, value, type: typeof value === 'boolean' ? 'boolean' : 'string' }),
+    },
+    options: { context: { internal: true } },
+  };
+}
 
 describe('register-event-subscribers', function () {
   afterEach(function () {
     sinon.restore();
   });
 
-  it('registers SettingsAddedEvent and forwards payloads to settingsCache.handleSettingAdded', async function () {
+  it('registers SettingsAddedEvent, SettingsDeletedEvent, and SettingsEditedEvent for settingsCache', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
@@ -52,21 +77,12 @@ describe('register-event-subscribers', function () {
     const settingsCache = {
       handleSettingAdded: sinon.stub(),
       handleSettingDeleted: sinon.stub(),
+      handleSettingEdited: sinon.stub(),
     };
 
     registerInInitCoreSettings({ eventBus, settingsCache });
 
-    const payload = {
-      key: 'title',
-      model: {
-        attributes: { key: 'title', value: 'Ghost' },
-        _previousAttributes: {},
-        get: (k: string) => (k === 'key' ? 'title' : 'Ghost'),
-        previous: () => undefined,
-        toJSON: () => ({ key: 'title', value: 'Ghost' }),
-      },
-      options: { context: { internal: true } },
-    } as SettingsAddedEventPayload;
+    const payload = makeSettingPayload('title', 'Ghost') as SettingsAddedEventPayload;
 
     eventBus.emit(SettingsAddedEvent, payload);
     await eventBus.forTests().allSettled();
@@ -84,6 +100,178 @@ describe('register-event-subscribers', function () {
       settingsCache.handleSettingDeleted,
       sinon.match.same(deletedPayload),
     );
+
+    const editedPayload = makeSettingPayload('title', 'Updated');
+    eventBus.emit(SettingsEditedEvent, editedPayload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      settingsCache.handleSettingEdited,
+      sinon.match.same(editedPayload),
+    );
+  });
+
+  it('filters SettingsEditedEvent payloads with forSettingKey across single and array keys', async function () {
+    const receivedSingle: SettingsEditedEventPayload[] = [];
+    const receivedMulti: SettingsEditedEventPayload[] = [];
+
+    const singleHandler = forSettingKey('locale', (payload) => {
+      receivedSingle.push(payload);
+    });
+    const multiHandler = forSettingKey(['labs', 'social_web'], (payload) => {
+      receivedMulti.push(payload);
+    });
+
+    const titlePayload = makeSettingPayload('title');
+    const localePayload = makeSettingPayload('locale', 'fr');
+    const labsPayload = makeSettingPayload('labs', '{}');
+    const socialWebPayload = makeSettingPayload('social_web', true);
+
+    await singleHandler(titlePayload);
+    await singleHandler(localePayload);
+    await multiHandler(titlePayload);
+    await multiHandler(labsPayload);
+    await multiHandler(socialWebPayload);
+
+    assert.deepEqual(receivedSingle, [localePayload]);
+    assert.deepEqual(receivedMulti, [labsPayload, socialWebPayload]);
+  });
+
+  it('routes SettingsEditedEvent across core, dynamic routing, services, and background phases by setting key', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const i18n = { handleLocaleEdited: sinon.stub() };
+    const modelListeners = {
+      onTimezoneEdited: sinon.stub(),
+      onNotificationsEdited: sinon.stub(),
+    };
+    const bridge = {
+      handleLocaleEdited: sinon.stub(),
+      handleLabsEdited: sinon.stub(),
+      handleTimezoneEdited: sinon.stub(),
+    };
+    const lastSeenAtUpdater = { handleMemberComment: sinon.stub().resolves() };
+    const membersApi = { handleEmailSuppressed: sinon.stub().resolves() };
+    const stripe = { handleStripeSettingEdited: sinon.stub() };
+    const emailService = { handleLocaleEdited: sinon.stub() };
+    const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
+    const activitypub = { configureActivityPub: sinon.stub() };
+
+    registerInInitCore({ eventBus, i18n, modelListeners });
+    registerInInitDynamicRouting({ eventBus, bridge });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      membersApi,
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe,
+      emailService,
+      memberWelcomeEmails,
+    });
+    registerInInitBackgroundServices({ eventBus, activitypub });
+
+    const localePayload = makeSettingPayload('locale', 'fr');
+    const timezonePayload = makeSettingPayload('timezone', 'Europe/Paris');
+    const notificationsPayload = makeSettingPayload('notifications', '[]');
+    const labsPayload = makeSettingPayload('labs', '{}');
+    const stripePayload = makeSettingPayload('stripe_secret_key', 'sk_test_123');
+    const socialWebPayload = makeSettingPayload('social_web', true);
+    const isPrivatePayload = makeSettingPayload('is_private', true);
+    const unrelatedPayload = makeSettingPayload('title', 'No-op');
+
+    for (const payload of [
+      localePayload,
+      timezonePayload,
+      notificationsPayload,
+      labsPayload,
+      stripePayload,
+      socialWebPayload,
+      isPrivatePayload,
+      unrelatedPayload,
+    ]) {
+      eventBus.emit(SettingsEditedEvent, payload);
+    }
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(i18n.handleLocaleEdited, sinon.match.same(localePayload));
+    sinon.assert.calledOnceWithExactly(bridge.handleLocaleEdited, sinon.match.same(localePayload));
+    sinon.assert.calledOnceWithExactly(
+      emailService.handleLocaleEdited,
+      sinon.match.same(localePayload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      memberWelcomeEmails.handleLocaleEdited,
+      sinon.match.same(localePayload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      modelListeners.onTimezoneEdited,
+      sinon.match.same(timezonePayload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      bridge.handleTimezoneEdited,
+      sinon.match.same(timezonePayload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      modelListeners.onNotificationsEdited,
+      sinon.match.same(notificationsPayload),
+    );
+    sinon.assert.calledOnce(bridge.handleLabsEdited);
+    sinon.assert.calledOnce(stripe.handleStripeSettingEdited);
+    sinon.assert.calledThrice(activitypub.configureActivityPub);
+  });
+
+  it('recomputes dependent calculated fields synchronously before later SettingsEditedEvent subscribers run', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const cache = new CacheManager({ publicSettings });
+    cache.init(
+      {
+        models: [
+          {
+            get: () => 'members_signup_access',
+            toJSON: () => ({ key: 'members_signup_access', value: 'all', type: 'string' }),
+          },
+        ],
+      },
+      [
+        {
+          key: 'members_enabled',
+          dependents: ['members_signup_access'],
+          getSetting: () => ({
+            key: 'members_enabled',
+            type: 'boolean',
+            value: cache.get('members_signup_access') !== 'none',
+          }),
+        },
+      ],
+      new MemoryCache(),
+      {},
+    );
+
+    const observedInSubscriber: Array<{ signup: unknown; enabled: unknown }> = [];
+    registerInInitCoreSettings({ eventBus, settingsCache: cache });
+    eventBus.register(SettingsEditedEvent, {
+      afterCommit: [
+        forSettingKey('members_signup_access', () => {
+          observedInSubscriber.push({
+            signup: cache.get('members_signup_access'),
+            enabled: cache.get('members_enabled'),
+          });
+        }),
+      ],
+    });
+
+    assert.equal(cache.get('members_enabled'), true);
+    eventBus.emit(SettingsEditedEvent, makeSettingPayload('members_signup_access', 'none'));
+    await eventBus.forTests().allSettled();
+
+    assert.deepEqual(observedInSubscriber, [{ signup: 'none', enabled: false }]);
   });
 
   it('registers MemberCommentEvent and forwards the original payload to lastSeenAtUpdater', async function () {
@@ -104,6 +292,9 @@ describe('register-event-subscribers', function () {
       lastSeenAtUpdater,
       membersApi,
       recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
     });
 
     const payload: MemberCommentEventPayload = {
@@ -139,6 +330,9 @@ describe('register-event-subscribers', function () {
       lastSeenAtUpdater,
       membersApi,
       recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
     });
 
     const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
@@ -186,7 +380,15 @@ describe('register-event-subscribers', function () {
     };
     const recordSegmentChanges = sinon.stub().resolves();
 
-    registerInInitServices({ eventBus, lastSeenAtUpdater, membersApi, recordSegmentChanges });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      membersApi,
+      recordSegmentChanges,
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+    });
 
     const baseSegment = {
       id: SegmentId.parse('segment-1'),
@@ -263,7 +465,15 @@ describe('register-event-subscribers', function () {
     };
     const recordSegmentChanges = sinon.stub().rejects(failure);
 
-    registerInInitServices({ eventBus, lastSeenAtUpdater, membersApi, recordSegmentChanges });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      membersApi,
+      recordSegmentChanges,
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+    });
 
     const afterCommitSpy = sinon.stub();
     eventBus.register(SegmentAddedEvent, { afterCommit: [afterCommitSpy] });
@@ -309,6 +519,17 @@ describe('register-event-subscribers', function () {
     const settingsCache = {
       handleSettingAdded: sinon.stub(),
       handleSettingDeleted: sinon.stub(),
+      handleSettingEdited: sinon.stub(),
+    };
+    const i18n = { handleLocaleEdited: sinon.stub() };
+    const modelListeners = {
+      onTimezoneEdited: sinon.stub(),
+      onNotificationsEdited: sinon.stub(),
+    };
+    const bridge = {
+      handleLocaleEdited: sinon.stub(),
+      handleLabsEdited: sinon.stub(),
+      handleTimezoneEdited: sinon.stub(),
     };
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
@@ -316,17 +537,26 @@ describe('register-event-subscribers', function () {
     const membersApi = {
       handleEmailSuppressed: sinon.stub().resolves(),
     };
+    const stripe = { handleStripeSettingEdited: sinon.stub() };
+    const emailService = { handleLocaleEdited: sinon.stub() };
+    const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
+    const activitypub = { configureActivityPub: sinon.stub() };
 
-    // Call every boot registration phase here as slices add them (e.g.
-    // registerInInitCore / registerInInitBackgroundServices), or the
+    // Call every boot registration phase here as slices add them, or the
     // completeness check below will flag their events as unregistered.
     registerInInitCoreSettings({ eventBus, settingsCache });
+    registerInInitCore({ eventBus, i18n, modelListeners });
+    registerInInitDynamicRouting({ eventBus, bridge });
     registerInInitServices({
       eventBus,
       lastSeenAtUpdater,
       membersApi,
       recordSegmentChanges: sinon.stub().resolves(),
+      stripe,
+      emailService,
+      memberWelcomeEmails,
     });
+    registerInInitBackgroundServices({ eventBus, activitypub });
 
     const registeredNames = new Set<string>();
     for (const call of registerSpy.getCalls()) {

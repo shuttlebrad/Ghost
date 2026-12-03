@@ -17,10 +17,10 @@ type TimezoneSetting = {
   _previousAttributes: { value: string };
 };
 
-type TimezoneHandler = (
-  setting: TimezoneSetting,
-  options?: { importing?: boolean },
-) => Promise<void> | void;
+type TimezoneEditedEvent = {
+  model: TimezoneSetting;
+  options?: { importing?: boolean };
+};
 
 function createScheduledPost(id: string, publishedAt: string) {
   const attributes: PostAttributes = {
@@ -40,16 +40,8 @@ function createScheduledPost(id: string, publishedAt: string) {
   };
 }
 
-function timezoneEditedHandler(): TimezoneHandler {
-  const handlers = new Map<string, TimezoneHandler>();
-  listeners.registerListeners({
-    on: (eventName: string, handler: TimezoneHandler) => {
-      handlers.set(eventName, handler);
-    },
-  });
-  const handler = handlers.get('settings.timezone.edited');
-  assert.ok(handler);
-  return handler;
+function timezoneEditedHandler(): (payload: TimezoneEditedEvent) => Promise<void> | void {
+  return (payload) => listeners.onTimezoneEdited(payload);
 }
 
 function stubPostOperations(posts: ReturnType<typeof createScheduledPost>[]) {
@@ -126,8 +118,10 @@ describe('base model listeners', function () {
         stubPostOperations([post]);
 
       await timezoneEditedHandler()({
-        attributes: { value: fixture.newTimezone },
-        _previousAttributes: { value: fixture.previousTimezone },
+        model: {
+          attributes: { value: fixture.newTimezone },
+          _previousAttributes: { value: fixture.previousTimezone },
+        },
       });
 
       assert.equal(post.attributes.status, 'scheduled');
@@ -158,8 +152,10 @@ describe('base model listeners', function () {
     const { editPostStub } = stubPostOperations([tooSoon, boundary]);
 
     await timezoneEditedHandler()({
-      attributes: { value: 'Asia/Seoul' },
-      _previousAttributes: { value: 'Etc/UTC' },
+      model: {
+        attributes: { value: 'Asia/Seoul' },
+        _previousAttributes: { value: 'Etc/UTC' },
+      },
     });
 
     assert.equal(tooSoon.attributes.status, 'draft');
@@ -173,8 +169,10 @@ describe('base model listeners', function () {
     const { transactionStub } = stubPostOperations([]);
 
     await timezoneEditedHandler()({
-      attributes: { value: 'Etc/UTC' },
-      _previousAttributes: { value: 'Etc/UTC' },
+      model: {
+        attributes: { value: 'Etc/UTC' },
+        _previousAttributes: { value: 'Etc/UTC' },
+      },
     });
 
     sinon.assert.notCalled(transactionStub);
@@ -183,13 +181,13 @@ describe('base model listeners', function () {
   it('does nothing during an import', async function () {
     const { transactionStub } = stubPostOperations([]);
 
-    await timezoneEditedHandler()(
-      {
+    await timezoneEditedHandler()({
+      model: {
         attributes: { value: 'America/New_York' },
         _previousAttributes: { value: 'Etc/UTC' },
       },
-      { importing: true },
-    );
+      options: { importing: true },
+    });
 
     sinon.assert.notCalled(transactionStub);
   });
@@ -198,8 +196,10 @@ describe('base model listeners', function () {
     const { transactionStub, findScheduledPostsStub, editPostStub } = stubPostOperations([]);
 
     await timezoneEditedHandler()({
-      attributes: { value: 'America/New_York' },
-      _previousAttributes: { value: 'Etc/UTC' },
+      model: {
+        attributes: { value: 'America/New_York' },
+        _previousAttributes: { value: 'Etc/UTC' },
+      },
     });
 
     sinon.assert.calledOnce(transactionStub);
@@ -213,14 +213,18 @@ describe('base model listeners', function () {
     const timezoneEdited = timezoneEditedHandler();
 
     await timezoneEdited({
-      attributes: { value: 'America/New_York' },
-      _previousAttributes: { value: 'Etc/UTC' },
+      model: {
+        attributes: { value: 'America/New_York' },
+        _previousAttributes: { value: 'Etc/UTC' },
+      },
     });
     assert.equal(post.attributes.published_at.toISOString(), '2027-01-15T15:00:00.000Z');
 
     await timezoneEdited({
-      attributes: { value: 'Etc/UTC' },
-      _previousAttributes: { value: 'America/New_York' },
+      model: {
+        attributes: { value: 'Etc/UTC' },
+        _previousAttributes: { value: 'America/New_York' },
+      },
     });
     assert.equal(post.attributes.published_at.toISOString(), '2027-01-15T10:00:00.000Z');
     sinon.assert.calledTwice(editPostStub);

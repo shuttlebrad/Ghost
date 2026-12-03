@@ -179,7 +179,6 @@ const Settings = ghostBookshelf.Model.extend(
       const result = ghostBookshelf.Model.prototype.onUpdated.apply(this, arguments);
 
       model.emitChange('edited', options);
-      model.emitChange(model.attributes.key + '.' + 'edited', options);
 
       return result;
     },

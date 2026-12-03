@@ -43,3 +43,30 @@ export const SettingsDeletedEvent = defineEvent({
 });
 
 export type SettingsDeletedEventPayload = EventPayload<typeof SettingsDeletedEvent>;
+
+export const SettingsEditedEvent = defineEvent({
+  name: 'settings.edited',
+  schema: settingsEventPayloadSchema,
+});
+
+export type SettingsEditedEventPayload = EventPayload<typeof SettingsEditedEvent>;
+
+export function forSettingKey(
+  keyOrKeys: SettingKey | readonly SettingKey[],
+  handler: (payload: SettingsEditedEventPayload) => Promise<unknown> | void,
+): (payload: SettingsEditedEventPayload) => Promise<void> | void {
+  if (typeof keyOrKeys === 'string') {
+    return (payload) => {
+      if (payload.key === keyOrKeys) {
+        return handler(payload) as Promise<void> | void;
+      }
+    };
+  }
+
+  const keySet = new Set<SettingKey>(keyOrKeys);
+  return (payload) => {
+    if (keySet.has(payload.key)) {
+      return handler(payload) as Promise<void> | void;
+    }
+  };
+}

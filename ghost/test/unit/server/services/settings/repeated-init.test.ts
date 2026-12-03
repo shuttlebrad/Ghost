@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { EventBus } from '#support/events';
+import {
+  registerInInitCoreSettings,
+  type SettingsCacheEventHandlers,
+} from '../../../../../core/register-event-subscribers';
+import {
+  SettingsEditedEvent,
+  type SettingsEditedEventPayload,
+} from '../../../../../core/server/models/events/settings-events';
 
 const config = require('../../../../../core/shared/config');
-const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
 const { limitService } = require('../../../../../core/server/services/limits');
@@ -27,15 +35,16 @@ const modulePaths = [
 require(settingsPath);
 
 type Rows = Record<string, string | boolean>;
-type Listener = (...args: unknown[]) => void;
 
 describe('Settings repeated initialization', function () {
   const sandbox = sinon.createSandbox();
   let previousModules: Map<string, NodeModule | undefined>;
-  let previousListeners: Map<string | symbol, Listener[]>;
   let settings: { init(): Promise<void>; reset(): void };
   // Consumers retain these references, so every assertion reads through them.
-  let cache: { get(key: string): unknown };
+  let cache: {
+    get(key: string): unknown;
+    set(key: string, value: unknown): void;
+  } & SettingsCacheEventHandlers;
   let helpers: { isMembersInviteOnly(): boolean; allowSelfSignup(): boolean };
   let rows: Rows;
   let overrides: Rows;
@@ -45,9 +54,6 @@ describe('Settings repeated initialization', function () {
 
   beforeEach(function () {
     previousModules = new Map(modulePaths.map((path) => [path, require.cache[path]]));
-    previousListeners = new Map(
-      events.eventNames().map((name: string | symbol) => [name, events.rawListeners(name)]),
-    );
     for (const path of modulePaths) {
       delete require.cache[path];
     }
@@ -75,17 +81,7 @@ describe('Settings repeated initialization', function () {
   });
 
   afterEach(function () {
-    // Cleanup only: a leaked listener fails the listener test, not whichever
-    // test happens to run first.
     settings.reset();
-    for (const name of events.eventNames()) {
-      const previous = previousListeners.get(name) || [];
-      for (const listener of events.rawListeners(name)) {
-        if (!previous.includes(listener)) {
-          events.removeListener(name, listener);
-        }
-      }
-    }
     sandbox.restore();
     for (const [path, previous] of previousModules) {
       delete require.cache[path];
@@ -164,28 +160,35 @@ describe('Settings repeated initialization', function () {
     assert.equal(cache.get('description'), undefined);
   });
 
-  it('does not add event listeners on repeated init', async function () {
+  it('does not multiply calculated field updates on repeated init', async function () {
+    const eventBus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+    });
+    registerInInitCoreSettings({ eventBus, settingsCache: cache });
+
     rows = { members_signup_access: 'all' };
     await settings.init();
-    const counts = new Map(
-      events.eventNames().map((name: string | symbol) => [name, events.listenerCount(name)]),
-    );
-    // Guard against a vacuous pass: init must have subscribed to something.
-    assert.ok(
-      events.listenerCount('settings.edited') >
-        (previousListeners.get('settings.edited') || []).length,
-    );
-    assert.ok(events.listenerCount('settings.members_signup_access.edited') > 0);
-
     await settings.init();
     await settings.init();
 
-    assert.deepEqual(
-      new Map(
-        events.eventNames().map((name: string | symbol) => [name, events.listenerCount(name)]),
-      ),
-      counts,
-    );
+    const setSpy = sinon.spy(cache, 'set');
+    const editedPayload: SettingsEditedEventPayload = {
+      key: 'members_signup_access',
+      model: {
+        attributes: { key: 'members_signup_access', value: 'invite' },
+        _previousAttributes: { key: 'members_signup_access', value: 'all' },
+        get: (k: string) => (k === 'key' ? 'members_signup_access' : 'invite'),
+        previous: () => 'all',
+        toJSON: () => ({ key: 'members_signup_access', value: 'invite', type: 'string' }),
+      },
+      options: {},
+    };
+    eventBus.emit(SettingsEditedEvent, editedPayload);
+
+    assert.equal(helpers.isMembersInviteOnly(), true);
+    // 1 raw setting write + 4 dependent calculated fields (members_enabled, members_invite_only, allow_self_signup, paid_members_enabled).
+    sinon.assert.callCount(setSpy, 5);
   });
 
   it('keeps the previous cache when the database read fails, and refreshes on retry', async function () {

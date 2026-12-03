@@ -7,7 +7,6 @@ const sentry = require('../../../shared/sentry');
 const membersService = require('../members');
 const config = require('../../../shared/config');
 const urlUtils = require('../../../shared/url-utils').default;
-const events = require('../../lib/common/events');
 const models = require('../../models');
 const { WebhookStore } = require('./webhook-store');
 const { PendingCheckoutRepository } = require('./pending-checkouts/repository');
@@ -72,18 +71,9 @@ module.exports = new StripeService({
   pendingCheckouts: new PendingCheckoutRepository({ db, logging, tracking }),
 });
 
-function stripeSettingsChanged(model) {
-  if (
-    [
-      'stripe_publishable_key',
-      'stripe_secret_key',
-      'stripe_connect_publishable_key',
-      'stripe_connect_secret_key',
-    ].includes(model.get('key'))
-  ) {
-    debouncedConfigureApi();
-  }
-}
+module.exports.handleStripeSettingEdited = function handleStripeSettingEdited() {
+  debouncedConfigureApi();
+};
 
 module.exports.init = async function init() {
   try {
@@ -94,8 +84,4 @@ module.exports.init = async function init() {
   } catch (err) {
     logging.error(err);
   }
-
-  events
-    .removeListener('settings.edited', stripeSettingsChanged)
-    .on('settings.edited', stripeSettingsChanged);
 };

@@ -8,19 +8,24 @@ function createRoutingHarness(frontend: boolean) {
   const routerManager = { init: sinon.stub() };
   const urlService = {};
   const bridge = { init: sinon.stub() };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
+  const registerInInitDynamicRouting = sinon.stub();
   // Exercise the production orchestration without booting unrelated services.
   const initDynamicRouting = loadBootFunction('initDynamicRouting', {
     './frontend/services/routing': { routerManager },
     './server/services/route-settings': { service: { start } },
     './server/services/url': urlService,
     './bridge': bridge,
+    './register-event-subscribers': { registerInInitDynamicRouting },
   });
   return {
-    init: (): Promise<void> => initDynamicRouting({ frontend }),
+    init: (): Promise<void> => initDynamicRouting({ frontend, eventBus }),
     start,
     routerManager,
     urlService,
     bridge,
+    eventBus,
+    registerInInitDynamicRouting,
   };
 }
 
@@ -39,6 +44,11 @@ for (const frontend of [false, true]) {
         // Drain runnable continuations while route-settings remains pending.
         await setImmediate();
         sinon.assert.calledOnce(boot.bridge.init);
+        sinon.assert.calledOnceWithExactly(boot.registerInInitDynamicRouting, {
+          eventBus: sinon.match.same(boot.eventBus),
+          bridge: sinon.match.same(boot.bridge),
+        });
+        sinon.assert.callOrder(boot.bridge.init, boot.registerInInitDynamicRouting, boot.start);
         sinon.assert.calledOnce(boot.start);
         const [dependencies] = boot.start.firstCall.args;
         assert.equal(dependencies.routerManager, boot.routerManager);

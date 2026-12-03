@@ -1,8 +1,6 @@
 const assert = require('node:assert/strict');
-const { EventEmitter } = require('node:events');
 const sinon = require('sinon');
 const _ = require('lodash');
-const events = require('../../../core/server/lib/common/events');
 
 // Testing  the Private API
 const CacheManager = require('../../../core/shared/settings-cache/cache-manager');
@@ -14,7 +12,7 @@ function createCacheManager(settingsOverrides = {}) {
   const cache = new CacheManager({
     publicSettings,
   });
-  cache.init(events, {}, [], cacheStore, settingsOverrides);
+  cache.init({}, [], cacheStore, settingsOverrides);
   return cache;
 }
 
@@ -202,76 +200,117 @@ describe('settings cache', function () {
     assert.deepEqual(cache.getPublic(), values);
   });
 
-  it('.reset() and .init() do not double up events', function () {
+  it('.reset() and .init() do not double up calculated field updates', function () {
     const setSpy = sinon.spy(cache, 'set');
+    const getSettingStub = sinon.stub().callsFake(() => ({
+      value: `computed:${cache.get('dependent_key')}`,
+    }));
 
     const settingsCollection = {
       models: [
         {
-          get: () => 'key1',
+          get: () => 'dependent_key',
           toJSON: () => ({ value: 'init value' }),
         },
       ],
     };
+    const calculatedFields = [
+      {
+        key: 'calculated_key',
+        dependents: ['dependent_key'],
+        getSetting: getSettingStub,
+      },
+    ];
 
-    const cacheStore = new InMemoryCache();
-    cache.init(events, settingsCollection, [], cacheStore);
-    assert.equal(cache.get('key1'), 'init value');
-
-    // check handler only called once on settings.edit
-    sinon.assert.calledOnce(setSpy);
-    events.emit('settings.edited', {
-      get: () => 'key1',
-      toJSON: () => ({ value: 'first edit' }),
-    });
+    cache.init(settingsCollection, calculatedFields, new InMemoryCache());
+    assert.equal(cache.get('dependent_key'), 'init value');
+    assert.equal(cache.get('calculated_key'), 'computed:init value');
+    sinon.assert.calledOnce(getSettingStub);
     sinon.assert.calledTwice(setSpy);
-    assert.equal(cache.get('key1'), 'first edit');
 
-    // init does a reset by default
-    const cacheStoreForReset = new InMemoryCache();
-    cache.init(events, settingsCollection, [], cacheStoreForReset);
-    sinon.assert.calledThrice(setSpy);
-    assert.equal(cache.get('key1'), 'init value');
-
-    // edit again, check event only fired once
-    events.emit('settings.edited', {
-      get: () => 'key1',
-      toJSON: () => ({ value: 'second edit' }),
+    cache.handleSettingEdited({
+      key: 'dependent_key',
+      model: {
+        get: () => 'dependent_key',
+        toJSON: () => ({ value: 'first edit' }),
+      },
     });
-    sinon.assert.callCount(setSpy, 4);
-    assert.equal(cache.get('key1'), 'second edit');
+    assert.equal(cache.get('dependent_key'), 'first edit');
+    assert.equal(cache.get('calculated_key'), 'computed:first edit');
+    sinon.assert.calledTwice(getSettingStub);
+
+    // init does a reset and recomputes without duplicating handlers
+    cache.init(settingsCollection, calculatedFields, new InMemoryCache());
+    assert.equal(cache.get('dependent_key'), 'init value');
+    assert.equal(cache.get('calculated_key'), 'computed:init value');
+    sinon.assert.calledThrice(getSettingStub);
+
+    cache.handleSettingEdited({
+      key: 'dependent_key',
+      model: {
+        get: () => 'dependent_key',
+        toJSON: () => ({ value: 'second edit' }),
+      },
+    });
+    assert.equal(cache.get('calculated_key'), 'computed:second edit');
+    sinon.assert.callCount(getSettingStub, 4);
   });
 
-  it('.reset() removes calculated field listeners and handlers', function () {
-    const localEvents = new EventEmitter();
+  it('handleSettingEdited updates raw entry and only dependent calculated fields synchronously, ignoring events after reset()', function () {
     const localCache = new CacheManager({
       publicSettings,
     });
-    const settingsCollection = {
-      models: [],
+    const dependentField = {
+      key: 'dependent_calc',
+      dependents: ['title'],
+      getSetting: sinon.stub().callsFake(() => ({ value: `calc:${localCache.get('title')}` })),
     };
-    const createCalculatedField = (value) => ({
-      key: 'calculated_key',
-      dependents: ['dependent_key'],
-      getSetting: () => ({ value }),
+    const unrelatedField = {
+      key: 'unrelated_calc',
+      dependents: ['locale'],
+      getSetting: sinon.stub().returns({ value: 'unrelated' }),
+    };
+
+    localCache.init(
+      {
+        models: [
+          {
+            get: () => 'title',
+            toJSON: () => ({ value: 'Before' }),
+          },
+        ],
+      },
+      [dependentField, unrelatedField],
+      new InMemoryCache(),
+    );
+
+    sinon.assert.calledOnce(dependentField.getSetting);
+    sinon.assert.calledOnce(unrelatedField.getSetting);
+
+    localCache.handleSettingEdited({
+      key: 'title',
+      model: {
+        get: () => 'title',
+        toJSON: () => ({ value: 'After' }),
+      },
     });
 
-    for (let i = 0; i < 5; i += 1) {
-      localCache.init(
-        localEvents,
-        settingsCollection,
-        [createCalculatedField(i)],
-        new InMemoryCache(),
-      );
+    assert.equal(localCache.get('title'), 'After');
+    assert.equal(localCache.get('dependent_calc'), 'calc:After');
+    sinon.assert.calledTwice(dependentField.getSetting);
+    sinon.assert.calledOnce(unrelatedField.getSetting);
 
-      assert.equal(localEvents.listenerCount('settings.dependent_key.edited'), 1);
-      assert.equal(localCache._calculatedFieldHandlers.size, 1);
-    }
+    localCache.reset();
+    localCache.handleSettingEdited({
+      key: 'title',
+      model: {
+        get: () => 'title',
+        toJSON: () => ({ value: 'Ignored' }),
+      },
+    });
 
-    localCache.reset(localEvents);
-
-    assert.equal(localEvents.listenerCount('settings.dependent_key.edited'), 0);
-    assert.equal(localCache._calculatedFieldHandlers.size, 0);
+    assert.equal(localCache.get('title'), undefined);
+    sinon.assert.calledTwice(dependentField.getSetting);
   });
 
   it('handleSettingAdded updates cache when active and ignores events after reset()', function () {
@@ -283,7 +322,7 @@ describe('settings cache', function () {
     });
     assert.equal(cache.get('key1'), 'added value');
 
-    cache.reset(events);
+    cache.reset();
     cache.handleSettingAdded({
       model: {
         get: () => 'key2',
@@ -302,7 +341,7 @@ describe('settings cache', function () {
     });
     assert.equal(cache.get('key1'), 'deleted snapshot');
 
-    cache.reset(events);
+    cache.reset();
     cache.handleSettingDeleted({
       model: {
         get: () => 'key2',

@@ -28,10 +28,13 @@ same package exports.
 | `async`  | `promisePool()`, `validateMaxConcurrency()` |
 | `events` | `defineEvent()`, `opaque()`, `EventBus`     |
 
-`defineEvent({ name, schema })` creates a frozen event definition, `opaque<T>()`
-marks non-plain fields for compile-time rejection on serializable routes, and
-`EventBus` delivers validated payloads synchronously or via an injected
-`afterCommit` handler.
+`defineEvent({ name, schema, transactional })` creates a frozen event definition,
+`opaque<T>()` marks non-plain fields for compile-time rejection on serializable
+routes, and `EventBus` delivers validated payloads through phase-keyed
+subscriptions registered via `register(event, { inTransaction, afterCommit })`:
+`emit` delivers synchronously or via an injected `afterCommit` handler, while
+`emitInTransaction` sequentially awaits `inTransaction` handlers before
+scheduling `afterCommit`.
 
 `promisePool(tasks, maxConcurrency)` runs promise-returning tasks with at most
 `maxConcurrency` running at once and resolves with nothing once all have

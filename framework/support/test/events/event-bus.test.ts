@@ -551,4 +551,429 @@ describe('EventBus', function () {
     bus.emit(CopyB, { value: 'across-copies' });
     assert.deepEqual(seen, ['across-copies']);
   });
+
+  describe('inTransaction delivery', function () {
+    const TxEvent = defineEvent({
+      name: 'test.tx-happened',
+      transactional: true,
+      schema: z.object({
+        id: z.string(),
+        count: z.number(),
+      }),
+    });
+
+    it('awaits inTransaction handlers sequentially with (trx, context, payload) then schedules afterCommit on outermost commit', async function () {
+      const { bus, loggerError, loggerWarn, afterCommit } = createBus();
+      const trace: string[] = [];
+      const firstGate = createDeferred<void>();
+      const secondGate = createDeferred<void>();
+      const afterGate = createDeferred<void>();
+
+      const outerTx = createDeferred<void>();
+      const savepointTx = createDeferred<void>();
+      const transacting: EventBusTransaction = {
+        executionPromise: savepointTx.promise,
+        parentTransaction: { executionPromise: outerTx.promise },
+      };
+      const context = { internal: true };
+      const payload = { id: 'tx-1', count: 42 };
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          async (trx, ctx, event) => {
+            assert.equal(trx, transacting);
+            assert.equal(ctx, context);
+            assert.equal(event, payload);
+            trace.push('inTx-1:start');
+            await firstGate.promise;
+            trace.push('inTx-1:end');
+          },
+          (trx, ctx, event) => {
+            assert.equal(trx, transacting);
+            assert.equal(ctx, context);
+            assert.equal(event, payload);
+            trace.push('inTx-2:sync');
+          },
+          async (_trx, _ctx, event) => {
+            trace.push(`inTx-3:start:${event.id}`);
+            await secondGate.promise;
+            trace.push('inTx-3:end');
+          },
+        ],
+        afterCommit: [
+          async (event) => {
+            assert.equal(event, payload);
+            trace.push(`afterCommit:start:${event.id}`);
+            await afterGate.promise;
+            trace.push('afterCommit:end');
+          },
+        ],
+      });
+
+      // Second registration appends after the first and receives undefined when context is omitted.
+      bus.register(TxEvent, { inTransaction: [] });
+      bus.register(TxEvent, {
+        inTransaction: [
+          (_trx, ctx) => {
+            trace.push(`inTx-4:ctx=${String(ctx)}`);
+          },
+        ],
+      });
+
+      let emitResolved = false;
+      const emitPromise = bus
+        .emitInTransaction(TxEvent, payload, { transacting, context })
+        .then(() => {
+          emitResolved = true;
+        });
+
+      // Handler 2 must not start until handler 1 resolves.
+      await Promise.resolve();
+      assert.deepEqual(trace, ['inTx-1:start']);
+      assert.equal(afterCommit.mock.calls.length, 0);
+      assert.equal(emitResolved, false);
+
+      // Concurrently calling allSettled() while inTransaction is in flight must wait for commit too.
+      let settled = false;
+      const settledPromise = bus
+        .forTests()
+        .allSettled()
+        .then(() => {
+          settled = true;
+        });
+
+      firstGate.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.deepEqual(trace, ['inTx-1:start', 'inTx-1:end', 'inTx-2:sync', 'inTx-3:start:tx-1']);
+      assert.equal(afterCommit.mock.calls.length, 0);
+
+      secondGate.resolve();
+      await emitPromise;
+      assert.equal(emitResolved, true);
+      assert.deepEqual(trace, [
+        'inTx-1:start',
+        'inTx-1:end',
+        'inTx-2:sync',
+        'inTx-3:start:tx-1',
+        'inTx-3:end',
+        'inTx-4:ctx=[object Object]',
+      ]);
+      assert.equal(afterCommit.mock.calls.length, 1);
+      assert.equal(settled, false);
+
+      // Savepoint release alone must not trigger afterCommit.
+      savepointTx.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(settled, false);
+
+      outerTx.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.deepEqual(trace, [
+        'inTx-1:start',
+        'inTx-1:end',
+        'inTx-2:sync',
+        'inTx-3:start:tx-1',
+        'inTx-3:end',
+        'inTx-4:ctx=[object Object]',
+        'afterCommit:start:tx-1',
+      ]);
+      assert.equal(settled, false);
+
+      afterGate.resolve();
+      await settledPromise;
+      assert.equal(settled, true);
+      assert.deepEqual(trace, [
+        'inTx-1:start',
+        'inTx-1:end',
+        'inTx-2:sync',
+        'inTx-3:start:tx-1',
+        'inTx-3:end',
+        'inTx-4:ctx=[object Object]',
+        'afterCommit:start:tx-1',
+        'afterCommit:end',
+      ]);
+      assert.equal(loggerError.mock.calls.length, 0);
+      assert.equal(loggerWarn.mock.calls.length, 0);
+
+      // Context omitted -> handlers receive undefined; rollback drops afterCommit.
+      bus.clearSubscribers();
+      let seenUndefinedCtx: unknown = 'sentinel';
+      const afterRollbackSpy = vi.fn();
+      bus.register(TxEvent, {
+        inTransaction: [
+          (_trx, ctx) => {
+            seenUndefinedCtx = ctx;
+          },
+        ],
+        afterCommit: [afterRollbackSpy],
+      });
+
+      const rollbackTx = createDeferred<void>();
+      const rollbackErr = new Error('outer-tx-rollback');
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: 'tx-rollback', count: 2 },
+        { transacting: { executionPromise: rollbackTx.promise } },
+      );
+      assert.equal(seenUndefinedCtx, undefined);
+
+      rollbackTx.reject(rollbackErr);
+      await bus.forTests().allSettled();
+      assert.equal(afterRollbackSpy.mock.calls.length, 0);
+      assert.equal(loggerError.mock.calls.length, 1);
+      assert.equal(loggerError.mock.calls[0]?.[1], rollbackErr);
+    });
+
+    it('propagates sync throws and async rejections from inTransaction handlers, halts remaining handlers, skips afterCommit, and keeps settle tracking clean', async function () {
+      const { bus, loggerError, afterCommit } = createBus();
+      const trace: string[] = [];
+      const syncErr = new Error('inTx sync boom');
+      const asyncErr = new Error('inTx async boom');
+      const transacting: EventBusTransaction = { executionPromise: Promise.resolve() };
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          () => {
+            trace.push('h1');
+            throw syncErr;
+          },
+          () => {
+            trace.push('h2-unreached');
+          },
+        ],
+        afterCommit: [
+          () => {
+            trace.push('afterCommit-unreached');
+          },
+        ],
+      });
+
+      await assert.rejects(
+        () => bus.emitInTransaction(TxEvent, { id: 'sync-fail', count: 1 }, { transacting }),
+        (err) => err === syncErr,
+      );
+      assert.deepEqual(trace, ['h1']);
+      assert.equal(afterCommit.mock.calls.length, 0);
+      assert.equal(loggerError.mock.calls.length, 0);
+      await bus.forTests().allSettled();
+
+      bus.clearSubscribers();
+      trace.length = 0;
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          () => {
+            trace.push('h1');
+          },
+          async () => {
+            trace.push('h2-start');
+            await Promise.resolve();
+            throw asyncErr;
+          },
+          () => {
+            trace.push('h3-unreached');
+          },
+        ],
+        afterCommit: [
+          () => {
+            trace.push('afterCommit-unreached');
+          },
+        ],
+      });
+
+      await assert.rejects(
+        () => bus.emitInTransaction(TxEvent, { id: 'async-fail', count: 2 }, { transacting }),
+        (err) => err === asyncErr,
+      );
+      assert.deepEqual(trace, ['h1', 'h2-start']);
+      assert.equal(afterCommit.mock.calls.length, 0);
+      assert.equal(loggerError.mock.calls.length, 0);
+      await bus.forTests().allSettled();
+    });
+
+    it('succeeds cleanly with zero inTransaction handlers and validates payload once in emitInTransaction', async function () {
+      const { bus, loggerWarn, loggerError, afterCommit } = createBus();
+      const transacting: EventBusTransaction = { executionPromise: Promise.resolve() };
+
+      // No subscribers registered at all.
+      await bus.emitInTransaction(TxEvent, { id: 'no-subs', count: 0 }, { transacting });
+      await bus.forTests().allSettled();
+
+      const receivedInTx: unknown[] = [];
+      const receivedAfterCommit: unknown[] = [];
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          (_trx, _ctx, payload) => {
+            receivedInTx.push(payload);
+          },
+        ],
+        afterCommit: [
+          (payload) => {
+            receivedAfterCommit.push(payload);
+          },
+        ],
+      });
+
+      const invalidWithExtra = {
+        id: 123,
+        count: 'bad',
+        extra: 'preserved',
+      } as unknown as { id: string; count: number };
+
+      await bus.emitInTransaction(TxEvent, invalidWithExtra, { transacting });
+      await bus.forTests().allSettled();
+
+      // Single validation warning across both phases, delivering the exact original reference.
+      assert.equal(loggerWarn.mock.calls.length, 1);
+      assert.equal(loggerError.mock.calls.length, 0);
+      assert.equal(receivedInTx[0], invalidWithExtra);
+      assert.equal(receivedAfterCommit[0], invalidWithExtra);
+
+      // Strict mode rejects before running inTransaction or scheduling afterCommit.
+      bus.forTests().setThrowOnValidationError(true);
+      await assert.rejects(
+        () => bus.emitInTransaction(TxEvent, invalidWithExtra, { transacting }),
+        (err) => err instanceof z.ZodError,
+      );
+      assert.equal(receivedInTx.length, 1);
+      assert.equal(afterCommit.mock.calls.length, 1);
+      await bus.forTests().allSettled();
+    });
+
+    it('skips scheduling afterCommit and logs no rollback error when no afterCommit subscribers exist', async function () {
+      const { bus, loggerError, afterCommit } = createBus();
+      const inTxSeen: string[] = [];
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          (_trx, _ctx, payload) => {
+            inTxSeen.push(payload.id);
+          },
+        ],
+      });
+
+      const emitRollback = createDeferred<void>();
+      emitRollback.promise.catch(() => {});
+      bus.emit(
+        TestEvent,
+        { id: 'emit-no-after-sub', count: 1 },
+        { transacting: { executionPromise: emitRollback.promise } },
+      );
+      emitRollback.reject(new Error('emit-rollback'));
+      await bus.forTests().allSettled();
+
+      const inTxRollback = createDeferred<void>();
+      inTxRollback.promise.catch(() => {});
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: 'tx-no-after-sub', count: 2 },
+        { transacting: { executionPromise: inTxRollback.promise } },
+      );
+      inTxRollback.reject(new Error('in-tx-rollback'));
+      await bus.forTests().allSettled();
+
+      assert.deepEqual(inTxSeen, ['tx-no-after-sub']);
+      assert.equal(afterCommit.mock.calls.length, 0);
+      assert.equal(loggerError.mock.calls.length, 0);
+    });
+
+    it('works when testHelpers is disabled and clears inTransaction handlers on clearSubscribers()', async function () {
+      const { bus } = createBus({ testHelpers: false });
+      const seen: string[] = [];
+
+      bus.register(TxEvent, {
+        inTransaction: [
+          (_trx, _ctx, payload) => {
+            seen.push(`inTx:${payload.id}`);
+          },
+        ],
+        afterCommit: [
+          (payload) => {
+            seen.push(`after:${payload.id}`);
+          },
+        ],
+      });
+
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: '1', count: 1 },
+        { transacting: { executionPromise: Promise.resolve() } },
+      );
+      await setTimeout(10);
+      assert.deepEqual(seen, ['inTx:1', 'after:1']);
+
+      bus.clearSubscribers();
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: '2', count: 2 },
+        { transacting: { executionPromise: Promise.resolve() } },
+      );
+      await setTimeout(10);
+      assert.deepEqual(seen, ['inTx:1', 'after:1']);
+    });
+
+    it('supports forTests().subscribe() for afterCommit handlers on transactional events', async function () {
+      const { bus } = createBus();
+      const seen: string[] = [];
+
+      bus.forTests().subscribe(TxEvent, (payload) => {
+        seen.push(payload.id);
+      });
+
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: 'test-sub', count: 1 },
+        { transacting: { executionPromise: Promise.resolve() } },
+      );
+      await bus.forTests().allSettled();
+      assert.deepEqual(seen, ['test-sub']);
+    });
+
+    it('throws IncorrectUsageError at runtime for invalid transactional/non-transactional combinations', async function () {
+      const { bus, afterCommit } = createBus();
+      const transacting: EventBusTransaction = { executionPromise: Promise.resolve() };
+      const untypedBus = bus as unknown as {
+        emit(event: unknown, payload: unknown, options?: unknown): void;
+        emitInTransaction(event: unknown, payload: unknown, options?: unknown): Promise<void>;
+        register(event: unknown, phases: unknown): void;
+      };
+
+      assert.throws(
+        () => untypedBus.emit(TxEvent, { id: '1', count: 1 }, { transacting }),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      await assert.rejects(
+        () => untypedBus.emitInTransaction(TestEvent, { id: '1', count: 1 }, { transacting }),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      await assert.rejects(
+        () => untypedBus.emitInTransaction(TxEvent, { id: '1', count: 1 }, {}),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      await assert.rejects(
+        () => untypedBus.emitInTransaction(TxEvent, { id: '1', count: 1 }),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      assert.throws(
+        () => untypedBus.register(TestEvent, { inTransaction: [() => {}] }),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      assert.throws(
+        () => untypedBus.register(TestEvent, { inTransaction: [] }),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+
+      assert.equal(afterCommit.mock.calls.length, 0);
+    });
+  });
 });

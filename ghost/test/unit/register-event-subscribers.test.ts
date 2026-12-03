@@ -75,6 +75,7 @@ import {
 } from '../../core/shared/events/member-comment-event';
 import type { RequestContext } from '../../core/shared/request-context';
 import { RouteRegisteredEvent } from '../../core/shared/events/route-registered-event';
+import { RoutesResetEvent } from '../../core/shared/events/routes-reset-event';
 import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
 import { SlackTestEvent } from '../../core/shared/events/slack-test-event';
 import {
@@ -894,6 +895,7 @@ describe('register-event-subscribers', function () {
         order.push('sitemap');
       }),
       handleRouteRegistered: sinon.stub(),
+      handleRoutesReset: sinon.stub(),
     };
     const tagsPublic = {
       handleSiteChanged: sinon.stub().callsFake(() => {
@@ -951,7 +953,7 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledOnceWithExactly(webhooks.handleEvent, 'site.changed');
   });
 
-  it('registers RouteRegisteredEvent in initExpressApps and forwards the payload to sitemap.handleRouteRegistered', async function () {
+  it('registers RouteRegisteredEvent and RoutesResetEvent in initExpressApps for sitemap', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
@@ -960,15 +962,18 @@ describe('register-event-subscribers', function () {
     const sitemap = {
       handleSiteChanged: sinon.stub(),
       handleRouteRegistered: sinon.stub(),
+      handleRoutesReset: sinon.stub(),
     };
 
     registerInInitExpressApps({ eventBus, sitemap });
 
     const payload = { path: '/about/', type: 'StaticRoutesRouter', id: 'sr1' };
     eventBus.emit(RouteRegisteredEvent, payload);
+    eventBus.emit(RoutesResetEvent, {});
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(sitemap.handleRouteRegistered, sinon.match.same(payload));
+    sinon.assert.calledOnce(sitemap.handleRoutesReset);
   });
 
   it('registers SlackTestEvent for slack.handleTestEvent', async function () {
@@ -1069,6 +1074,7 @@ describe('register-event-subscribers', function () {
       sitemap: {
         handleSiteChanged: sinon.stub(),
         handleRouteRegistered: sinon.stub(),
+        handleRoutesReset: sinon.stub(),
       },
     });
     registerInInitDynamicRouting({ eventBus, bridge });

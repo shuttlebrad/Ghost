@@ -8,9 +8,6 @@ const PostsMapGenerator = require('./post-map-generator');
 const UsersMapGenerator = require('./user-map-generator');
 const TagsMapGenerator = require('./tags-map-generator');
 
-// Frontend-internal routing domain events (RouteRegistered / RoutesReset)
-const { routingEvents } = require('../routing/events');
-
 // What the sitemap XML reads off each resource, beyond the columns URL
 // computation needs: lastmod dates, image nodes, and the canonical_url skip
 // rule applied by the generators.
@@ -63,17 +60,17 @@ class SiteMapManager {
     // which fires at boot and routes reload. They are recorded here so
     // every rebuild can replay them into its fresh generators.
     this._routerEntries = [];
+  }
 
-    routingEvents.on('RoutesReset', () => {
-      this.pages && this.pages.reset();
-      this.posts && this.posts.reset();
-      this.users && this.users.reset();
-      this.tags && this.tags.reset();
-      // The routers re-register right after a reset and refill the
-      // list; keeping stale entries would resurrect deleted routes.
-      this._routerEntries = [];
-      this._invalidateIndex();
-    });
+  handleRoutesReset() {
+    this.pages && this.pages.reset();
+    this.posts && this.posts.reset();
+    this.users && this.users.reset();
+    this.tags && this.tags.reset();
+    // The routers re-register right after a reset and refill the
+    // list; keeping stale entries would resurrect deleted routes.
+    this._routerEntries = [];
+    this._invalidateIndex();
   }
 
   /**

@@ -299,16 +299,18 @@ async function initExpressApps({ frontend, backend, config, eventBus }) {
 
   if (frontend) {
     // SITE + MEMBERS
-    const urlService = require('./server/services/url');
-    const frontendApp = require('./server/web/parent/frontend')({ urlService });
-    parentApp.use(vhost(config.getFrontendMountPath(), frontendApp));
-
+    // Register sitemap listeners before frontend app setup runs siteRoutes -> routerManager.init(),
+    // which emits RoutesResetEvent during boot (clearing stale entries across in-process reboots).
     const sitemapHandler = require('./frontend/services/sitemap/handler');
     const { registerInInitExpressApps } = require('./register-event-subscribers');
     registerInInitExpressApps({
       eventBus,
       sitemap: sitemapHandler.manager,
     });
+
+    const urlService = require('./server/services/url');
+    const frontendApp = require('./server/web/parent/frontend')({ urlService });
+    parentApp.use(vhost(config.getFrontendMountPath(), frontendApp));
   }
 
   debug('End: initExpressApps');

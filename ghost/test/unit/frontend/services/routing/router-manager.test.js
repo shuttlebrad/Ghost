@@ -3,10 +3,10 @@ const sinon = require('sinon');
 
 const RouterManager = require('../../../../../core/frontend/services/routing/router-manager');
 const registry = require('../../../../../core/frontend/services/routing/registry');
-const { routingEvents } = require('../../../../../core/frontend/services/routing/events');
 const {
   RouteRegisteredEvent,
 } = require('../../../../../core/shared/events/route-registered-event');
+const { RoutesResetEvent } = require('../../../../../core/shared/events/routes-reset-event');
 const { initTestEventBus } = require('../../../../utils/event-bus');
 
 // The routers RouterManager mounts unconditionally (previews, unsubscribe,
@@ -74,6 +74,7 @@ describe('services/routing/RouterManager', function () {
     let onRegistered;
     let onReset;
     let unsubscribeRegistered;
+    let unsubscribeReset;
 
     // Fails the assertion rather than throwing a TypeError when the router
     // never registered, which is the more likely regression.
@@ -95,12 +96,12 @@ describe('services/routing/RouterManager', function () {
         resetCount += 1;
       };
       unsubscribeRegistered = bus.forTests().subscribe(RouteRegisteredEvent, onRegistered);
-      routingEvents.on('RoutesReset', onReset);
+      unsubscribeReset = bus.forTests().subscribe(RoutesResetEvent, onReset);
     });
 
     afterEach(function () {
       unsubscribeRegistered();
-      routingEvents.off('RoutesReset', onReset);
+      unsubscribeReset();
     });
 
     it('emits RoutesReset once per init, before any router registers', function () {

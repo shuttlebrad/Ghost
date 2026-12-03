@@ -230,4 +230,42 @@ describe('Boot event bus wiring', function () {
       webhooks: sinon.match.same(webhooks),
     });
   });
+
+  it('registers frontend sitemap subscribers before initializing the frontend app in initExpressApps', async function () {
+    const parentApp = { use: sinon.stub() };
+    const frontendApp = {};
+    const frontendAppFactory = sinon.stub().returns(frontendApp);
+    const vhost = sinon.stub().returns('vhost-mw');
+    const sitemapManager = {
+      handleSiteChanged: sinon.stub(),
+      handleRouteRegistered: sinon.stub(),
+      handleRoutesReset: sinon.stub(),
+    };
+    const urlService = { url: 'service' };
+    const eventBus = { register: sinon.stub(), emit: sinon.stub() };
+    const registerInInitExpressApps = sinon.stub();
+    const config = {
+      getFrontendMountPath: () => '/',
+    };
+
+    const initExpressApps = loadBootFunction('initExpressApps', {
+      './server/web/parent/app': () => parentApp,
+      '@tryghost/mw-vhost': vhost,
+      './frontend/services/sitemap/handler': { manager: sitemapManager },
+      './register-event-subscribers': { registerInInitExpressApps },
+      './server/services/url': urlService,
+      './server/web/parent/frontend': frontendAppFactory,
+    });
+
+    await initExpressApps({ frontend: true, backend: false, config, eventBus });
+
+    sinon.assert.calledOnceWithExactly(registerInInitExpressApps, {
+      eventBus: sinon.match.same(eventBus),
+      sitemap: sinon.match.same(sitemapManager),
+    });
+    sinon.assert.calledOnceWithExactly(frontendAppFactory, {
+      urlService: sinon.match.same(urlService),
+    });
+    sinon.assert.callOrder(registerInInitExpressApps, frontendAppFactory);
+  });
 });

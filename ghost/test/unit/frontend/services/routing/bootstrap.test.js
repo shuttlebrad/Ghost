@@ -2,6 +2,7 @@ const sinon = require('sinon');
 const CollectionRouter = require('../../../../../core/frontend/services/routing/collection-router');
 const RouterManager = require('../../../../../core/frontend/services/routing/router-manager');
 const registry = require('../../../../../core/frontend/services/routing/registry');
+const { initTestEventBus } = require('../../../../utils/event-bus');
 
 const RESOURCE_CONFIG = { QUERY: { post: { controller: 'postsPublic', resource: 'posts' } } };
 
@@ -10,6 +11,7 @@ describe('services/routing/router-manager', function () {
   let routerCreatedSpy;
 
   beforeEach(function () {
+    initTestEventBus();
     routerCreatedSpy = sinon.spy();
     routerUpdatedSpy = sinon.spy();
   });

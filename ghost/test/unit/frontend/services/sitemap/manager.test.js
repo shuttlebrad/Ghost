@@ -4,7 +4,6 @@ const { setImmediate: yieldToEventLoop } = require('node:timers/promises');
 const { assertExists } = require('../../../../utils/assertions');
 
 // Stuff we are testing
-const { routingEvents } = require('../../../../../core/frontend/services/routing/events');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 
 const SiteMapManager = require('../../../../../core/frontend/services/sitemap/site-map-manager');
@@ -15,8 +14,6 @@ const UserGenerator = require('../../../../../core/frontend/services/sitemap/use
 const IndexGenerator = require('../../../../../core/frontend/services/sitemap/site-map-index-generator');
 
 describe('Unit: sitemap/manager', function () {
-  let eventsToRemember;
-
   const makeStubManager = function () {
     const posts = new PostGenerator();
     const pages = new PageGenerator();
@@ -38,15 +35,6 @@ describe('Unit: sitemap/manager', function () {
   };
 
   beforeAll(function () {
-    eventsToRemember = {};
-
-    // @NOTE: the pattern of faking event call is not great, we should be
-    //        ideally testing on real events instead of faking them
-    // RouteRegistered / RoutesReset are frontend-internal routing events
-    sinon.stub(routingEvents, 'on').callsFake(function (eventName, callback) {
-      eventsToRemember[eventName] = callback;
-    });
-
     sinon.stub(PostGenerator.prototype, 'getXml');
     sinon.stub(PostGenerator.prototype, 'addUrl');
     sinon.stub(IndexGenerator.prototype, 'getXml');
@@ -65,10 +53,9 @@ describe('Unit: sitemap/manager', function () {
 
     it('can create a SiteMapManager instance', function () {
       assertExists(manager);
-      assert.equal(Object.keys(eventsToRemember).length, 1);
-      assertExists(eventsToRemember.RoutesReset);
       assert.equal(typeof manager.handleSiteChanged, 'function');
       assert.equal(typeof manager.handleRouteRegistered, 'function');
+      assert.equal(typeof manager.handleRoutesReset, 'function');
     });
 
     describe('build path: the index is built from routable resources on first read', function () {
@@ -344,7 +331,7 @@ describe('Unit: sitemap/manager', function () {
         const siteMapManager = makeManager();
         emitAboutRouter(siteMapManager);
 
-        eventsToRemember.RoutesReset();
+        siteMapManager.handleRoutesReset();
         PageGenerator.prototype.addUrl.resetHistory();
         await siteMapManager.getSiteMapXml('posts');
 

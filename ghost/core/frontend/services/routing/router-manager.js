@@ -8,10 +8,9 @@ const ParentRouter = require('./parent-router');
 const EmailRouter = require('./email-router');
 const UnsubscribeRouter = require('./unsubscribe-router');
 
-// Frontend-internal routing domain events (RouteRegistered / RoutesReset)
 const eventBus = require('../../../shared/event-bus');
 const { RouteRegisteredEvent } = require('../../../shared/events/route-registered-event');
-const { routingEvents } = require('./events');
+const { RoutesResetEvent } = require('../../../shared/events/routes-reset-event');
 
 class RouterManager {
   constructor({ registry }) {
@@ -73,7 +72,7 @@ class RouterManager {
     this.registry.resetAllRouters();
     this.registry.resetAllRoutes();
 
-    routingEvents.emit('RoutesReset');
+    eventBus.getInstance().emit(RoutesResetEvent, {});
 
     this.siteRouter = new ParentRouter('SiteRouter');
     this.registry.setRouter('siteRouter', this.siteRouter);

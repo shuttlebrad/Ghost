@@ -60,3 +60,5 @@ module.exports = function handler(siteApp) {
     },
   );
 };
+
+module.exports.manager = manager;

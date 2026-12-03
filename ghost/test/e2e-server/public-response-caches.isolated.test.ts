@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
 
 const configUtils = require('../utils/config-utils');
 const { agentProvider, fixtureManager } = require('../utils/e2e-framework');
+const { getEventBus } = require('../utils/event-bus');
 const db = require('../../core/server/data/db');
-const events = require('../../core/server/lib/common/events');
 const models = require('../../core/server/models');
 
 describe('Configured public response caches over HTTP', function () {
@@ -40,7 +41,7 @@ describe('Configured public response caches over HTTP', function () {
 
   beforeEach(function () {
     // MemoryCache resets synchronously when the real service receives this event.
-    events.emit('site.changed');
+    getEventBus().emit(SiteChangedEvent, {});
   });
 
   afterEach(function () {
@@ -168,7 +169,7 @@ describe('Configured public response caches over HTTP', function () {
           assert.equal(narrowed[endpoint.resource][0][endpoint.field], undefined);
           sinon.assert.calledTwice(query);
 
-          events.emit('site.changed');
+          getEventBus().emit(SiteChangedEvent, {});
           const { body: refreshed } = await agent.get(path).expectStatus(200);
           assert.equal(refreshed[endpoint.resource][0][endpoint.field], updatedValue);
           sinon.assert.calledThrice(query);
@@ -183,7 +184,7 @@ describe('Configured public response caches over HTTP', function () {
           .update({
             [endpoint.field]: original[endpoint.field],
           });
-        events.emit('site.changed');
+        getEventBus().emit(SiteChangedEvent, {});
       }
     });
   }

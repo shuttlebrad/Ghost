@@ -55,6 +55,7 @@ import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
+import { SiteChangedEvent } from './shared/events/site-changed-event';
 
 export interface SettingsCacheEventHandlers {
   handleSettingAdded(event: SettingsAddedEventPayload): void;
@@ -80,6 +81,24 @@ export interface RegisterInInitCoreDependencies {
   eventBus: GhostEventBus;
   i18n: I18nLocaleEventHandlers;
   modelListeners: ModelListenersEventHandlers;
+}
+
+export interface LinkRedirectRepositoryEventHandlers {
+  handleSiteChanged(): void;
+}
+
+export interface RegisterInInitServicesForFrontendDependencies {
+  eventBus: GhostEventBus;
+  linkRedirectRepository: LinkRedirectRepositoryEventHandlers;
+}
+
+export interface SitemapEventHandlers {
+  handleSiteChanged(): void;
+}
+
+export interface RegisterInInitExpressAppsDependencies {
+  eventBus: GhostEventBus;
+  sitemap: SitemapEventHandlers;
 }
 
 export interface BridgeEventHandlers {
@@ -131,8 +150,12 @@ export interface SlackPostEventHandlers {
 export interface WebhooksEventHandlers {
   handleEvent(
     eventName: string,
-    event: { model: unknown; options: ModelEventOptions },
+    event?: { model?: unknown; options?: ModelEventOptions },
   ): Promise<void> | void;
+}
+
+export interface PublicCacheEventHandlers {
+  handleSiteChanged(): void;
 }
 
 export interface PostSchedulingEventHandlers {
@@ -153,6 +176,8 @@ export interface RegisterInInitServicesDependencies {
   indexnow: IndexNowEventHandlers;
   slack: SlackPostEventHandlers;
   postScheduling: PostSchedulingEventHandlers;
+  tagsPublic: PublicCacheEventHandlers;
+  postsPublic: PublicCacheEventHandlers;
   webhooks: WebhooksEventHandlers;
 }
 
@@ -214,6 +239,30 @@ export function registerInInitCore({
 }
 
 /**
+ * Registers typed event subscribers for services initialized in `initServicesForFrontend`.
+ */
+export function registerInInitServicesForFrontend({
+  eventBus,
+  linkRedirectRepository,
+}: RegisterInInitServicesForFrontendDependencies): void {
+  eventBus.register(SiteChangedEvent, {
+    afterCommit: [() => linkRedirectRepository.handleSiteChanged()],
+  });
+}
+
+/**
+ * Registers typed event subscribers for the frontend app mounted in `initExpressApps`.
+ */
+export function registerInInitExpressApps({
+  eventBus,
+  sitemap,
+}: RegisterInInitExpressAppsDependencies): void {
+  eventBus.register(SiteChangedEvent, {
+    afterCommit: [() => sitemap.handleSiteChanged()],
+  });
+}
+
+/**
  * Registers typed event subscribers for the frontend bridge initialized in `initDynamicRouting`.
  */
 export function registerInInitDynamicRouting({
@@ -236,8 +285,8 @@ export function registerInInitDynamicRouting({
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
  * before this call. None of `email.suppressed`, `member.commented`, `segment.*`,
- * `stripe_*key` edits, `locale` edits, `member.*` events, or `tag.*` events are emitted during
- * `initServices`.
+ * `stripe_*key` edits, `locale` edits, `member.*` events, `tag.*` events, or `site.changed`
+ * are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
@@ -251,6 +300,8 @@ export function registerInInitServices({
   indexnow,
   slack,
   postScheduling,
+  tagsPublic,
+  postsPublic,
   webhooks,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
@@ -378,6 +429,13 @@ export function registerInInitServices({
       afterCommit: [(event) => webhooks.handleEvent(webhookOnlyEvent.name, event)],
     });
   }
+  eventBus.register(SiteChangedEvent, {
+    afterCommit: [
+      () => tagsPublic.handleSiteChanged(),
+      () => postsPublic.handleSiteChanged(),
+      () => webhooks.handleEvent(SiteChangedEvent.name),
+    ],
+  });
 }
 
 /**

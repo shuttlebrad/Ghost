@@ -315,14 +315,17 @@ describe('LinkRedirectRepository class', function () {
       const cacheAdapterStub = {
         reset: reset,
       };
-      const EventRegistry = new EventEmitter();
       linkRedirectRepository = createLinkRedirectRepository({
         cacheAdapter: cacheAdapterStub,
-        EventRegistry,
       });
 
-      EventRegistry.emit('site.changed');
+      linkRedirectRepository.handleSiteChanged();
       sinon.assert.calledOnce(reset);
+
+      const uncachedRepository = createLinkRedirectRepository({
+        cacheAdapter: null,
+      });
+      assert.doesNotThrow(() => uncachedRepository.handleSiteChanged());
     });
   });
 });

@@ -34,13 +34,6 @@ describe('Unit: sitemap/manager', function () {
         getRoutableResources: async () => [],
         getUrlForResource: () => '/x/',
       },
-      // Server events come through the proxy's narrow surface in
-      // production; injected here like the url service
-      serverEvents: {
-        on: (eventName, callback) => {
-          eventsToRemember[eventName] = callback;
-        },
-      },
     });
   };
 
@@ -72,10 +65,10 @@ describe('Unit: sitemap/manager', function () {
 
     it('can create a SiteMapManager instance', function () {
       assertExists(manager);
-      assert.equal(Object.keys(eventsToRemember).length, 3);
+      assert.equal(Object.keys(eventsToRemember).length, 2);
       assertExists(eventsToRemember.RouteRegistered);
       assertExists(eventsToRemember.RoutesReset);
-      assertExists(eventsToRemember['site.changed']);
+      assert.equal(typeof manager.handleSiteChanged, 'function');
     });
 
     describe('build path: the index is built from routable resources on first read', function () {
@@ -92,11 +85,6 @@ describe('Unit: sitemap/manager', function () {
           tags: new TagGenerator(),
           authors: new UserGenerator(),
           urlService,
-          serverEvents: {
-            on: (eventName, callback) => {
-              eventsToRemember[eventName] = callback;
-            },
-          },
         });
       }
 
@@ -220,7 +208,7 @@ describe('Unit: sitemap/manager', function () {
         const siteMapManager = makeManager();
         await siteMapManager.getSiteMapXml('posts');
 
-        eventsToRemember['site.changed']();
+        siteMapManager.handleSiteChanged();
         await siteMapManager.getSiteMapXml('posts');
 
         sinon.assert.callCount(fetchStub, 8);
@@ -233,7 +221,7 @@ describe('Unit: sitemap/manager', function () {
         // Stand in for a rendered index; the real getXml is stubbed here.
         siteMapManager.index.siteMapContent = '<sitemapindex/>';
 
-        eventsToRemember['site.changed']();
+        siteMapManager.handleSiteChanged();
 
         assert.equal(
           siteMapManager.index.siteMapContent,
@@ -261,7 +249,7 @@ describe('Unit: sitemap/manager', function () {
           await siteMapManager.getSiteMapXml('posts');
           const firstPosts = siteMapManager.posts;
 
-          eventsToRemember['site.changed']();
+          siteMapManager.handleSiteChanged();
           await siteMapManager.getSiteMapXml('posts');
 
           assert.notEqual(siteMapManager.posts, firstPosts);
@@ -288,7 +276,7 @@ describe('Unit: sitemap/manager', function () {
       it('swaps the index generator with the generators it counts', async function () {
         const siteMapManager = makeManager();
         await siteMapManager.getIndexXml();
-        eventsToRemember['site.changed']();
+        siteMapManager.handleSiteChanged();
         await siteMapManager.getIndexXml();
 
         const { types } = siteMapManager.index;
@@ -397,15 +385,14 @@ describe('Unit: sitemap/manager', function () {
       });
 
       it('fails a read with a 503 when every build attempt is invalidated, and rebuilds on the next read', async function () {
+        const siteMapManager = makeManager();
         let keepChanging = true;
         fetchStub.withArgs('posts').callsFake(async () => {
           if (keepChanging) {
-            eventsToRemember['site.changed']();
+            siteMapManager.handleSiteChanged();
           }
           return [];
         });
-
-        const siteMapManager = makeManager();
 
         // Never serve pre-invalidation data: a stale 200 would be
         // pinned by the CDN for the full cache maxAge. A 503 is

@@ -105,40 +105,17 @@ domainEvents:
     imports: 1
     subscribe: 1
 commonEvents:
-  frontend/services/proxy.js:
-    imports: 1
-    'on': 1
-  frontend/services/sitemap/site-map-manager.js:
-    'on': 1
   server/api/endpoints/slack.js:
     imports: 1
     emit: 1
   server/api/endpoints/themes.js:
     imports: 1
     emit: 2
-  server/services/link-redirection/index.ts:
-    imports: 1
-  server/services/link-redirection/link-redirect-repository.js:
-    'on': 1
-  server/services/posts-public/index.ts:
-    imports: 1
-    'on': 1
   server/services/slack-ping/index.ts:
     imports: 1
   server/services/slack-ping/slack-ping-service.ts:
     'on': 1
     removeListener: 2
-  server/services/tags-public/index.ts:
-    imports: 1
-    'on': 1
-  server/services/webhooks/index.js:
-    imports: 1
-  server/services/webhooks/listen.js:
-    'on': 1
-    hasRegisteredListener: 1
-  server/web/parent/middleware/emit-events.js:
-    imports: 1
-    emit: 1
 routingEvents:
   frontend/services/routing/router-manager.js:
     imports: 1
@@ -148,6 +125,9 @@ routingEvents:
     'on': 2
 eventBusAccessors:
   server/models/base/plugins/events.js:
+    imports: 1
+    getInstance: 1
+  server/web/parent/middleware/emit-events.js:
     imports: 1
     getInstance: 1
 opaqueFields:

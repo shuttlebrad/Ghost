@@ -53,6 +53,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     handleUnscheduled: sinon.stub(),
     rescheduleAll: reschedule,
   };
+  const tagsPublicInit = sinon.stub().resolves();
+  const tagsPublicService = { handleSiteChanged: sinon.stub() };
+  const postsPublicInit = sinon.stub().resolves();
+  const postsPublicService = { handleSiteChanged: sinon.stub() };
   const jobsService = { start };
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   class MockActionLog {}
@@ -122,6 +126,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       },
       './server/services/media-inliner': { default: { init: media, service: {} } },
       './server/services/post-scheduling': { default: postScheduling },
+      './server/services/tags-public': {
+        default: { init: tagsPublicInit, service: tagsPublicService },
+      },
+      './server/services/posts-public': {
+        default: { init: postsPublicInit, service: postsPublicService },
+      },
       './register-event-subscribers': {
         registerInInitServices: registerEventSubscribers,
       },
@@ -183,6 +193,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     reschedule,
     recordSegmentHistory,
     postScheduling,
+    tagsPublicService,
+    postsPublicService,
   };
 }
 
@@ -529,6 +541,8 @@ it('registers event subscribers after services initialize and before jobs start'
     indexnow: sinon.match.same(boot.indexnowService),
     slack: sinon.match.same(boot.slackService),
     postScheduling: sinon.match.same(boot.postScheduling),
+    tagsPublic: sinon.match.same(boot.tagsPublicService),
+    postsPublic: sinon.match.same(boot.postsPublicService),
     webhooks: sinon.match.same(boot.webhooksRoot),
   });
   sinon.assert.calledOnceWithExactly(boot.memberJobsInit, {

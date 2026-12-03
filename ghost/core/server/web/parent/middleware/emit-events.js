@@ -1,7 +1,8 @@
 const INVALIDATE_ALL = '/*';
 
-// Emit the site.changed event, a special model event used for webhooks
-const events = require('../../../lib/common/events');
+// Emit the site.changed event, a special event used for cache invalidation and webhooks
+const eventBus = require('../../../../shared/event-bus');
+const { SiteChangedEvent } = require('../../../../shared/events/site-changed-event');
 
 /**
  * @param {import('express').Request} req
@@ -11,7 +12,7 @@ const events = require('../../../lib/common/events');
 module.exports = function emitEvents(req, res, next) {
   res.on('finish', function triggerEvents() {
     if (res.get('X-Cache-Invalidate') === INVALIDATE_ALL) {
-      events.emit('site.changed');
+      eventBus.getInstance().emit(SiteChangedEvent, {});
     }
 
     res.removeListener('finish', triggerEvents);

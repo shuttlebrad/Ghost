@@ -7,7 +7,9 @@ import {
   registerInInitCore,
   registerInInitCoreSettings,
   registerInInitDynamicRouting,
+  registerInInitExpressApps,
   registerInInitServices,
+  registerInInitServicesForFrontend,
 } from '../../core/register-event-subscribers';
 import {
   MemberAddedEvent,
@@ -72,6 +74,7 @@ import {
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
 import type { RequestContext } from '../../core/shared/request-context';
+import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
 import {
   assertUniqueStaticEventNames,
   coreRoot,
@@ -229,6 +232,8 @@ describe('register-event-subscribers', function () {
       handleRescheduled: sinon.stub(),
       handleUnscheduled: sinon.stub(),
     };
+    const tagsPublic = { handleSiteChanged: sinon.stub() };
+    const postsPublic = { handleSiteChanged: sinon.stub() };
     const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 
@@ -246,6 +251,8 @@ describe('register-event-subscribers', function () {
       indexnow,
       slack,
       postScheduling,
+      tagsPublic,
+      postsPublic,
       webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });
@@ -380,6 +387,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -427,6 +436,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -491,6 +502,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -585,6 +598,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -657,6 +672,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks,
     });
 
@@ -745,6 +762,8 @@ describe('register-event-subscribers', function () {
       indexnow: { handlePostEvent: sinon.stub() },
       slack: { handlePostEvent: sinon.stub() },
       postScheduling,
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks,
     });
 
@@ -811,6 +830,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks,
     });
 
@@ -850,6 +871,79 @@ describe('register-event-subscribers', function () {
       webhooks.handleEvent.getCalls().map((call) => call.args),
       webhookOnlyEvents.map((eventDef) => [eventDef.name, payload]),
     );
+  });
+
+  it('registers SiteChangedEvent across frontend services, express apps, and services in legacy order', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const order: string[] = [];
+    const linkRedirectRepository = {
+      handleSiteChanged: sinon.stub().callsFake(() => {
+        order.push('linkRedirectRepository');
+      }),
+    };
+    const sitemap = {
+      handleSiteChanged: sinon.stub().callsFake(() => {
+        order.push('sitemap');
+      }),
+    };
+    const tagsPublic = {
+      handleSiteChanged: sinon.stub().callsFake(() => {
+        order.push('tagsPublic');
+      }),
+    };
+    const postsPublic = {
+      handleSiteChanged: sinon.stub().callsFake(() => {
+        order.push('postsPublic');
+      }),
+    };
+    const webhooks = {
+      handleEvent: sinon.stub().callsFake((eventName: string) => {
+        order.push(`webhooks:${eventName}`);
+      }),
+    };
+
+    registerInInitServicesForFrontend({ eventBus, linkRedirectRepository });
+    registerInInitExpressApps({ eventBus, sitemap });
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
+      tagsPublic,
+      postsPublic,
+      webhooks,
+    });
+
+    eventBus.emit(SiteChangedEvent, {});
+    await eventBus.forTests().allSettled();
+
+    assert.deepEqual(order, [
+      'linkRedirectRepository',
+      'sitemap',
+      'tagsPublic',
+      'postsPublic',
+      'webhooks:site.changed',
+    ]);
+    sinon.assert.calledOnce(linkRedirectRepository.handleSiteChanged);
+    sinon.assert.calledOnce(sitemap.handleSiteChanged);
+    sinon.assert.calledOnce(tagsPublic.handleSiteChanged);
+    sinon.assert.calledOnce(postsPublic.handleSiteChanged);
+    sinon.assert.calledOnceWithExactly(webhooks.handleEvent, 'site.changed');
   });
 
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
@@ -902,6 +996,14 @@ describe('register-event-subscribers', function () {
     // completeness check below will flag their events as unregistered.
     registerInInitCoreSettings({ eventBus, settingsCache });
     registerInInitCore({ eventBus, i18n, modelListeners });
+    registerInInitServicesForFrontend({
+      eventBus,
+      linkRedirectRepository: { handleSiteChanged: sinon.stub() },
+    });
+    registerInInitExpressApps({
+      eventBus,
+      sitemap: { handleSiteChanged: sinon.stub() },
+    });
     registerInInitDynamicRouting({ eventBus, bridge });
     registerInInitServices({
       eventBus,
@@ -919,6 +1021,8 @@ describe('register-event-subscribers', function () {
         handleRescheduled: sinon.stub(),
         handleUnscheduled: sinon.stub(),
       },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
       webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });

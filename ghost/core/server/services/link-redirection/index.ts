@@ -2,8 +2,10 @@ import { IncorrectUsageError } from '@tryghost/errors';
 import { defineService } from '../../../support/define-service';
 
 // link-redirect-repository.js is CommonJS without declarations, so its instance type is
-// opaque here; the consumers that borrow it are CommonJS too.
-type LinkRedirectRepository = object;
+// opaque beyond the event handler here; the consumers that borrow it are CommonJS too.
+type LinkRedirectRepository = {
+  handleSiteChanged(): void;
+};
 
 let linkRedirectRepository: LinkRedirectRepository | undefined;
 
@@ -28,14 +30,13 @@ export default defineService(
     const config = require('../../../shared/config');
     const urlUtils = require('../../../shared/url-utils').default;
     const adapterManager = require('../adapter-manager').default;
-    const EventRegistry = require('../../lib/common/events');
     const DomainEvents = require('@tryghost/domain-events');
     const models = require('../../models');
     const LinkRedirectRepository = require('./link-redirect-repository');
     const LinkRedirectsService = require('./link-redirects-service');
 
-    // Parse the site URL before the repository registers its cache listener, so an invalid URL
-    // fails init() without leaving a listener behind for the retry.
+    // Parse the site URL before saving the repository reference, so an invalid URL
+    // fails init() cleanly without publishing a partial repository.
     const baseURL = new URL(urlUtils.getSiteUrl());
 
     const repository: LinkRedirectRepository = new LinkRedirectRepository({
@@ -44,7 +45,6 @@ export default defineService(
       cacheAdapter: config.get('hostSettings:linkRedirectsPublicCache:enabled')
         ? adapterManager.getAdapter('cache:linkRedirectsPublic')
         : null,
-      EventRegistry,
     });
 
     const service = new LinkRedirectsService({

@@ -88,7 +88,7 @@ services:
           - core/server/services/activitypub/activity-pub-service-wrapper.js
           - core/server/models/settings.js
           - core/server/models/base/plugins/events.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/server/services/webhooks/webhook-trigger.js
         tests: []
       startup:
@@ -4354,7 +4354,7 @@ services:
           - core/server/services/email-service/email-event-processor.js
           - core/server/services/email-service/events/email-opened-event.ts
           - core/server/services/members-events/last-seen-at-updater.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/shared/events/index.js
         tests:
           - test/e2e-frontend/members.test.js
@@ -9161,7 +9161,7 @@ services:
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/webhooks/index.js
-        - core/server/services/webhooks/listen.js
+        - core/register-event-subscribers.ts
         - core/server/services/webhooks/webhooks-service.js
         - core/server/api/endpoints/webhooks.js
         - core/boot.js
@@ -9186,7 +9186,7 @@ services:
           - core/server/services/webhooks/index.js
           - core/server/services/webhooks/serialize.js
           - core/server/services/webhooks/webhook-trigger.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/boot.js
     entryPoints:
       - webhooks/index.js
@@ -9258,7 +9258,7 @@ services:
           out draining DomainEvents after the create-with-fields case; settlement remains a gap.
         sources:
           - core/boot.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/server/models/post.js
           - core/server/models/tag.js
           - core/server/models/member.js
@@ -9287,7 +9287,7 @@ services:
         sources:
           - core/boot.js
           - core/server/services/webhooks/index.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/server/web/parent/backend.js
           - core/server/web/api/app.js
           - core/server/web/api/endpoints/admin/routes.js
@@ -9310,7 +9310,7 @@ services:
           call the serializer directly; they do not prove rollback-safe network delivery.
         sources:
           - core/server/services/webhooks/index.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/server/services/webhooks/webhook-trigger.js
           - core/server/services/webhooks/serialize.js
           - core/server/lib/common/events.js
@@ -9361,7 +9361,7 @@ services:
           the trigger does not wait for the last-triggered write.
         sources:
           - core/server/services/webhooks/index.js
-          - core/server/services/webhooks/listen.js
+          - core/register-event-subscribers.ts
           - core/server/services/webhooks/webhook-trigger.js
           - core/server/lib/common/events.js
           - core/server/lib/request-external.js
@@ -9491,6 +9491,7 @@ followUps:
       linkRedirectRepository:
         purpose: Hand the ready repository to link tracking, which rebuilds post links from redirect rows, and to newsletter integration tests.
         callers:
+          - core/boot.js
           - core/server/services/link-tracking/index.js
           - test/integration/services/email-service/batch-sending.test.js
         timing: >-

@@ -6,10 +6,16 @@ import { loadBootFunction } from './harness';
 function createFrontendServicesHarness() {
   const routeSettings = { init: sinon.stub().resolves() };
   const customRedirects = { init: sinon.stub().resolves() };
-  const linkRedirects = { init: sinon.stub().resolves() };
+  const linkRedirectRepository = { handleSiteChanged: sinon.stub() };
+  const linkRedirects = {
+    init: sinon.stub().resolves(),
+    extras: { linkRedirectRepository: () => linkRedirectRepository },
+  };
   const customThemeSettings = { init: sinon.stub().resolves() };
   const themes = { init: sinon.stub().resolves() };
   const offers = { init: sinon.stub().resolves() };
+  const registerInInitServicesForFrontend = sinon.stub();
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   // Exercise the production orchestration without booting the services it starts.
   const initServicesForFrontend = loadBootFunction('initServicesForFrontend', {
     './server/services/route-settings': routeSettings,
@@ -18,16 +24,21 @@ function createFrontendServicesHarness() {
     './server/services/custom-theme-settings': { default: customThemeSettings },
     './server/services/themes': themes,
     './server/services/offers': offers,
+    './register-event-subscribers': { registerInInitServicesForFrontend },
   });
   return {
-    init: (): Promise<void> => initServicesForFrontend({ bootLogger: { metric: sinon.stub() } }),
+    init: (): Promise<void> =>
+      initServicesForFrontend({ bootLogger: { metric: sinon.stub() }, eventBus }),
     themes,
     offers,
+    linkRedirectRepository,
+    registerInInitServicesForFrontend,
+    eventBus,
   };
 }
 
 describe('Frontend services startup', function () {
-  it('initializes offers after themes and waits for it before the phase finishes', async function () {
+  it('initializes offers after themes and registers frontend event subscribers before finishing', async function () {
     const boot = createFrontendServicesHarness();
     const ready = Promise.withResolvers<void>();
     boot.offers.init.returns(ready.promise);
@@ -41,6 +52,7 @@ describe('Frontend services startup', function () {
       await setImmediate();
       sinon.assert.calledOnce(boot.offers.init);
       sinon.assert.callOrder(boot.themes.init, boot.offers.init);
+      sinon.assert.notCalled(boot.registerInInitServicesForFrontend);
       assert.equal(finished, false, 'Frontend services finished before offers were ready');
     } finally {
       ready.resolve();
@@ -48,6 +60,10 @@ describe('Frontend services startup', function () {
     }
 
     assert.equal(finished, true);
+    sinon.assert.calledOnceWithExactly(boot.registerInInitServicesForFrontend, {
+      eventBus: sinon.match.same(boot.eventBus),
+      linkRedirectRepository: sinon.match.same(boot.linkRedirectRepository),
+    });
   });
 
   it('propagates the original offers startup error', async function () {

@@ -61,9 +61,14 @@ describe('Boot event bus wiring', function () {
       handleUnscheduled: sinon.stub(),
       rescheduleAll: sinon.stub().resolves(),
     };
+    const linkRedirectRepository = { handleSiteChanged: sinon.stub() };
+    const tagsPublicService = { handleSiteChanged: sinon.stub() };
+    const postsPublicService = { handleSiteChanged: sinon.stub() };
     const webhooks = { listen: sinon.stub(), handleEvent: sinon.stub() };
     const registerInInitCoreSettings = sinon.stub();
     const registerInInitCore = sinon.stub();
+    const registerInInitServicesForFrontend = sinon.stub();
+    const registerInInitExpressApps = sinon.stub();
     const registerInInitDynamicRouting = sinon.stub();
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
@@ -124,10 +129,24 @@ describe('Boot event bus wiring', function () {
         './server/services/post-scheduling': {
           default: postScheduling,
         },
+        './server/services/link-redirection': {
+          default: {
+            init: sinon.stub().resolves(),
+            extras: { linkRedirectRepository: () => linkRedirectRepository },
+          },
+        },
+        './server/services/tags-public': {
+          default: { init: sinon.stub().resolves(), service: tagsPublicService },
+        },
+        './server/services/posts-public': {
+          default: { init: sinon.stub().resolves(), service: postsPublicService },
+        },
         './server/services/webhooks': webhooks,
         './register-event-subscribers': {
           registerInInitCoreSettings,
           registerInInitCore,
+          registerInInitServicesForFrontend,
+          registerInInitExpressApps,
           registerInInitDynamicRouting,
           registerInInitServices,
           registerInInitBackgroundServices,
@@ -172,9 +191,11 @@ describe('Boot event bus wiring', function () {
       adapterManagerInit,
       registerInInitCoreSettings,
       registerInInitCore,
+      registerInInitServicesForFrontend,
       registerInInitDynamicRouting,
       registerInInitServices,
     );
+    sinon.assert.notCalled(registerInInitExpressApps);
     sinon.assert.calledOnceWithExactly(registerInInitCoreSettings, {
       eventBus: sinon.match.same(busInstance),
       settingsCache: sinon.match.same(settingsCache),
@@ -183,6 +204,10 @@ describe('Boot event bus wiring', function () {
       eventBus: sinon.match.same(busInstance),
       i18n: sinon.match.same(i18n),
       modelListeners: sinon.match.same(modelListeners),
+    });
+    sinon.assert.calledOnceWithExactly(registerInInitServicesForFrontend, {
+      eventBus: sinon.match.same(busInstance),
+      linkRedirectRepository: sinon.match.same(linkRedirectRepository),
     });
     sinon.assert.calledOnceWithExactly(registerInInitDynamicRouting, {
       eventBus: sinon.match.same(busInstance),
@@ -200,6 +225,8 @@ describe('Boot event bus wiring', function () {
       indexnow: sinon.match.same(indexnowService),
       slack: sinon.match.same(slackService),
       postScheduling: sinon.match.same(postScheduling),
+      tagsPublic: sinon.match.same(tagsPublicService),
+      postsPublic: sinon.match.same(postsPublicService),
       webhooks: sinon.match.same(webhooks),
     });
   });

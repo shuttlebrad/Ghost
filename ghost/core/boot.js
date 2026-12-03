@@ -217,9 +217,9 @@ async function initCore({ ghostServer, config, eventBus }) {
  * These are services required by Ghost's frontend.
  * @param {object} options
  * @param {BootLogger} options.bootLogger
-
+ * @param {import('#support/events').EventBus} options.eventBus
  */
-async function initServicesForFrontend({ bootLogger }) {
+async function initServicesForFrontend({ bootLogger, eventBus }) {
   debug('Begin: initServicesForFrontend');
 
   debug('Begin: Routing Settings');
@@ -253,6 +253,12 @@ async function initServicesForFrontend({ bootLogger }) {
   await offers.init();
   debug('End: Offers');
 
+  const { registerInInitServicesForFrontend } = require('./register-event-subscribers');
+  registerInInitServicesForFrontend({
+    eventBus,
+    linkRedirectRepository: linkRedirects.extras.linkRedirectRepository(),
+  });
+
   debug('End: initServicesForFrontend');
 }
 
@@ -276,8 +282,9 @@ function initFrontend() {
  * @param {boolean} options.backend
  * @param {boolean} options.frontend
  * @param {Object} options.config
+ * @param {import('#support/events').EventBus} options.eventBus
  */
-async function initExpressApps({ frontend, backend, config }) {
+async function initExpressApps({ frontend, backend, config, eventBus }) {
   debug('Begin: initExpressApps');
 
   const parentApp = require('./server/web/parent/app')();
@@ -295,6 +302,13 @@ async function initExpressApps({ frontend, backend, config }) {
     const urlService = require('./server/services/url');
     const frontendApp = require('./server/web/parent/frontend')({ urlService });
     parentApp.use(vhost(config.getFrontendMountPath(), frontendApp));
+
+    const sitemapHandler = require('./frontend/services/sitemap/handler');
+    const { registerInInitExpressApps } = require('./register-event-subscribers');
+    registerInInitExpressApps({
+      eventBus,
+      sitemap: sitemapHandler.manager,
+    });
   }
 
   debug('End: initExpressApps');
@@ -528,6 +542,8 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     indexnow: indexnow.service,
     slack: slack.service,
     postScheduling,
+    tagsPublic: tagsPublic.service,
+    postsPublic: postsPublic.service,
     webhooks,
   });
   debug('End: Register event subscribers');
@@ -814,12 +830,12 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
       prometheusClient.instrumentKnex(connection);
     }
 
-    await initServicesForFrontend({ bootLogger });
+    await initServicesForFrontend({ bootLogger, eventBus });
 
     if (frontend) {
       initFrontend();
     }
-    const ghostApp = await initExpressApps({ frontend, backend, config });
+    const ghostApp = await initExpressApps({ frontend, backend, config, eventBus });
 
     await initDynamicRouting({ frontend, eventBus });
 

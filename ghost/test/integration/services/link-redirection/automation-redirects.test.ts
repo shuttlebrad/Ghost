@@ -10,7 +10,6 @@ const urlUtils = require('../../../../core/shared/url-utils').default;
 const LinkRedirectRepository = require('../../../../core/server/services/link-redirection/link-redirect-repository');
 const LinkRedirectsService = require('../../../../core/server/services/link-redirection/link-redirects-service');
 const DomainEvents = require('@tryghost/domain-events');
-const EventRegistry = require('../../../../core/server/lib/common/events');
 const { Redirect } = require('../../../../core/server/models');
 
 type LinkRedirect = {
@@ -52,7 +51,6 @@ describe('automation link redirects', function () {
       LinkRedirect: Redirect,
       urlUtils,
       cacheAdapter: null,
-      EventRegistry,
     });
     linkRedirectsService = new LinkRedirectsService({
       linkRedirectRepository,

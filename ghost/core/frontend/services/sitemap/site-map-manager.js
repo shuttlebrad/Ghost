@@ -53,12 +53,6 @@ class SiteMapManager {
     // loads would change boot order.
     this._urlService = options.urlService || null;
 
-    // Server events arrive through the proxy's narrow subscription
-    // surface (site.changed). Injectable for tests; resolved at
-    // construction (not module load) for the same boot-order reason as
-    // the url service above.
-    this._serverEvents = options.serverEvents || require('../proxy').serverEvents;
-
     // Index state for the build path. _indexEpoch increments on every
     // invalidation signal; a build compares the epoch it started with so
     // an invalidated-while-running build never marks the index ready.
@@ -84,12 +78,6 @@ class SiteMapManager {
       this._invalidateIndex();
     });
 
-    // Nothing feeds the index per URL, so any change to the site's content
-    // empties it and the next read rebuilds.
-    this._serverEvents.on('site.changed', () => {
-      this._invalidateIndex();
-    });
-
     routingEvents.on('RoutesReset', () => {
       this.pages && this.pages.reset();
       this.posts && this.posts.reset();
@@ -100,6 +88,14 @@ class SiteMapManager {
       this._routerEntries = [];
       this._invalidateIndex();
     });
+  }
+
+  /**
+   * Nothing feeds the index per URL, so any change to the site's content
+   * empties it and the next read rebuilds.
+   */
+  handleSiteChanged() {
+    this._invalidateIndex();
   }
 
   createIndexGenerator(options, types = this) {

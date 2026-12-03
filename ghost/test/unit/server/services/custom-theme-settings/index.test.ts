@@ -101,8 +101,15 @@ describe('Custom theme settings root and retained consumers', function () {
       'initServicesForFrontend',
       {
         './server/services/custom-theme-settings': { default: root },
+        './server/services/link-redirection': {
+          default: {
+            init: async () => {},
+            extras: { linkRedirectRepository: () => ({ handleSiteChanged() {} }) },
+          },
+        },
         './server/services/themes': themes,
         './server/services/offers': offers,
+        './register-event-subscribers': { registerInInitServicesForFrontend() {} },
       },
       {
         // Unlisted frontend services answer both wrapper and defineService shapes.
@@ -112,7 +119,10 @@ describe('Custom theme settings root and retained consumers', function () {
         },
       },
     );
-    return { init: () => init({ bootLogger: { metric() {} } }), offers };
+    return {
+      init: () => init({ bootLogger: { metric() {} }, eventBus: { emit() {}, register() {} } }),
+      offers,
+    };
   }
 
   it('constructs without querying settings, activating a theme or replacing the shared cache', async function () {

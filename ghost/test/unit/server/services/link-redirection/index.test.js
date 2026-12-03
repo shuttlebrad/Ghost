@@ -1,7 +1,11 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const DomainEvents = require('@tryghost/domain-events');
-const events = require('../../../../../core/server/lib/common/events');
+const { EventBus } = require('#support/events');
+const {
+  registerInInitServicesForFrontend,
+} = require('../../../../../core/register-event-subscribers');
+const { SiteChangedEvent } = require('../../../../../core/shared/events/site-changed-event');
 const config = require('../../../../../core/shared/config');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const models = require('../../../../../core/server/models');
@@ -11,7 +15,6 @@ describe('Link redirection service root', function () {
   const sandbox = sinon.createSandbox();
   const modulePath = require.resolve('../../../../../core/server/services/link-redirection');
   let savedModule;
-  let previousListeners;
   let root;
   let getConfig;
   let getAdapter;
@@ -24,7 +27,6 @@ describe('Link redirection service root', function () {
     // wrapper and restores the original for the files that captured it.
     savedModule = require.cache[modulePath];
     delete require.cache[modulePath];
-    previousListeners = events.listeners('site.changed');
     getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('hostSettings:linkRedirectsPublicCache:enabled').returns(false);
     const cachedLinks = new Map();
@@ -61,9 +63,6 @@ describe('Link redirection service root', function () {
   });
 
   afterEach(function () {
-    for (const listener of ownedListeners()) {
-      events.removeListener('site.changed', listener);
-    }
     sandbox.restore();
     delete require.cache[modulePath];
     if (savedModule) {
@@ -71,10 +70,17 @@ describe('Link redirection service root', function () {
     }
   });
 
-  function ownedListeners() {
-    return events
-      .listeners('site.changed')
-      .filter((listener) => !previousListeners.includes(listener));
+  function registerRepositoryOnBus(linkRedirectRepository) {
+    const bus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    registerInInitServicesForFrontend({
+      eventBus: bus,
+      linkRedirectRepository,
+    });
+    return bus;
   }
 
   async function request() {
@@ -104,11 +110,14 @@ describe('Link redirection service root', function () {
     assert.equal(root.extras.linkRedirectRepository(), linkRedirectRepository);
   });
 
-  it('does not resolve a cache adapter or listen for site changes when caching is disabled', async function () {
+  it('does not resolve a cache adapter when caching is disabled and leaves SiteChangedEvent handler as a no-op', async function () {
     await root.init();
 
     sinon.assert.notCalled(getAdapter);
-    assert.equal(ownedListeners().length, 0);
+    const bus = registerRepositoryOnBus(root.extras.linkRedirectRepository());
+    bus.emit(SiteChangedEvent, {});
+    await bus.forTests().allSettled();
+    sinon.assert.notCalled(cache.reset);
   });
 
   it('redirects a stored link and dispatches its redirect event', async function () {
@@ -167,13 +176,13 @@ describe('Link redirection service root', function () {
     }
   });
 
-  it('resets the cache through one site.changed listener', async function () {
+  it('resets the cache through SiteChangedEvent', async function () {
     getConfig.withArgs('hostSettings:linkRedirectsPublicCache:enabled').returns(true);
     await root.init();
 
-    const owned = ownedListeners();
-    assert.equal(owned.length, 1);
-    owned[0]();
+    const bus = registerRepositoryOnBus(root.extras.linkRedirectRepository());
+    bus.emit(SiteChangedEvent, {});
+    await bus.forTests().allSettled();
 
     sinon.assert.calledOnce(cache.reset);
   });
@@ -187,7 +196,6 @@ describe('Link redirection service root', function () {
 
     assert.throws(() => root.service, /Link redirection used before init/);
     assert.throws(() => root.extras.linkRedirectRepository(), /Link redirection used before init/);
-    assert.equal(ownedListeners().length, 0);
 
     getAdapter.returns(cache);
     await root.init();

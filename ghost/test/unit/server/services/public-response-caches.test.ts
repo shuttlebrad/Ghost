@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { EventBus } from '#support/events';
+import { SiteChangedEvent } from '../../../../core/shared/events/site-changed-event';
 
 // Use the CommonJS instances reached by the real service roots and controllers.
 const config = require('../../../../core/shared/config');
 const adapterManager = require('../../../../core/server/services/adapter-manager').default;
-const events = require('../../../../core/server/lib/common/events');
 const MemoryCache = require('../../../../core/server/adapters/cache/MemoryCache');
+const { createLoggingFake } = require('../../../utils/logging-utils');
 
 function loadServices() {
   return {
@@ -24,6 +26,21 @@ const endpointPaths = {
 type Resource = keyof typeof services;
 const resources: Resource[] = ['tags', 'posts'];
 
+function registerPublicCachesOnBus(
+  tagsPublic: { handleSiteChanged(): void },
+  postsPublic: { handleSiteChanged(): void },
+) {
+  const bus = new EventBus({
+    logger: createLoggingFake(),
+    afterCommit: (_tx, fn) => fn(),
+    testHelpers: true,
+  });
+  bus.register(SiteChangedEvent, {
+    afterCommit: [() => tagsPublic.handleSiteChanged(), () => postsPublic.handleSiteChanged()],
+  });
+  return bus;
+}
+
 // How the API pipeline uses an endpoint's `cache` is covered in
 // packages/api-framework, and the behaviour over HTTP in
 // test/e2e-server/public-response-caches.isolated.test.ts. This file covers
@@ -31,7 +48,6 @@ const resources: Resource[] = ['tags', 'posts'];
 describe('Public response caches', function () {
   const sandbox = sinon.createSandbox();
   let previousModules: Map<string, NodeModule | undefined>;
-  let previousListeners: Array<(...args: unknown[]) => void>;
   let caches: Record<Resource, InstanceType<typeof MemoryCache>>;
   let getAdapter: sinon.SinonStub;
 
@@ -46,7 +62,6 @@ describe('Public response caches', function () {
       delete require.cache[path];
     }
     services = loadServices();
-    previousListeners = events.rawListeners('site.changed');
 
     caches = { tags: new MemoryCache(), posts: new MemoryCache() };
     getAdapter = sandbox.stub(adapterManager, 'getAdapter');
@@ -56,11 +71,6 @@ describe('Public response caches', function () {
 
   afterEach(function () {
     sandbox.restore();
-    for (const listener of events.rawListeners('site.changed')) {
-      if (!previousListeners.includes(listener)) {
-        events.removeListener('site.changed', listener);
-      }
-    }
     for (const [path, previous] of previousModules) {
       delete require.cache[path];
       if (previous) {
@@ -101,24 +111,18 @@ describe('Public response caches', function () {
 
         assert.equal(cacheFor(resource), undefined);
         sinon.assert.notCalled(getAdapter);
-        assert.equal(events.listenerCount('site.changed'), previousListeners.length);
+        assert.doesNotThrow(() => services[resource].service.handleSiteChanged());
       });
 
       it('resets its cache on site.changed', async function () {
         setFlags({ tags: true, posts: true });
-        await services[resource].init();
+        await services.tags.init();
+        await services.posts.init();
         caches[resource].set('key', 'value');
 
-        // Exercise only the listener registered by this init. Broadcasting on
-        // the shared emitter would also clear caches owned by other tests.
-        // Actual event dispatch is covered by the isolated HTTP tests.
-        const listeners = events
-          .rawListeners('site.changed')
-          .filter(
-            (listener: (...args: unknown[]) => void) => !previousListeners.includes(listener),
-          );
-        assert.equal(listeners.length, 1);
-        listeners[0].call(events);
+        const bus = registerPublicCachesOnBus(services.tags.service, services.posts.service);
+        bus.emit(SiteChangedEvent, {});
+        await bus.forTests().allSettled();
 
         assert.deepEqual(caches[resource].keys(), []);
       });
@@ -135,7 +139,6 @@ describe('Public response caches', function () {
         assert.equal(cacheFor(resource), cache);
         assert.equal(cache.get('key'), 'value');
         sinon.assert.calledOnce(getAdapter);
-        assert.equal(events.listenerCount('site.changed'), previousListeners.length + 1);
       });
     });
   }

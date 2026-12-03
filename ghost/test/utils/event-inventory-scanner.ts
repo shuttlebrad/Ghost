@@ -8,12 +8,10 @@ export const coreRoot = path.join(ghostRoot, 'core');
 
 const DOMAIN_EVENTS_PKG = '@tryghost/domain-events';
 const SUPPORT_EVENTS_PKG = '#support/events';
-const ROUTING_EVENTS_TARGET = 'frontend/services/routing/events';
 const EVENT_BUS_TARGET = 'shared/event-bus';
 const SERVICE_ROOT_PATTERN = /^server\/services\/[^/]+\/index\.(?:js|ts)$/;
 
 const DOMAIN_METHODS = new Set(['dispatch', 'dispatchRaw', 'subscribe']);
-const ROUTING_METHODS = new Set(['emit', 'on', 'once', 'addListener', 'removeListener', 'off']);
 
 const METRIC_ORDER = [
   'imports',
@@ -21,12 +19,6 @@ const METRIC_ORDER = [
   'dispatch',
   'dispatchRaw',
   'subscribe',
-  'emit',
-  'on',
-  'once',
-  'addListener',
-  'removeListener',
-  'off',
   'getInstance',
   'opaque',
 ] as const;
@@ -43,7 +35,6 @@ export interface DefinedEventSite {
 
 export interface ScanResult {
   readonly domainEvents: SectionMap;
-  readonly routingEvents: SectionMap;
   readonly eventBusAccessors: SectionMap;
   readonly opaqueFields: SectionMap;
   readonly definedEvents: DefinedEventSite[];
@@ -174,7 +165,6 @@ export function scanSourceText(
   sourceText: string,
   target: ScanResult = {
     domainEvents: {},
-    routingEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
@@ -190,7 +180,6 @@ export function scanSourceText(
   );
 
   const domainBindings = new Set<string>();
-  const routingBindings = new Set<string>();
   const eventBusBindings = new Set<string>();
   const eventBusGetInstanceBindings = new Set<string>();
   const defineEventBindings = new Set<string>();
@@ -232,7 +221,7 @@ export function scanSourceText(
   function recordModuleSpec(
     spec: string,
     isTypeOnly: boolean,
-  ): 'domain' | 'routing' | 'eventBus' | 'supportEvents' | null {
+  ): 'domain' | 'eventBus' | 'supportEvents' | null {
     if (spec === DOMAIN_EVENTS_PKG) {
       incrementMetric(target.domainEvents, relPosix, isTypeOnly ? 'typeImports' : 'imports');
       return 'domain';
@@ -243,10 +232,6 @@ export function scanSourceText(
     const resolved = normalizeRelativeTarget(relPosix, spec);
     if (!resolved) {
       return null;
-    }
-    if (resolved === ROUTING_EVENTS_TARGET && relPosix !== 'frontend/services/routing/events.ts') {
-      incrementMetric(target.routingEvents, relPosix, isTypeOnly ? 'typeImports' : 'imports');
-      return 'routing';
     }
     if (resolved === EVENT_BUS_TARGET && relPosix !== 'shared/event-bus.ts') {
       if (!isTypeOnly && !isExcludedEventBusAccessorFile(relPosix)) {
@@ -276,8 +261,6 @@ export function scanSourceText(
         if (clause.name) {
           if (kind === 'domain') {
             domainBindings.add(clause.name.text);
-          } else if (kind === 'routing') {
-            routingBindings.add(clause.name.text);
           } else if (kind === 'eventBus') {
             eventBusBindings.add(clause.name.text);
           } else if (kind === 'supportEvents') {
@@ -289,8 +272,6 @@ export function scanSourceText(
             const local = clause.namedBindings.name.text;
             if (kind === 'domain') {
               domainBindings.add(local);
-            } else if (kind === 'routing') {
-              routingBindings.add(local);
             } else if (kind === 'eventBus') {
               eventBusBindings.add(local);
             } else if (kind === 'supportEvents') {
@@ -305,8 +286,6 @@ export function scanSourceText(
               const local = el.name.text;
               if (kind === 'domain') {
                 domainBindings.add(local);
-              } else if (kind === 'routing' && orig === 'routingEvents') {
-                routingBindings.add(local);
               } else if (kind === 'eventBus' && orig === 'getInstance') {
                 eventBusGetInstanceBindings.add(local);
               } else if (kind === 'supportEvents') {
@@ -343,10 +322,6 @@ export function scanSourceText(
         ) {
           if (kind === 'domain') {
             recordBindingPattern(maybeParent.name, domainBindings, undefined, domainBindings);
-          } else if (kind === 'routing') {
-            recordBindingPattern(maybeParent.name, routingBindings, {
-              routingEvents: routingBindings,
-            });
           } else if (kind === 'eventBus') {
             recordBindingPattern(maybeParent.name, eventBusBindings, {
               getInstance: eventBusGetInstanceBindings,
@@ -364,7 +339,7 @@ export function scanSourceText(
   }
   pass1(sourceFile);
 
-  // Pass 1b: default-parameter aliases (e.g. `emitter = routingEvents`)
+  // Pass 1b: default-parameter aliases (e.g. `emitter = DomainEvents`)
   function pass1b(node: ts.Node): void {
     if (
       ts.isParameter(node) &&
@@ -375,9 +350,6 @@ export function scanSourceText(
       const initName = node.initializer.text;
       if (domainBindings.has(initName)) {
         domainBindings.add(node.name.text);
-      }
-      if (routingBindings.has(initName)) {
-        routingBindings.add(node.name.text);
       }
     }
     ts.forEachChild(node, pass1b);
@@ -426,24 +398,6 @@ export function scanSourceText(
           ) {
             incrementMetric(target.domainEvents, relPosix, method as MetricKey);
           }
-        }
-
-        const isRoutingMatched = (() => {
-          if (relPosix === 'frontend/services/routing/events.ts' || !ROUTING_METHODS.has(method)) {
-            return false;
-          }
-          const recv = unwrapChainReceiver(receiver, ROUTING_METHODS);
-          const term = terminalName(recv);
-          const stripped = term ? stripLeadingPrefix(term) : '';
-          return (
-            (ts.isIdentifier(recv) && routingBindings.has(recv.text)) ||
-            isDirectRequireOf(recv, relPosix, ROUTING_EVENTS_TARGET) ||
-            /^routingEvents$/i.test(stripped)
-          );
-        })();
-
-        if (isRoutingMatched) {
-          incrementMetric(target.routingEvents, relPosix, method as MetricKey);
         }
 
         if (
@@ -530,7 +484,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
 
   const acc: ScanResult = {
     domainEvents: {},
-    routingEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
@@ -543,7 +496,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
 
   return {
     domainEvents: sortSection(acc.domainEvents),
-    routingEvents: sortSection(acc.routingEvents),
     eventBusAccessors: sortSection(acc.eventBusAccessors),
     opaqueFields: sortSection(acc.opaqueFields),
     definedEvents: acc.definedEvents,

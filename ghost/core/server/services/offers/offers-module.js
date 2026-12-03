@@ -2,9 +2,10 @@
 
 const DomainEvents = require('@tryghost/domain-events');
 const OfferCodeChangeEvent = require('./domain/events/offer-code-change-event');
-const OfferCreatedEvent = require('./domain/events/offer-created-event');
 const Offer = require('./domain/models/offer');
 const OffersAPI = require('./application/offers-api');
+
+/** @import { OfferCreatedEventPayload } from './domain/events/offer-created-event' */
 
 class OffersModule {
   /**
@@ -33,14 +34,6 @@ class OffersModule {
       );
     });
 
-    DomainEvents.subscribe(OfferCreatedEvent, (event) => {
-      this.redirectManager.addRedirect(
-        `/${event.data.offer.code.value}`,
-        `/#/portal/offers/${event.data.offer.id}`,
-        { permanent: false },
-      );
-    });
-
     const offers = await this.repository.getAll();
 
     for (const offer of offers) {
@@ -48,6 +41,17 @@ class OffersModule {
         permanent: false,
       });
     }
+  }
+
+  /**
+   * @param {OfferCreatedEventPayload} event
+   */
+  handleOfferCreated(event) {
+    this.redirectManager.addRedirect(
+      `/${event.offer.code.value}`,
+      `/#/portal/offers/${event.offer.id}`,
+      { permanent: false },
+    );
   }
 
   /**
@@ -63,7 +67,6 @@ class OffersModule {
   }
 
   static events = {
-    OfferCreatedEvent,
     OfferCodeChangeEvent,
   };
 

@@ -96,10 +96,11 @@ describe('Custom theme settings root and retained consumers', function () {
   });
 
   function bootFrontend() {
-    const offers = { init: sandbox.stub().resolves() };
+    const offers = { init: sandbox.stub().resolves(), offersModule: {} };
     const init = loadBootFunction(
       'initServicesForFrontend',
       {
+        'node:assert/strict': assert,
         './server/services/custom-theme-settings': { default: root },
         './server/services/link-redirection': {
           default: {

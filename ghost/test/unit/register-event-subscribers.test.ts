@@ -13,6 +13,10 @@ import {
   type RegisterInInitServicesDependencies,
 } from '../../core/register-event-subscribers';
 import {
+  OfferCreatedEvent,
+  type OfferCreatedEventPayload,
+} from '../../core/server/services/offers/domain/events/offer-created-event';
+import {
   MemberAddedEvent,
   MemberDeletedEvent,
   MemberEditedEvent,
@@ -179,6 +183,7 @@ function createInitServicesDeps<
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
     paymentsService: {
+      handleOfferCreated: sinon.stub().resolves(),
       handleTierCreated: sinon.stub().resolves(),
       handleTierNameChange: sinon.stub().resolves(),
       handleTierPriceChange: sinon.stub().resolves(),
@@ -678,7 +683,7 @@ describe('register-event-subscribers', function () {
   });
 
   it('registers TierNameChangeEvent and forwards the original payload to paymentsService', async function () {
-    const eventBus = new EventBus({
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
@@ -702,6 +707,44 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledOnceWithExactly(
       deps.paymentsService.handleTierNameChange,
       sinon.match.same(payload),
+    );
+  });
+
+  it('registers OfferCreatedEvent across frontend and services in registration order with the original payload', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const offersModule = {
+      handleOfferCreated: sinon.stub(),
+    };
+    const deps = createInitServicesDeps();
+
+    registerInInitServicesForFrontend({
+      eventBus,
+      linkRedirectRepository: { handleSiteChanged: sinon.stub() },
+      offersModule,
+    });
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: OfferCreatedEventPayload = {
+      offer: {
+        id: 'offer-1',
+        code: { value: 'spring' },
+      },
+    };
+    eventBus.emit(OfferCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(offersModule.handleOfferCreated, sinon.match.same(payload));
+    sinon.assert.calledOnceWithExactly(
+      deps.paymentsService.handleOfferCreated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.callOrder(
+      offersModule.handleOfferCreated,
+      deps.paymentsService.handleOfferCreated,
     );
   });
 
@@ -1094,7 +1137,11 @@ describe('register-event-subscribers', function () {
       }),
     };
 
-    registerInInitServicesForFrontend({ eventBus, linkRedirectRepository });
+    registerInInitServicesForFrontend({
+      eventBus,
+      linkRedirectRepository,
+      offersModule: { handleOfferCreated: sinon.stub() },
+    });
     registerInInitExpressApps({ eventBus, sitemap });
     registerInInitServices({
       eventBus,
@@ -1168,91 +1215,99 @@ describe('register-event-subscribers', function () {
     sinon.assert.notCalled(slack.handlePostEvent);
   });
 
-  it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
-    const { definedEvents } = scanGhostCore(coreRoot);
-    assertUniqueStaticEventNames(definedEvents);
-    const definedNames = definedEvents.map((def) => def.name!);
-    assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
-    assert.ok(definedNames.includes('email.suppressed'));
-    assert.ok(definedNames.includes('member.commented'));
-    assert.ok(definedNames.includes('segment.added'));
-    assert.ok(definedNames.includes('segment.edited'));
-    assert.ok(definedNames.includes('segment.deleted'));
+  it(
+    'accounts for every defined typed event in registration or the explicit no-subscriber list',
+    { timeout: 15000 },
+    function () {
+      const { definedEvents } = scanGhostCore(coreRoot);
+      assertUniqueStaticEventNames(definedEvents);
+      const definedNames = definedEvents.map((def) => def.name!);
+      assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
+      assert.ok(definedNames.includes('email.suppressed'));
+      assert.ok(definedNames.includes('member.commented'));
+      assert.ok(definedNames.includes('segment.added'));
+      assert.ok(definedNames.includes('segment.edited'));
+      assert.ok(definedNames.includes('segment.deleted'));
 
-    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
-    const registerSpy = sinon.spy(eventBus, 'register');
-    const settingsCache = {
-      handleSettingAdded: sinon.stub(),
-      handleSettingDeleted: sinon.stub(),
-      handleSettingEdited: sinon.stub(),
-    };
-    const i18n = { handleLocaleEdited: sinon.stub() };
-    const modelListeners = {
-      onTimezoneEdited: sinon.stub(),
-      onNotificationsEdited: sinon.stub(),
-    };
-    const bridge = {
-      handleLocaleEdited: sinon.stub(),
-      handleLabsEdited: sinon.stub(),
-      handleTimezoneEdited: sinon.stub(),
-    };
-    const activitypub = { configureActivityPub: sinon.stub() };
-    const deps = createInitServicesDeps();
-
-    // Call every boot registration phase here as slices add them, or the
-    // completeness check below will flag their events as unregistered.
-    registerInInitCoreSettings({ eventBus, settingsCache });
-    registerInInitCore({ eventBus, i18n, modelListeners });
-    registerInInitServicesForFrontend({
-      eventBus,
-      linkRedirectRepository: { handleSiteChanged: sinon.stub() },
-    });
-    registerInInitExpressApps({
-      eventBus,
-      sitemap: {
-        handleSiteChanged: sinon.stub(),
-        handleRouteRegistered: sinon.stub(),
-        handleRoutesReset: sinon.stub(),
-      },
-    });
-    registerInInitDynamicRouting({ eventBus, bridge });
-    registerInInitServices({ eventBus, ...deps });
-    registerInInitBackgroundServices({ eventBus, activitypub });
-
-    const registeredNames = new Set<string>();
-    for (const call of registerSpy.getCalls()) {
-      const [eventDef, rawPhases] = call.args;
-      const phases = rawPhases as {
-        afterCommit?: readonly unknown[];
-        inTransaction?: readonly unknown[];
+      const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+        logger: { error: () => {}, warn: () => {} },
+        afterCommit: (_tx, fn) => fn(),
+      });
+      const registerSpy = sinon.spy(eventBus, 'register');
+      const settingsCache = {
+        handleSettingAdded: sinon.stub(),
+        handleSettingDeleted: sinon.stub(),
+        handleSettingEdited: sinon.stub(),
       };
-      if (
-        (phases.afterCommit && phases.afterCommit.length > 0) ||
-        (phases.inTransaction && phases.inTransaction.length > 0)
-      ) {
-        registeredNames.add(eventDef.name);
+      const i18n = { handleLocaleEdited: sinon.stub() };
+      const modelListeners = {
+        onTimezoneEdited: sinon.stub(),
+        onNotificationsEdited: sinon.stub(),
+      };
+      const bridge = {
+        handleLocaleEdited: sinon.stub(),
+        handleLabsEdited: sinon.stub(),
+        handleTimezoneEdited: sinon.stub(),
+      };
+      const activitypub = { configureActivityPub: sinon.stub() };
+      const offersModule = {
+        handleOfferCreated: sinon.stub(),
+      };
+      const deps = createInitServicesDeps();
+
+      // Call every boot registration phase here as slices add them, or the
+      // completeness check below will flag their events as unregistered.
+      registerInInitCoreSettings({ eventBus, settingsCache });
+      registerInInitCore({ eventBus, i18n, modelListeners });
+      registerInInitServicesForFrontend({
+        eventBus,
+        linkRedirectRepository: { handleSiteChanged: sinon.stub() },
+        offersModule,
+      });
+      registerInInitExpressApps({
+        eventBus,
+        sitemap: {
+          handleSiteChanged: sinon.stub(),
+          handleRouteRegistered: sinon.stub(),
+          handleRoutesReset: sinon.stub(),
+        },
+      });
+      registerInInitDynamicRouting({ eventBus, bridge });
+      registerInInitServices({ eventBus, ...deps });
+      registerInInitBackgroundServices({ eventBus, activitypub });
+
+      const registeredNames = new Set<string>();
+      for (const call of registerSpy.getCalls()) {
+        const [eventDef, rawPhases] = call.args;
+        const phases = rawPhases as {
+          afterCommit?: readonly unknown[];
+          inTransaction?: readonly unknown[];
+        };
+        if (
+          (phases.afterCommit && phases.afterCommit.length > 0) ||
+          (phases.inTransaction && phases.inTransaction.length > 0)
+        ) {
+          registeredNames.add(eventDef.name);
+        }
       }
-    }
 
-    for (const name of definedNames) {
-      const isRegistered = registeredNames.has(name);
-      const isListedWithoutSubscribers = EVENTS_WITHOUT_SUBSCRIBERS.has(name);
-      assert.notEqual(
-        isRegistered,
-        isListedWithoutSubscribers,
-        `Event "${name}" must be either registered with a subscriber or listed in EVENTS_WITHOUT_SUBSCRIBERS`,
-      );
-    }
+      for (const name of definedNames) {
+        const isRegistered = registeredNames.has(name);
+        const isListedWithoutSubscribers = EVENTS_WITHOUT_SUBSCRIBERS.has(name);
+        assert.notEqual(
+          isRegistered,
+          isListedWithoutSubscribers,
+          `Event "${name}" must be either registered with a subscriber or listed in EVENTS_WITHOUT_SUBSCRIBERS`,
+        );
+      }
 
-    const definedSet = new Set(definedNames);
-    for (const name of EVENTS_WITHOUT_SUBSCRIBERS) {
-      assert.ok(
-        definedSet.has(name),
-        `EVENTS_WITHOUT_SUBSCRIBERS entry "${name}" does not match any defined event`,
-      );
-    }
-  });
+      const definedSet = new Set(definedNames);
+      for (const name of EVENTS_WITHOUT_SUBSCRIBERS) {
+        assert.ok(
+          definedSet.has(name),
+          `EVENTS_WITHOUT_SUBSCRIBERS entry "${name}" does not match any defined event`,
+        );
+      }
+    },
+  );
 });

@@ -13,11 +13,13 @@ function createFrontendServicesHarness() {
   };
   const customThemeSettings = { init: sinon.stub().resolves() };
   const themes = { init: sinon.stub().resolves() };
-  const offers = { init: sinon.stub().resolves() };
+  const offersModule = { handleOfferCreated: sinon.stub() };
+  const offers = { init: sinon.stub().resolves(), offersModule };
   const registerInInitServicesForFrontend = sinon.stub();
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   // Exercise the production orchestration without booting the services it starts.
   const initServicesForFrontend = loadBootFunction('initServicesForFrontend', {
+    'node:assert/strict': assert,
     './server/services/route-settings': routeSettings,
     './server/services/custom-redirects': customRedirects,
     './server/services/link-redirection': { default: linkRedirects },
@@ -32,6 +34,7 @@ function createFrontendServicesHarness() {
     themes,
     offers,
     linkRedirectRepository,
+    offersModule,
     registerInInitServicesForFrontend,
     eventBus,
   };
@@ -63,7 +66,9 @@ describe('Frontend services startup', function () {
     sinon.assert.calledOnceWithExactly(boot.registerInInitServicesForFrontend, {
       eventBus: sinon.match.same(boot.eventBus),
       linkRedirectRepository: sinon.match.same(boot.linkRedirectRepository),
+      offersModule: sinon.match.same(boot.offersModule),
     });
+    sinon.assert.callOrder(boot.offers.init, boot.registerInInitServicesForFrontend);
   });
 
   it('propagates the original offers startup error', async function () {
@@ -73,5 +78,6 @@ describe('Frontend services startup', function () {
 
     await assert.rejects(boot.init(), (error) => error === failure);
     sinon.assert.calledOnce(boot.offers.init);
+    sinon.assert.notCalled(boot.registerInInitServicesForFrontend);
   });
 });

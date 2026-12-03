@@ -11,6 +11,10 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  OfferCreatedEvent,
+  type OfferCreatedEventPayload,
+} from './server/services/offers/domain/events/offer-created-event';
+import {
   TierCreatedEvent,
   type TierCreatedEventPayload,
 } from './server/services/tiers/tier-created-event';
@@ -124,6 +128,7 @@ export interface LinkRedirectRepositoryEventHandlers {
 export interface RegisterInInitServicesForFrontendDependencies {
   eventBus: GhostEventBus;
   linkRedirectRepository: LinkRedirectRepositoryEventHandlers;
+  offersModule: OffersEventHandlers;
 }
 
 export interface SitemapEventHandlers {
@@ -167,7 +172,12 @@ export interface MembersApiEventHandlers {
   ): Promise<void>;
 }
 
+export interface OffersEventHandlers {
+  handleOfferCreated(event: OfferCreatedEventPayload): void;
+}
+
 export interface PaymentsEventHandlers {
+  handleOfferCreated(event: OfferCreatedEventPayload): Promise<void>;
   handleTierCreated(event: TierCreatedEventPayload): Promise<void>;
   handleTierNameChange(event: TierNameChangeEventPayload): Promise<void>;
   handleTierPriceChange(event: TierPriceChangeEventPayload): Promise<void>;
@@ -311,7 +321,11 @@ export function registerInInitCore({
 export function registerInInitServicesForFrontend({
   eventBus,
   linkRedirectRepository,
+  offersModule,
 }: RegisterInInitServicesForFrontendDependencies): void {
+  eventBus.register(OfferCreatedEvent, {
+    afterCommit: [(event) => offersModule.handleOfferCreated(event)],
+  });
   eventBus.register(SiteChangedEvent, {
     afterCommit: [() => linkRedirectRepository.handleSiteChanged()],
   });
@@ -407,6 +421,9 @@ export function registerInInitServices({
     });
   }
 
+  eventBus.register(OfferCreatedEvent, {
+    afterCommit: [(event) => paymentsService.handleOfferCreated(event)],
+  });
   eventBus.register(TierCreatedEvent, {
     afterCommit: [(event) => paymentsService.handleTierCreated(event)],
   });

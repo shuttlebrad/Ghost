@@ -8,25 +8,27 @@ const OffersModule = require('./offers-module');
 let redirectManager;
 
 module.exports = {
-  async init() {
+  async init({ eventBus } = {}) {
     redirectManager = new DynamicRedirectManager({
       permanentMaxAge: config.get('caching:customRedirects:maxAge'),
       getSubdirectoryURL: (pathname) => {
         return urlUtils.urlJoin(urlUtils.getSubdir(), pathname);
       },
     });
-    const repository = new OfferBookshelfRepository(models.Offer, models.OfferRedemption);
+    const repository = new OfferBookshelfRepository(models.Offer, models.OfferRedemption, eventBus);
     const offersModule = OffersModule.create({
       redirectManager,
       repository,
     });
 
     this.api = offersModule.api;
+    this.offersModule = offersModule;
 
     await offersModule.init();
   },
 
   api: null,
+  offersModule: null,
 
   get middleware() {
     return redirectManager.handleRequest;

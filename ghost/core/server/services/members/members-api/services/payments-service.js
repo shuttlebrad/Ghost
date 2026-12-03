@@ -1,11 +1,10 @@
 const logging = require('@tryghost/logging');
-const DomainEvents = require('@tryghost/domain-events');
-const OfferCreatedEvent = require('../../../offers/domain/events/offer-created-event');
 const { BadRequestError } = require('@tryghost/errors');
 const { t } = require('../../../../../shared/i18n');
 
 /** @import { CheckoutDefinition, CheckoutService } from '../../../stripe-checkout-config' */
 /** @import Tier from '../../../tiers/tier' */
+/** @import { OfferCreatedEventPayload } from '../../../offers/domain/events/offer-created-event' */
 /** @import { TierCreatedEventPayload } from '../../../tiers/tier-created-event' */
 /** @import { TierPriceChangeEventPayload } from '../../../tiers/tier-price-change-event' */
 /** @import { TierNameChangeEventPayload } from '../../../tiers/tier-name-change-event' */
@@ -37,9 +36,14 @@ class PaymentsService {
     this.settingsCache = deps.settingsCache;
     /** @private */
     this.checkouts = deps.checkouts;
-    DomainEvents.subscribe(OfferCreatedEvent, async (event) => {
-      await this.getCouponForOffer(event.data.offer.id);
-    });
+  }
+
+  /**
+   * @param {OfferCreatedEventPayload} event
+   * @returns {Promise<void>}
+   */
+  async handleOfferCreated(event) {
+    await this.getCouponForOffer(event.offer.id);
   }
 
   /**

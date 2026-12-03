@@ -12,7 +12,7 @@ const OfferDuration = require('./offer-duration');
 const OfferCurrency = require('./offer-currency');
 const OfferStatus = require('./offer-status');
 const OfferRedemptionType = require('./offer-redemption-type');
-const OfferCreatedEvent = require('../events/offer-created-event');
+const { OfferCreatedEvent } = require('../events/offer-created-event');
 const OfferCodeChangeEvent = require('../events/offer-code-change-event');
 const OfferCreatedAt = require('./offer-created-at');
 const StripeCoupon = require('./stripe-coupon');
@@ -272,11 +272,12 @@ class Offer {
       code: null,
     };
     if (options.isNew) {
-      this.events.push(
-        OfferCreatedEvent.create({
+      this.events.push({
+        event: OfferCreatedEvent,
+        payload: {
           offer: this,
-        }),
-      );
+        },
+      });
     }
   }
 

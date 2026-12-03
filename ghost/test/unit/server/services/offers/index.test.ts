@@ -10,12 +10,16 @@ const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const sentry = require('../../../../../core/shared/sentry');
+const { afterCommit } = require('../../../../../core/server/lib/after-commit');
 const OffersAPI = require('../../../../../core/server/services/offers/application/offers-api');
-const OfferCreatedEvent = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
+const {
+  OfferCreatedEvent,
+} = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
 const OfferCodeChangeEvent = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
 
 const rootPath = require.resolve('../../../../../core/server/services/offers');
 const servicePath = require.resolve('../../../../../core/server/services/offers/service');
+const eventBusPath = require.resolve('../../../../../core/shared/event-bus');
 
 const TIER_ID = '0000000000000000000000b1';
 const ACTIVE_ID = '0000000000000000000000c1';
@@ -75,6 +79,7 @@ describe('Offers service root', function () {
   const cached = new Map<string, NodeJS.Module | undefined>();
   // Stands in for the process-wide event bus so listeners from these cases do not outlive them.
   let bus: EventEmitter;
+  let typedBus: ReturnType<typeof import('../../../../../core/shared/event-bus').init>;
   let subscribe: sinon.SinonStub;
   let OfferModel: ReturnType<typeof fakeOfferModel>;
 
@@ -102,6 +107,12 @@ describe('Offers service root', function () {
   }
 
   beforeEach(function () {
+    forget(eventBusPath);
+    typedBus = require(eventBusPath).init({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit,
+      testHelpers: true,
+    });
     bus = new EventEmitter();
     subscribe = sandbox.stub(DomainEvents, 'subscribe').callsFake((Event, handler) => {
       bus.on((Event as { name: string }).name, handler as (event: unknown) => void);
@@ -151,7 +162,7 @@ describe('Offers service root', function () {
     const initializing = offers.init();
 
     assert.ok(offers.api instanceof OffersAPI);
-    sinon.assert.calledTwice(subscribe);
+    sinon.assert.calledOnce(subscribe);
     const app = siteFor(offers.middleware);
     await request(app).get('/active-code').expect(404);
 
@@ -221,6 +232,9 @@ describe('Offers service root', function () {
   it('adds and moves redirects as offers are created and their codes change', async function () {
     const offers = loadRoot();
     await offers.init();
+    typedBus
+      .forTests()
+      .subscribe(OfferCreatedEvent, (event) => offers.offersModule.handleOfferCreated(event));
     const app = siteFor(offers.middleware);
 
     const created = await offers.api.createOffer({
@@ -237,7 +251,7 @@ describe('Offers service root', function () {
       status: 'active',
       tier: { id: TIER_ID },
     });
-    await setImmediate();
+    await typedBus.forTests().allSettled();
 
     sinon.assert.calledOnce(OfferModel.transaction);
     sinon.assert.calledOnce(OfferModel.add);
@@ -283,32 +297,38 @@ describe('Offers service root', function () {
     await assert.rejects(offers.init(), (error) => error === failure);
 
     assert.ok(offers.api instanceof OffersAPI);
-    sinon.assert.calledTwice(subscribe);
+    sinon.assert.calledOnce(subscribe);
     await request(siteFor(offers.middleware)).get('/active-code').expect(404);
   });
 
-  it('rebuilds the API and redirects on every init, subscribing its listeners again', async function () {
+  it('rebuilds the API, offersModule, and redirects on every init', async function () {
     const offers = loadRoot();
     await offers.init();
     const firstApi = offers.api;
+    const firstOffersModule = offers.offersModule;
     const firstMiddleware = offers.middleware;
 
     await offers.init();
 
-    // Incidental today: each init builds a new graph and subscribes it alongside the old one.
+    // Incidental today: each init builds a new graph and subscribes its legacy listener alongside the old one.
     // Boot runs init once per process; the e2e lane reboots in one process and accumulates them.
     assert.notEqual(offers.api, firstApi);
+    assert.notEqual(offers.offersModule, firstOffersModule);
     assert.notEqual(offers.middleware, firstMiddleware);
     sinon.assert.calledTwice(OfferModel.findAll);
-    assert.equal(subscribe.callCount, 4);
+    assert.equal(subscribe.callCount, 2);
     assert.deepEqual(
       subscribe.getCalls().map((call) => call.args[0]),
-      [OfferCodeChangeEvent, OfferCreatedEvent, OfferCodeChangeEvent, OfferCreatedEvent],
+      [OfferCodeChangeEvent, OfferCodeChangeEvent],
     );
 
-    // A middleware captured before the second init still follows offer events.
+    // A middleware captured before the second init still follows legacy OfferCodeChangeEvent.
     DomainEvents.dispatch(
-      OfferCreatedEvent.create({ offer: { id: 'later-id', code: { value: 'later' } } }),
+      OfferCodeChangeEvent.create({
+        offerId: 'later-id',
+        previousCode: null,
+        currentCode: { value: 'later' },
+      }),
     );
 
     for (const middleware of [firstMiddleware, offers.middleware]) {

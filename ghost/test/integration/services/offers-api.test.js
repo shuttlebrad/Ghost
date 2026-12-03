@@ -1,7 +1,11 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
-const DomainEvents = require('@tryghost/domain-events');
+const { EventBus } = require('#support/events');
 const testUtils = require('../../utils');
+const { afterCommit } = require('../../../core/server/lib/after-commit');
+const {
+  OfferCreatedEvent,
+} = require('../../../core/server/services/offers/domain/events/offer-created-event');
 const { Product } = require('../../../core/server/models/product');
 const { Offer } = require('../../../core/server/models/offer');
 const { OfferRedemption } = require('../../../core/server/models/offer-redemption');
@@ -23,7 +27,7 @@ describe('OffersAPI', function () {
   });
   afterEach(testUtils.teardownDb);
 
-  let context, product, api;
+  let context, product, api, eventBus;
 
   beforeEach(async function () {
     context = testUtils.context.admin;
@@ -59,7 +63,12 @@ describe('OffersAPI', function () {
       context,
     );
 
-    const repository = new OfferBookshelfRepository(Offer, OfferRedemption);
+    eventBus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit,
+      testHelpers: true,
+    });
+    const repository = new OfferBookshelfRepository(Offer, OfferRedemption, eventBus);
     api = new OffersAPI(repository);
   });
 
@@ -140,11 +149,13 @@ describe('OffersAPI', function () {
   });
 
   describe('#createOffer', function () {
-    it('dispatches the created event once the offer row is committed', async function () {
+    it('emits the created event once the offer row is committed', async function () {
       const committed = [];
-      sinon.stub(DomainEvents, 'dispatch').callsFake((event) => {
+      const emitted = [];
+      eventBus.forTests().subscribe(OfferCreatedEvent, (payload) => {
+        emitted.push(payload);
         // Read outside the API's transaction: the row is visible only after it commits.
-        committed.push(Offer.findOne({ id: event.data.offer.id }, { require: false }));
+        committed.push(Offer.findOne({ id: payload.offer.id }, { require: false }));
       });
 
       const offer = await api.createOffer({
@@ -161,19 +172,20 @@ describe('OffersAPI', function () {
         status: 'active',
         tier: { id: product.get('id') },
       });
-      await DomainEvents.allSettled();
+      await eventBus.forTests().allSettled();
 
-      sinon.assert.calledOnce(DomainEvents.dispatch);
-      const [event] = DomainEvents.dispatch.firstCall.args;
-      assert.equal(event.constructor.name, 'OfferCreatedEvent');
-      assert.equal(event.data.offer.id, offer.id);
+      assert.equal(emitted.length, 1);
+      assert.equal(emitted[0].offer.id, offer.id);
       const [row] = await Promise.all(committed);
-      assert.ok(row, 'The offer row was not committed when its event was dispatched');
+      assert.ok(row, 'The offer row was not committed when its event was emitted');
       assert.equal(row.get('code'), 'spring');
     });
 
-    it('dispatches nothing and leaves no unhandled rejection when the transaction rolls back after the save', async function () {
-      const dispatch = sinon.stub(DomainEvents, 'dispatch');
+    it('emits nothing and leaves no unhandled rejection when the transaction rolls back after the save', async function () {
+      const emitted = [];
+      eventBus.forTests().subscribe(OfferCreatedEvent, (payload) => {
+        emitted.push(payload);
+      });
       const unhandled = [];
       const onUnhandled = (reason) => unhandled.push(reason);
       process.on('unhandledRejection', onUnhandled);
@@ -199,7 +211,7 @@ describe('OffersAPI', function () {
           }),
           (error) => error === failure,
         );
-        await DomainEvents.allSettled();
+        await eventBus.forTests().allSettled();
         await new Promise((resolve) => {
           setImmediate(resolve);
         });
@@ -207,7 +219,7 @@ describe('OffersAPI', function () {
         process.off('unhandledRejection', onUnhandled);
       }
 
-      sinon.assert.notCalled(dispatch);
+      assert.equal(emitted.length, 0);
       assert.equal(await Offer.findOne({ code: 'stay' }, { require: false }), null);
       assert.deepEqual(unhandled, []);
     });

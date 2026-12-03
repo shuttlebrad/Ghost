@@ -253,11 +253,16 @@ async function initServicesForFrontend({ bootLogger, eventBus }) {
   await offers.init();
   debug('End: Offers');
 
+  debug('Begin: Register frontend event subscribers');
+  const assert = require('node:assert/strict');
   const { registerInInitServicesForFrontend } = require('./register-event-subscribers');
+  assert(offers.offersModule, 'Offers module should be initialized');
   registerInInitServicesForFrontend({
     eventBus,
     linkRedirectRepository: linkRedirects.extras.linkRedirectRepository(),
+    offersModule: offers.offersModule,
   });
+  debug('End: Register frontend event subscribers');
 
   debug('End: initServicesForFrontend');
 }

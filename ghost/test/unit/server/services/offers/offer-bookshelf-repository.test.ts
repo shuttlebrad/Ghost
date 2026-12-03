@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
+import { EventBus } from '#support/events';
 
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const sentry = require('../../../../../core/shared/sentry');
+const { afterCommit } = require('../../../../../core/server/lib/after-commit');
 const OfferBookshelfRepository = require('../../../../../core/server/services/offers/offer-bookshelf-repository');
 const Offer = require('../../../../../core/server/services/offers/domain/models/offer');
-const OfferCreatedEvent = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
+const {
+  OfferCreatedEvent,
+} = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
 const OfferCodeChangeEvent = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
 const OfferCode = require('../../../../../core/server/services/offers/domain/models/offer-code');
 
@@ -58,9 +62,20 @@ function fakeOfferRedemptionModel() {
 
 describe('OfferBookshelfRepository', function () {
   let dispatch: sinon.SinonStub;
+  let busLogger: { error: sinon.SinonStub; warn: sinon.SinonStub };
+  let eventBus: EventBus;
 
   beforeEach(function () {
     dispatch = sinon.stub(DomainEvents, 'dispatch');
+    busLogger = {
+      error: sinon.stub(),
+      warn: sinon.stub(),
+    };
+    eventBus = new EventBus({
+      logger: busLogger,
+      afterCommit,
+      testHelpers: true,
+    });
   });
 
   afterEach(function () {
@@ -68,13 +83,22 @@ describe('OfferBookshelfRepository', function () {
   });
 
   describe('save', function () {
-    it('adds a new offer and dispatches its events at once outside a transaction', async function () {
+    it('adds a new offer and emits its events at once outside a transaction', async function () {
       const OfferModel = fakeOfferModel();
-      const repository = new OfferBookshelfRepository(OfferModel, fakeOfferRedemptionModel());
+      const repository = new OfferBookshelfRepository(
+        OfferModel,
+        fakeOfferRedemptionModel(),
+        eventBus,
+      );
+      const received: Array<{ offer: unknown }> = [];
+      eventBus.forTests().subscribe(OfferCreatedEvent, (payload) => {
+        received.push(payload);
+      });
       const offer = await newOffer();
       const options = { context: { internal: true } };
 
       await repository.save(offer, options);
+      await eventBus.forTests().allSettled();
 
       sinon.assert.calledOnce(OfferModel.add);
       sinon.assert.notCalled(OfferModel.edit);
@@ -85,15 +109,18 @@ describe('OfferBookshelfRepository', function () {
       assert.equal(data.discount_type, 'percent');
       assert.equal(data.product_id, TIER_ID);
       assert.equal(data.active, true);
-      sinon.assert.calledOnce(dispatch);
-      const [event] = dispatch.firstCall.args;
-      assert.ok(event instanceof OfferCreatedEvent);
-      assert.equal(event.data.offer, offer);
+      assert.equal(received.length, 1);
+      assert.equal(received[0].offer, offer);
+      sinon.assert.notCalled(dispatch);
     });
 
     it('edits an existing offer by id and dispatches each pending event', async function () {
       const OfferModel = fakeOfferModel();
-      const repository = new OfferBookshelfRepository(OfferModel, fakeOfferRedemptionModel());
+      const repository = new OfferBookshelfRepository(
+        OfferModel,
+        fakeOfferRedemptionModel(),
+        eventBus,
+      );
       const offer = await Offer.create(
         {
           id: OFFER_ID,
@@ -124,8 +151,16 @@ describe('OfferBookshelfRepository', function () {
       assert.ok(dispatch.firstCall.args[0] instanceof OfferCodeChangeEvent);
     });
 
-    it('dispatches events only once the supplied transaction completes', async function () {
-      const repository = new OfferBookshelfRepository(fakeOfferModel(), fakeOfferRedemptionModel());
+    it('emits events only once the supplied transaction completes', async function () {
+      const repository = new OfferBookshelfRepository(
+        fakeOfferModel(),
+        fakeOfferRedemptionModel(),
+        eventBus,
+      );
+      const received: Array<{ offer: unknown }> = [];
+      eventBus.forTests().subscribe(OfferCreatedEvent, (payload) => {
+        received.push(payload);
+      });
       const offer = await newOffer();
       let commit!: () => void;
       const executionPromise = new Promise<void>((resolve) => {
@@ -135,34 +170,49 @@ describe('OfferBookshelfRepository', function () {
       await repository.save(offer, { transacting: { executionPromise } });
       await setImmediate();
 
-      sinon.assert.notCalled(dispatch);
+      assert.equal(received.length, 0);
 
       commit();
-      await setImmediate();
+      await eventBus.forTests().allSettled();
 
-      sinon.assert.calledOnce(dispatch);
-      assert.ok(dispatch.firstCall.args[0] instanceof OfferCreatedEvent);
+      assert.equal(received.length, 1);
+      assert.equal(received[0].offer, offer);
     });
 
-    it('dispatches nothing and leaves no unhandled rejection when the transaction rolls back', async function () {
-      const repository = new OfferBookshelfRepository(fakeOfferModel(), fakeOfferRedemptionModel());
+    it('emits nothing and leaves no unhandled rejection when the transaction rolls back', async function () {
+      const repository = new OfferBookshelfRepository(
+        fakeOfferModel(),
+        fakeOfferRedemptionModel(),
+        eventBus,
+      );
+      const received: Array<{ offer: unknown }> = [];
+      eventBus.forTests().subscribe(OfferCreatedEvent, (payload) => {
+        received.push(payload);
+      });
       const offer = await newOffer();
       const unhandled: unknown[] = [];
       const onUnhandled = (reason: unknown) => unhandled.push(reason);
       process.on('unhandledRejection', onUnhandled);
       // A rolled-back transaction rejects its execution promise; its caller handles that error.
-      const executionPromise = Promise.reject(new Error('rolled back'));
+      const rollbackError = new Error('rolled back');
+      const executionPromise = Promise.reject(rollbackError);
       executionPromise.catch(() => {});
 
       try {
         await repository.save(offer, { transacting: { executionPromise } });
+        await eventBus.forTests().allSettled();
         await setImmediate();
       } finally {
         process.off('unhandledRejection', onUnhandled);
       }
 
-      sinon.assert.notCalled(dispatch);
+      assert.equal(received.length, 0);
       assert.deepEqual(unhandled, []);
+      sinon.assert.calledOnceWithExactly(
+        busLogger.error,
+        'Skipped event "offer.created" after transaction failure',
+        rollbackError,
+      );
     });
   });
 

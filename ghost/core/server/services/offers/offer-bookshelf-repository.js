@@ -50,12 +50,15 @@ class OfferBookshelfRepository {
   /**
    * @param {{forge: (data: object) => import('bookshelf').Model<Offer.OfferProps>}} OfferModel
    * @param {{forge: (data: object) => import('bookshelf').Model<any>}} OfferRedemptionModel
+   * @param {import('#support/events').EventBus} eventBus
    */
-  constructor(OfferModel, OfferRedemptionModel) {
+  constructor(OfferModel, OfferRedemptionModel, eventBus) {
     /** @private */
     this.OfferModel = OfferModel;
     /** @private */
     this.OfferRedemptionModel = OfferRedemptionModel;
+    /** @private */
+    this.eventBus = eventBus;
   }
 
   /**
@@ -290,13 +293,17 @@ class OfferBookshelfRepository {
       await this.OfferModel.edit(data, { ...options, id: data.id });
     }
 
-    for (const event of offer.events) {
-      if (options.transacting) {
+    for (const pending of offer.events) {
+      if ('event' in pending && 'payload' in pending) {
+        this.eventBus.emit(pending.event, pending.payload, {
+          transacting: options?.transacting,
+        });
+      } else if (options?.transacting) {
         // Only dispatch the event after the transaction has finished
         // Because else the offer won't be committed to the database yet
         options.transacting.executionPromise.then(
           () => {
-            DomainEvents.dispatch(event);
+            DomainEvents.dispatch(pending);
           },
           () => {
             // Rolled back: the offer was never stored, so there is nothing to announce.
@@ -304,7 +311,7 @@ class OfferBookshelfRepository {
           },
         );
       } else {
-        DomainEvents.dispatch(event);
+        DomainEvents.dispatch(pending);
       }
     }
   }

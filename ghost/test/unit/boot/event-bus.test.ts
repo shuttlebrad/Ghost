@@ -59,7 +59,11 @@ describe('Boot event bus wiring', function () {
     };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
-    const paymentsService = { handleTierCreated: sinon.stub() };
+    const offersModule = { handleOfferCreated: sinon.stub() };
+    const paymentsService = {
+      handleOfferCreated: sinon.stub(),
+      handleTierCreated: sinon.stub(),
+    };
     const staffService = {
       handleMemberCreated: sinon.stub(),
       handleSubscriptionActivated: sinon.stub(),
@@ -149,6 +153,10 @@ describe('Boot event bus wiring', function () {
             extras: { linkRedirectRepository: () => linkRedirectRepository },
           },
         },
+        './server/services/offers': {
+          init: async () => {},
+          offersModule,
+        },
         './server/services/tags-public': {
           default: { init: sinon.stub().resolves(), service: tagsPublicService },
         },
@@ -226,6 +234,7 @@ describe('Boot event bus wiring', function () {
     sinon.assert.calledOnceWithExactly(registerInInitServicesForFrontend, {
       eventBus: sinon.match.same(busInstance),
       linkRedirectRepository: sinon.match.same(linkRedirectRepository),
+      offersModule: sinon.match.same(offersModule),
     });
     sinon.assert.calledOnceWithExactly(registerInInitDynamicRouting, {
       eventBus: sinon.match.same(busInstance),

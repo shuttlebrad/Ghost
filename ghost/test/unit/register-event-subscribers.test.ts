@@ -74,6 +74,7 @@ import {
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
 import type { RequestContext } from '../../core/shared/request-context';
+import { RouteRegisteredEvent } from '../../core/shared/events/route-registered-event';
 import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
 import { SlackTestEvent } from '../../core/shared/events/slack-test-event';
 import {
@@ -892,6 +893,7 @@ describe('register-event-subscribers', function () {
       handleSiteChanged: sinon.stub().callsFake(() => {
         order.push('sitemap');
       }),
+      handleRouteRegistered: sinon.stub(),
     };
     const tagsPublic = {
       handleSiteChanged: sinon.stub().callsFake(() => {
@@ -947,6 +949,26 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledOnce(tagsPublic.handleSiteChanged);
     sinon.assert.calledOnce(postsPublic.handleSiteChanged);
     sinon.assert.calledOnceWithExactly(webhooks.handleEvent, 'site.changed');
+  });
+
+  it('registers RouteRegisteredEvent in initExpressApps and forwards the payload to sitemap.handleRouteRegistered', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const sitemap = {
+      handleSiteChanged: sinon.stub(),
+      handleRouteRegistered: sinon.stub(),
+    };
+
+    registerInInitExpressApps({ eventBus, sitemap });
+
+    const payload = { path: '/about/', type: 'StaticRoutesRouter', id: 'sr1' };
+    eventBus.emit(RouteRegisteredEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(sitemap.handleRouteRegistered, sinon.match.same(payload));
   });
 
   it('registers SlackTestEvent for slack.handleTestEvent', async function () {
@@ -1044,7 +1066,10 @@ describe('register-event-subscribers', function () {
     });
     registerInInitExpressApps({
       eventBus,
-      sitemap: { handleSiteChanged: sinon.stub() },
+      sitemap: {
+        handleSiteChanged: sinon.stub(),
+        handleRouteRegistered: sinon.stub(),
+      },
     });
     registerInInitDynamicRouting({ eventBus, bridge });
     registerInInitServices({

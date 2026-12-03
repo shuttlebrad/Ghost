@@ -4,16 +4,22 @@ const sinon = require('sinon');
 const RouterManager = require('../../../../../core/frontend/services/routing/router-manager');
 const registry = require('../../../../../core/frontend/services/routing/registry');
 const { routingEvents } = require('../../../../../core/frontend/services/routing/events');
+const {
+  RouteRegisteredEvent,
+} = require('../../../../../core/shared/events/route-registered-event');
+const { initTestEventBus } = require('../../../../utils/event-bus');
 
 // The routers RouterManager mounts unconditionally (previews, unsubscribe,
 // static pages, apps); only the settings-driven ones are asserted on here.
 const emptySettings = { routes: [], collections: [], taxonomies: {} };
 
 describe('services/routing/RouterManager', function () {
+  let bus;
   let routerManager;
   let urlService;
 
   beforeEach(function () {
+    bus = initTestEventBus();
     routerManager = new RouterManager({ registry });
     urlService = { onRouterAddedType: sinon.stub(), onRouterUpdated: sinon.stub() };
   });
@@ -67,6 +73,7 @@ describe('services/routing/RouterManager', function () {
     let resetCount;
     let onRegistered;
     let onReset;
+    let unsubscribeRegistered;
 
     // Fails the assertion rather than throwing a TypeError when the router
     // never registered, which is the more likely regression.
@@ -87,12 +94,12 @@ describe('services/routing/RouterManager', function () {
       onReset = () => {
         resetCount += 1;
       };
-      routingEvents.on('RouteRegistered', onRegistered);
+      unsubscribeRegistered = bus.forTests().subscribe(RouteRegisteredEvent, onRegistered);
       routingEvents.on('RoutesReset', onReset);
     });
 
     afterEach(function () {
-      routingEvents.off('RouteRegistered', onRegistered);
+      unsubscribeRegistered();
       routingEvents.off('RoutesReset', onReset);
     });
 

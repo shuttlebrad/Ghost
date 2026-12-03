@@ -64,20 +64,6 @@ class SiteMapManager {
     // every rebuild can replay them into its fresh generators.
     this._routerEntries = [];
 
-    routingEvents.on('RouteRegistered', ({ path, type, id }) => {
-      if (type !== 'StaticRoutesRouter' && type !== 'CollectionRouter') {
-        return;
-      }
-      const entry = {
-        url: urlUtils.createUrl(path, true),
-        datum: { id, staticRoute: type === 'StaticRoutesRouter' },
-      };
-      this._routerEntries.push(entry);
-      // A router registering after a build must not leave a
-      // zero-router index marked built — the CDN would pin it.
-      this._invalidateIndex();
-    });
-
     routingEvents.on('RoutesReset', () => {
       this.pages && this.pages.reset();
       this.posts && this.posts.reset();
@@ -88,6 +74,23 @@ class SiteMapManager {
       this._routerEntries = [];
       this._invalidateIndex();
     });
+  }
+
+  /**
+   * @param {import('../../../shared/events/route-registered-event').RouteRegisteredEventPayload} event
+   */
+  handleRouteRegistered({ path, type, id }) {
+    if (type !== 'StaticRoutesRouter' && type !== 'CollectionRouter') {
+      return;
+    }
+    const entry = {
+      url: urlUtils.createUrl(path, true),
+      datum: { id, staticRoute: type === 'StaticRoutesRouter' },
+    };
+    this._routerEntries.push(entry);
+    // A router registering after a build must not leave a
+    // zero-router index marked built — the CDN would pin it.
+    this._invalidateIndex();
   }
 
   /**

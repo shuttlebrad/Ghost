@@ -65,10 +65,10 @@ describe('Unit: sitemap/manager', function () {
 
     it('can create a SiteMapManager instance', function () {
       assertExists(manager);
-      assert.equal(Object.keys(eventsToRemember).length, 2);
-      assertExists(eventsToRemember.RouteRegistered);
+      assert.equal(Object.keys(eventsToRemember).length, 1);
       assertExists(eventsToRemember.RoutesReset);
       assert.equal(typeof manager.handleSiteChanged, 'function');
+      assert.equal(typeof manager.handleRouteRegistered, 'function');
     });
 
     describe('build path: the index is built from routable resources on first read', function () {
@@ -92,8 +92,8 @@ describe('Unit: sitemap/manager', function () {
       // carries, so the expectation is computed the same way.
       const aboutUrl = urlUtils.createUrl('/about/', true);
 
-      function emitAboutRouter() {
-        eventsToRemember.RouteRegistered({
+      function emitAboutRouter(siteMapManager) {
+        siteMapManager.handleRouteRegistered({
           type: 'StaticRoutesRouter',
           id: 'sr1',
           path: '/about/',
@@ -311,7 +311,7 @@ describe('Unit: sitemap/manager', function () {
 
       it('replays static/collection route entries into every rebuild', async function () {
         const siteMapManager = makeManager();
-        emitAboutRouter();
+        emitAboutRouter(siteMapManager);
         PageGenerator.prototype.addUrl.resetHistory();
 
         await siteMapManager.getSiteMapXml('posts');
@@ -334,7 +334,7 @@ describe('Unit: sitemap/manager', function () {
         await siteMapManager.getSiteMapXml('posts');
         sinon.assert.callCount(fetchStub, 4);
 
-        emitAboutRouter();
+        emitAboutRouter(siteMapManager);
 
         await siteMapManager.getSiteMapXml('posts');
         sinon.assert.callCount(fetchStub, 8);
@@ -342,7 +342,7 @@ describe('Unit: sitemap/manager', function () {
 
       it('forgets recorded route entries when RoutesReset fires', async function () {
         const siteMapManager = makeManager();
-        emitAboutRouter();
+        emitAboutRouter(siteMapManager);
 
         eventsToRemember.RoutesReset();
         PageGenerator.prototype.addUrl.resetHistory();
@@ -372,7 +372,7 @@ describe('Unit: sitemap/manager', function () {
           await yieldToEventLoop();
         }
         assert.equal(fetchStub.callCount, 4);
-        emitAboutRouter();
+        emitAboutRouter(siteMapManager);
 
         await reader;
         sinon.assert.callCount(fetchStub, 8);

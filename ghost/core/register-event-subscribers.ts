@@ -55,6 +55,10 @@ import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
+import {
+  RouteRegisteredEvent,
+  type RouteRegisteredEventPayload,
+} from './shared/events/route-registered-event';
 import { SiteChangedEvent } from './shared/events/site-changed-event';
 import { SlackTestEvent } from './shared/events/slack-test-event';
 
@@ -95,6 +99,7 @@ export interface RegisterInInitServicesForFrontendDependencies {
 
 export interface SitemapEventHandlers {
   handleSiteChanged(): void;
+  handleRouteRegistered(event: RouteRegisteredEventPayload): void;
 }
 
 export interface RegisterInInitExpressAppsDependencies {
@@ -261,6 +266,9 @@ export function registerInInitExpressApps({
 }: RegisterInInitExpressAppsDependencies): void {
   eventBus.register(SiteChangedEvent, {
     afterCommit: [() => sitemap.handleSiteChanged()],
+  });
+  eventBus.register(RouteRegisteredEvent, {
+    afterCommit: [(event) => sitemap.handleRouteRegistered(event)],
   });
 }
 

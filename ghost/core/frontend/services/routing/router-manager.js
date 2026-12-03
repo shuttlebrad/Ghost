@@ -9,6 +9,8 @@ const EmailRouter = require('./email-router');
 const UnsubscribeRouter = require('./unsubscribe-router');
 
 // Frontend-internal routing domain events (RouteRegistered / RoutesReset)
+const eventBus = require('../../../shared/event-bus');
+const { RouteRegisteredEvent } = require('../../../shared/events/route-registered-event');
 const { routingEvents } = require('./events');
 
 class RouterManager {
@@ -30,7 +32,7 @@ class RouterManager {
   }
 
   routerCreated(router) {
-    routingEvents.emit('RouteRegistered', {
+    eventBus.getInstance().emit(RouteRegisteredEvent, {
       // Not every router owns a route: the static pages router has none,
       // and taxonomies have no index route (`/tag/` does not exist).
       path: router.route ? router.route.value : null,

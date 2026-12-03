@@ -1,4 +1,5 @@
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('./event-bus');
 const nock = require('nock');
 const stripe = require('stripe');
 const { z } = require('zod');
@@ -455,6 +456,7 @@ class StripeMocker {
       },
     });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
   }
 
   /**

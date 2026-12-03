@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const {
   agentProvider,
   mockManager,
@@ -261,6 +262,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify gift record was persisted in the database
       const gift = await models.Gift.findOne(
@@ -326,6 +328,7 @@ describe('Gift Subscriptions', function () {
         data: { object: { ...baseSession, payment_status: 'unpaid', payment_intent: null } },
       });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const gift = await models.Gift.findOne(
         { id: checkoutSession.metadata.ghost_gift_id },
@@ -340,6 +343,7 @@ describe('Gift Subscriptions', function () {
         },
       });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
       await gift.refresh();
 
       assert.equal(gift.get('status'), 'purchased');
@@ -382,6 +386,7 @@ describe('Gift Subscriptions', function () {
         data: { object: session },
       });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const gift = await models.Gift.findOne(
         { id: checkoutSession.metadata.ghost_gift_id },
@@ -424,6 +429,7 @@ describe('Gift Subscriptions', function () {
         },
       });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const gift = await models.Gift.findOne(
         { id: checkoutSession.metadata.ghost_gift_id },
@@ -443,6 +449,7 @@ describe('Gift Subscriptions', function () {
       const token = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       await membersAgent
         .post('/api/create-stripe-checkout-session/')
@@ -483,6 +490,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify gift record has buyer_member_id populated
       const gift = await models.Gift.findOne(
@@ -545,6 +553,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const gift = await models.Gift.findOne(
         {
@@ -573,6 +582,7 @@ describe('Gift Subscriptions', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
       await gift.refresh();
 
       const redeemer = await models.Member.findOne(
@@ -737,8 +747,10 @@ describe('Gift Subscriptions', function () {
       // Send the webhook twice
       await stripeMocker.sendWebhook(webhookData);
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
       await stripeMocker.sendWebhook(webhookData);
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify only one gift record exists for this checkout session
       const gifts = await models.Gift.findAll({
@@ -818,6 +830,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify the gift was created
       const gift = await models.Gift.findOne(
@@ -845,6 +858,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify the gift is now refunded
       const refundedGift = await models.Gift.findOne(
@@ -891,6 +905,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const unchanged = await models.Gift.findOne({ token: gift.get('token') }, { require: true });
 
@@ -931,6 +946,7 @@ describe('Gift Subscriptions', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const unchanged = await models.Gift.findOne({ token: gift.get('token') }, { require: true });
 
@@ -1086,6 +1102,7 @@ describe('Gift Subscriptions', function () {
           .expectStatus(200);
 
         await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
 
         await gift.refresh();
 
@@ -1297,6 +1314,7 @@ describe('Gift Subscriptions', function () {
             const hashParams = new URLSearchParams(hashQueryString);
 
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
 
             // Verify a new member was created with status 'gift'
             const member = await models.Member.findOne({ email }, { require: true });
@@ -1380,6 +1398,7 @@ describe('Gift Subscriptions', function () {
             email_disabled: false,
           });
           await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
 
           const gift = await createGift();
           const originalWelcomePageUrl = paidProduct.get('welcome_page_url');
@@ -1461,6 +1480,7 @@ describe('Gift Subscriptions', function () {
             const hashParams = new URLSearchParams(hashQueryString);
 
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
 
             // Verify the member has now status "gift"
             const member = await models.Member.findOne({ email }, { require: true });
@@ -1644,6 +1664,7 @@ describe('Gift Subscriptions', function () {
             .expectHeader('Set-Cookie', /members-ssr.*/);
 
           await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
 
           const member = await models.Member.findOne({ email }, { require: true });
           assert.equal(member.get('status'), 'gift');
@@ -1663,6 +1684,7 @@ describe('Gift Subscriptions', function () {
             email_disabled: false,
           });
           await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
           assert.equal(existingMember.get('status'), 'free');
 
           const gift = await createGift();
@@ -1677,6 +1699,7 @@ describe('Gift Subscriptions', function () {
             .expectHeader('Set-Cookie', /members-ssr.*/);
 
           await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
 
           const member = await models.Member.findOne({ email }, { require: true });
           assert.equal(member.id, existingMember.id);
@@ -1873,6 +1896,7 @@ describe('Gift Subscriptions', function () {
       );
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       return { member, identityToken, gift, paidTier, consumesAt };
     }
@@ -1931,6 +1955,7 @@ describe('Gift Subscriptions', function () {
 
       await stripeMocker.createSubscription({ customer, price });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Gift should now be consumed
       const giftAfterActivation = await models.Gift.findOne(
@@ -1949,6 +1974,7 @@ describe('Gift Subscriptions', function () {
 
       await stripeMocker.createSubscription({ customer, price });
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       const memberAfterActivation = await models.Member.findOne(
         { id: member.id },
@@ -2000,6 +2026,7 @@ describe('Gift Subscriptions', function () {
 
         await stripeMocker.createSubscription({ customer, price });
         await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
 
         // Gift consumed, member upgraded to paid
         const giftAfterActivation = await models.Gift.findOne(

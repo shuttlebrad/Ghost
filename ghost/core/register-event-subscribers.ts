@@ -60,6 +60,10 @@ import {
   type MemberCreatedEventPayload,
 } from './shared/events/member-created-event';
 import {
+  SubscriptionActivatedEvent,
+  type SubscriptionActivatedEventPayload,
+} from './shared/events/subscription-activated-event';
+import {
   RouteRegisteredEvent,
   type RouteRegisteredEventPayload,
 } from './shared/events/route-registered-event';
@@ -124,6 +128,10 @@ export interface RegisterInInitDynamicRoutingDependencies {
   bridge: BridgeEventHandlers;
 }
 
+export interface GiftEventHandlers {
+  handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
+}
+
 export interface LastSeenAtUpdaterEventHandlers {
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
 }
@@ -137,6 +145,7 @@ export interface MembersApiEventHandlers {
 
 export interface StaffEventHandlers {
   handleMemberCreated(event: MemberCreatedEventPayload): Promise<void>;
+  handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
 }
 
 export interface VerificationTriggerEventHandlers {
@@ -188,6 +197,7 @@ export interface PostSchedulingEventHandlers {
 
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
+  giftService: GiftEventHandlers;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
@@ -320,6 +330,7 @@ export function registerInInitDynamicRouting({
  */
 export function registerInInitServices({
   eventBus,
+  giftService,
   lastSeenAtUpdater,
   membersApi,
   recordSegmentChanges,
@@ -365,6 +376,12 @@ export function registerInInitServices({
   }
   eventBus.register(MemberCreatedEvent, {
     afterCommit: memberCreatedHandlers,
+  });
+  eventBus.register(SubscriptionActivatedEvent, {
+    afterCommit: [
+      (event) => giftService.handleSubscriptionActivated(event),
+      (event) => staffService.handleSubscriptionActivated(event),
+    ],
   });
   eventBus.register(SettingsEditedEvent, {
     afterCommit: [

@@ -29,10 +29,7 @@ export default defineService('Staff', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const { blogIcon } = require('../../lib/image');
   const settingsHelpers = require('../settings-helpers');
-  const {
-    SubscriptionActivatedEvent,
-    SubscriptionCancelledEvent,
-  } = require('../../../shared/events');
+  const { SubscriptionCancelledEvent } = require('../../../shared/events');
   const MilestoneCreatedEvent = require('../milestones/milestone-created-event');
 
   const service = new StaffService({
@@ -48,7 +45,6 @@ export default defineService('Staff', () => {
     memberAttributionService: memberAttribution.service,
     labs,
     events: {
-      SubscriptionActivatedEvent,
       SubscriptionCancelledEvent,
       MilestoneCreatedEvent,
     },

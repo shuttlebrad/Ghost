@@ -8,6 +8,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const emailAddress = sinon.stub();
   // These initializers are synchronous in production.
   const gifts = sinon.stub();
+  const giftsModule = {
+    init: gifts,
+    deliveryService: {},
+    service: {},
+    handleSubscriptionActivated: sinon.stub(),
+  };
   const analytics = sinon.stub();
   const emailSuppressionList = { init: sinon.stub().resolves() };
   const oembed = sinon.stub().resolves();
@@ -39,7 +45,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const registerEventSubscribers = sinon.stub();
   const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
-  const staffService = { handleMemberCreated: sinon.stub() };
+  const staffService = {
+    handleMemberCreated: sinon.stub(),
+    handleSubscriptionActivated: sinon.stub(),
+  };
   const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
   const register = sinon.stub();
   const memberJobsInit = sinon.stub();
@@ -84,11 +93,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './shared/settings-cache': { get: () => 'site-id' },
       './server/services/stripe': stripeService,
       './server/services/email-address': { init: emailAddress },
-      './server/services/gifts': {
-        init: gifts,
-        deliveryService: {},
-        service: {},
-      },
+      './server/services/gifts': giftsModule,
       './server/services/oembed': { default: { init: oembed } },
       './server/services/mentions': {
         default: {
@@ -159,6 +164,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     stripe,
     emailAddress,
     gifts,
+    giftsModule,
     oembed,
     mentions,
     recommendations,
@@ -536,6 +542,7 @@ it('registers event subscribers after services initialize and before jobs start'
 
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
+    giftService: sinon.match.same(boot.giftsModule),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),

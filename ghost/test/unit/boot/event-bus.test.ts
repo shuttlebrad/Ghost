@@ -50,9 +50,18 @@ describe('Boot event bus wiring', function () {
       handleLocaleEdited: sinon.stub(),
     };
     const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
+    const giftService = {
+      init() {},
+      deliveryService: {},
+      service: {},
+      handleSubscriptionActivated: sinon.stub(),
+    };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
-    const staffService = { handleMemberCreated: sinon.stub() };
+    const staffService = {
+      handleMemberCreated: sinon.stub(),
+      handleSubscriptionActivated: sinon.stub(),
+    };
     const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnowService = { handlePostEvent: sinon.stub() };
@@ -155,6 +164,7 @@ describe('Boot event bus wiring', function () {
         },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
+        './server/services/gifts': giftService,
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
         './server/services/staff': { default: { init: async () => {}, service: staffService } },
         './server/services/members': {
@@ -219,6 +229,7 @@ describe('Boot event bus wiring', function () {
     });
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
+      giftService: sinon.match.same(giftService),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
       membersApi: sinon.match.same(membersApi),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),

@@ -1,24 +1,21 @@
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
+import { EventAttributionSchema } from './attribution-schema';
+
 /**
- * Fired when a subscription becomes active.
+ * Emitted when a member subscription becomes active.
  */
-module.exports = class SubscriptionActivatedEvent {
-  declare data: {
-    source: string;
-    memberId: string;
-    batchId: string;
-    tierId: string;
-    subscriptionId: string;
-    attribution: string;
-    offerId: string;
-  };
-  declare timestamp: Date;
+export const SubscriptionActivatedEvent = defineEvent({
+  name: 'subscription.activated',
+  schema: z.object({
+    source: z.enum(['import', 'system', 'api', 'admin', 'member']),
+    memberId: z.string(),
+    subscriptionId: z.string(),
+    tierId: z.string().nullable().optional(),
+    offerId: z.string().nullable().optional(),
+    batchId: z.string().nullable().optional(),
+    attribution: EventAttributionSchema.nullable().optional(),
+  }),
+});
 
-  constructor(data: SubscriptionActivatedEvent['data'], timestamp: Date) {
-    this.data = data;
-    this.timestamp = timestamp;
-  }
-
-  static create(data: SubscriptionActivatedEvent['data'], timestamp?: Date) {
-    return new SubscriptionActivatedEvent(data, timestamp ?? new Date());
-  }
-};
+export type SubscriptionActivatedEventPayload = EventPayload<typeof SubscriptionActivatedEvent>;

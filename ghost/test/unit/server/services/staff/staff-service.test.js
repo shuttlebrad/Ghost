@@ -2,10 +2,7 @@
 const assert = require('node:assert/strict');
 // const testUtils = require('./utils');
 const sinon = require('sinon');
-const {
-  SubscriptionCancelledEvent,
-  SubscriptionActivatedEvent,
-} = require('../../../../../core/shared/events');
+const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 
 // Stuff we are testing
@@ -17,7 +14,6 @@ const { staffEmailTemplateFiles } = require('../../../../utils/staff-email-templ
 // The collaborators the root injects.
 const collaborators = {
   events: {
-    SubscriptionActivatedEvent,
     SubscriptionCancelledEvent,
     MilestoneCreatedEvent,
   },
@@ -209,8 +205,7 @@ describe('StaffService', function () {
     describe('subscribeEvents', function () {
       it('subscribes to events', async function () {
         service.subscribeEvents();
-        sinon.assert.callCount(subscribeStub, 3);
-        sinon.assert.calledWith(subscribeStub, SubscriptionActivatedEvent);
+        sinon.assert.callCount(subscribeStub, 2);
         sinon.assert.calledWith(subscribeStub, SubscriptionCancelledEvent);
         sinon.assert.calledWith(subscribeStub, MilestoneCreatedEvent);
       });
@@ -238,18 +233,6 @@ describe('StaffService', function () {
         });
         service.subscribeEvents();
         sinon.spy(service, 'handleEvent');
-
-        DomainEvents.dispatch(
-          SubscriptionActivatedEvent.create({
-            source: 'member',
-            memberId: 'member-1',
-            subscriptionId: 'sub-1',
-            offerId: 'offer-1',
-            tierId: 'tier-1',
-          }),
-        );
-        await DomainEvents.allSettled();
-        sinon.assert.calledWith(service.handleEvent, SubscriptionActivatedEvent);
 
         DomainEvents.dispatch(
           SubscriptionCancelledEvent.create({
@@ -409,14 +392,12 @@ describe('StaffService', function () {
       });
 
       it('handles paid member created event', async function () {
-        await service.handleEvent(SubscriptionActivatedEvent, {
-          data: {
-            source: 'member',
-            memberId: 'member-1',
-            subscriptionId: 'sub-1',
-            offerId: 'offer-1',
-            tierId: 'tier-1',
-          },
+        await service.handleSubscriptionActivated({
+          source: 'member',
+          memberId: 'member-1',
+          subscriptionId: 'sub-1',
+          offerId: 'offer-1',
+          tierId: 'tier-1',
         });
 
         sinon.assert.called(service.memberAttributionService.getSubscriptionCreatedAttribution);
@@ -428,19 +409,17 @@ describe('StaffService', function () {
       });
 
       it('handles paid member created event with provided attribution', async function () {
-        await service.handleEvent(SubscriptionActivatedEvent, {
-          data: {
-            source: 'member',
-            memberId: 'member-1',
-            subscriptionId: 'sub-1',
-            offerId: 'offer-1',
-            tierId: 'tier-1',
-            attribution: {
-              title: 'Welcome Post',
-              url: 'https://example.com/welcome',
-              type: 'post',
-              referrerSource: 'Direct',
-            },
+        await service.handleSubscriptionActivated({
+          source: 'member',
+          memberId: 'member-1',
+          subscriptionId: 'sub-1',
+          offerId: 'offer-1',
+          tierId: 'tier-1',
+          attribution: {
+            title: 'Welcome Post',
+            url: 'https://example.com/welcome',
+            type: 'post',
+            referrerSource: 'Direct',
           },
         });
 

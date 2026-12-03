@@ -1,6 +1,7 @@
 import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import type { InternalKeys } from '../internal-keys';
 import type { CheckoutService } from '../stripe-checkout-config';
+import type { SubscriptionActivatedEventPayload } from '../../../shared/events/subscription-activated-event';
 import { GiftBookshelfRepository } from './gift-bookshelf-repository';
 import { GiftDeliveryBookshelfRepository } from './gift-delivery-bookshelf-repository';
 import { GiftDeliveryService } from './gift-delivery-service';
@@ -54,7 +55,6 @@ export function init(options: GiftServiceInitOptions): void {
   const staffService = require('../staff').default;
   const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
-  const { SubscriptionActivatedEvent } = require('../../../shared/events');
   const StartGiftReminderFlushEvent = require('./events/start-gift-reminder-flush-event');
   const { StartGiftDeliveryFlushEvent } = require('./events/start-gift-delivery-flush-event');
   const emailAnalyticsJobs = require('../email-analytics/jobs');
@@ -151,17 +151,6 @@ export function init(options: GiftServiceInitOptions): void {
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
   controller = new GiftController({ service: giftService });
 
-  DomainEvents.subscribe(
-    SubscriptionActivatedEvent,
-    async (event: { data: { memberId: string } }) => {
-      try {
-        await giftService.handlePaidSubscriptionActivation(event.data.memberId);
-      } catch (err) {
-        logging.error(err, 'Failed to consume gift on paid subscription activation');
-      }
-    },
-  );
-
   DomainEvents.subscribe(StartGiftReminderFlushEvent, async () => {
     const start = Date.now();
     logging.info('[Background Job] send-gift-reminders started');
@@ -200,6 +189,24 @@ export function init(options: GiftServiceInitOptions): void {
       logging.error(err, `Failed to process gift delivery ${event.data.deliveryId}`);
     }
   });
+}
+
+/**
+ * Handles paid subscription activations for gift redemption consumption.
+ */
+export async function handleSubscriptionActivated(
+  event: SubscriptionActivatedEventPayload,
+): Promise<void> {
+  if (!service) {
+    return;
+  }
+
+  const logging = require('@tryghost/logging');
+  try {
+    await service.handlePaidSubscriptionActivation(event.memberId);
+  } catch (err) {
+    logging.error(err, 'Failed to consume gift on paid subscription activation');
+  }
 }
 
 // Re-arms future deliveries and retries sends interrupted by a previous

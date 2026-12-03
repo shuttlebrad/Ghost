@@ -29,6 +29,7 @@ const { tables } = require('../../../core/server/data/schema');
 const config = require('../../../core/shared/config');
 const StripeAPI = require('../../../core/server/services/stripe/stripe-api');
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const sinon = require('sinon');
 const logging = require('@tryghost/logging');
 const sentry = require('../../../core/shared/sentry');
@@ -674,6 +675,7 @@ describe('Stripe webhook outcomes', function () {
     // The checkout starts the buyer's signup email without waiting for it, and the new member's
     // events run after it commits. Wait for both, while this test's mocks still catch them.
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     await mockManager.assert.sentEmailEventually({
       to: bought.customer.email,
       subject: /Thank you for signing up/,
@@ -791,6 +793,7 @@ describe('Stripe webhook outcomes', function () {
     // Work the webhook leaves running, such as a new member's events, finishes while this test's
     // mocks still catch it.
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     mockManager.restore();
   });
 
@@ -955,6 +958,7 @@ describe('Stripe webhook outcomes', function () {
             // The webhook starts the signup email without waiting for it. Wait for it before
             // anything else can fail the test, while this test's mail mock still catches it.
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
             await mockManager.assert.sentEmailEventually({
               to: bought.customer.email,
               subject: /Thank you for signing up/,
@@ -1009,6 +1013,7 @@ describe('Stripe webhook outcomes', function () {
         return async () => {
           // The welcome emails it started finish first, while this test's mocks still catch them.
           await DomainEvents.allSettled();
+          await getEventBusForTests().allSettled();
           await db
             .knex('welcome_email_automation_runs')
             .where({ welcome_email_automation_id: automation.id })
@@ -1569,6 +1574,7 @@ describe('Stripe webhook outcomes', function () {
           status: 200,
           writes: async () => {
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
             await mockManager.assert.sentEmailEventually({
               to: email,
               subject: /Thank you for signing up/,
@@ -1952,6 +1958,7 @@ describe('Stripe webhook outcomes', function () {
           status: 200,
           writes: async () => {
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
             await mockManager.assert.sentEmailEventually({
               to: bought.customer.email,
               subject: /Thank you for signing up/,
@@ -1982,6 +1989,7 @@ describe('Stripe webhook outcomes', function () {
           status: 200,
           writes: async () => {
             await DomainEvents.allSettled();
+            await getEventBusForTests().allSettled();
             await mockManager.assert.sentEmailEventually({
               to: bought.customer.email,
               subject: /Thank you for signing up/,

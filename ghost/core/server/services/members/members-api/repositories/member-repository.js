@@ -1710,15 +1710,21 @@ module.exports = class MemberRepository {
           const context = options?.context || {};
           const source = this._resolveContextSource(context);
 
-          const subscriptionActivatedEvent = SubscriptionActivatedEvent.create({
-            source,
-            tierId: ghostProduct?.get('id'),
-            memberId: memberModel.id,
-            subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
-            offerId: offerId,
-            batchId: options.batch_id,
-          });
-          this.dispatchEvent(subscriptionActivatedEvent, options);
+          // E3: `tierId` (`ghostProduct?.get('id')`), `offerId`, `batchId` (`options.batch_id`),
+          // and `attribution` (omitted on reactivation) may be null/undefined in runtime payloads,
+          // whereas the legacy class declared all four as non-optional `string`.
+          this._eventBus.emit(
+            SubscriptionActivatedEvent,
+            {
+              source,
+              tierId: ghostProduct?.get('id'),
+              memberId: memberModel.id,
+              subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
+              offerId: offerId,
+              batchId: options.batch_id,
+            },
+            { transacting: options?.transacting },
+          );
         }
 
         // Dispatch cancellation event, i.e. send paid cancellation staff notification, if:
@@ -1802,16 +1808,22 @@ module.exports = class MemberRepository {
       }
 
       if (getStatus(subscriptionToRecord) === 'active') {
-        const subscriptionActivatedEvent = SubscriptionActivatedEvent.create({
-          source,
-          tierId: ghostProduct?.get('id'),
-          memberId: memberModel.id,
-          subscriptionId: subscriptionToRecord.get('id'),
-          offerId: offerId,
-          attribution: attribution,
-          batchId: options.batch_id,
-        });
-        this.dispatchEvent(subscriptionActivatedEvent, options);
+        // E3: `tierId` (`ghostProduct?.get('id')`), `offerId`, `batchId` (`options.batch_id`),
+        // and `attribution` (an Attribution object rather than a string) may be null/undefined in
+        // runtime payloads, whereas the legacy class declared all four as non-optional `string`.
+        this._eventBus.emit(
+          SubscriptionActivatedEvent,
+          {
+            source,
+            tierId: ghostProduct?.get('id'),
+            memberId: memberModel.id,
+            subscriptionId: subscriptionToRecord.get('id'),
+            offerId: offerId,
+            attribution: attribution,
+            batchId: options.batch_id,
+          },
+          { transacting: options?.transacting },
+        );
       }
     }
 

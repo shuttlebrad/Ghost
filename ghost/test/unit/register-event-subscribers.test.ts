@@ -84,6 +84,10 @@ import {
   type MemberCreatedEventPayload,
 } from '../../core/shared/events/member-created-event';
 import {
+  SubscriptionActivatedEvent,
+  type SubscriptionActivatedEventPayload,
+} from '../../core/shared/events/subscription-activated-event';
+import {
   assertUniqueStaticEventNames,
   coreRoot,
   scanGhostCore,
@@ -145,10 +149,16 @@ function createInitServicesDeps<
   >,
 >(overrides: TOverrides = {} as TOverrides) {
   const deps = {
+    giftService: {
+      handleSubscriptionActivated: sinon.stub().resolves(),
+    },
     lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
-    staffService: { handleMemberCreated: sinon.stub().resolves() },
+    staffService: {
+      handleMemberCreated: sinon.stub().resolves(),
+      handleSubscriptionActivated: sinon.stub().resolves(),
+    },
     verificationTrigger: {
       isVerified: sinon.stub().returns(false),
       handleMemberCreated: sinon.stub().resolves(),
@@ -637,6 +647,41 @@ describe('register-event-subscribers', function () {
       sinon.match.same(payload),
     );
     sinon.assert.notCalled(deps.verificationTrigger.handleMemberCreated);
+  });
+
+  it('registers SubscriptionActivatedEvent with giftService before staffService', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: SubscriptionActivatedEventPayload = {
+      source: 'member',
+      memberId: 'member-1',
+      subscriptionId: 'sub-1',
+      tierId: 'tier-1',
+      offerId: null,
+      batchId: null,
+    };
+    eventBus.emit(SubscriptionActivatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.callOrder(
+      deps.giftService.handleSubscriptionActivated,
+      deps.staffService.handleSubscriptionActivated,
+    );
+    sinon.assert.calledOnceWithExactly(
+      deps.giftService.handleSubscriptionActivated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      deps.staffService.handleSubscriptionActivated,
+      sinon.match.same(payload),
+    );
   });
 
   it('registers post and page publish lifecycle events in legacy listener order', async function () {

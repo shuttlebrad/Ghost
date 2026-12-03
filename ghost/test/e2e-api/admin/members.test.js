@@ -1099,6 +1099,7 @@ describe('Members API', function () {
     await stripeMocker.createSubscription({ customer, price: price1 });
     const subscription2 = await stripeMocker.createSubscription({ customer, price: price2 });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     // Cancel one subscription — member still has the other active one
     await stripeMocker.updateSubscription({
@@ -1108,6 +1109,7 @@ describe('Members API', function () {
       canceled_at: Date.now() / 1000,
     });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     // Verify the member has one active and one canceled subscription via the API
     const { body: memberBody } = await agent
@@ -1193,6 +1195,7 @@ describe('Members API', function () {
       price: monthlyPrice,
     });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
     await stripeMocker.updateSubscription({
       id: firstSubscription.id,
       status: 'canceled',
@@ -1200,6 +1203,7 @@ describe('Members API', function () {
       canceled_at: Date.now() / 1000,
     });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     // The resolved current subscription is the canceled one (their only sub)
     let { body: memberBody } = await agent
@@ -1224,6 +1228,7 @@ describe('Members API', function () {
     const yearlyPrice = await stripeMocker.getPriceForTier('default-product', 'year');
     await stripeMocker.createSubscription({ customer, price: yearlyPrice });
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
 
     // The resolved current subscription must now flip to the new active sub
     ({ body: memberBody } = await agent

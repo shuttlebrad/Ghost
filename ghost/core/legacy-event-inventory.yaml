@@ -39,7 +39,7 @@ domainEvents:
     dispatch: 1
   server/services/gifts/index.ts:
     imports: 1
-    subscribe: 4
+    subscribe: 3
   server/services/link-redirection/index.ts:
     imports: 1
   server/services/link-redirection/link-redirects-service.js:
@@ -86,7 +86,7 @@ domainEvents:
   server/services/staff/index.ts:
     imports: 1
   server/services/staff/staff-service.js:
-    subscribe: 3
+    subscribe: 2
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:

@@ -528,6 +528,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { registerInInitServices } = require('./register-event-subscribers');
   const { ActionLog } = require('./server/lib/action-log/action-log');
   const { recordSegmentChanges } = require('./server/lib/action-log/segments');
+  assert(giftService.service, 'Gift service should be initialized');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
   assert(members.api, 'Members service should be initialized');
   assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');
@@ -535,6 +536,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const recordSegmentHistory = recordSegmentChanges(new ActionLog());
   registerInInitServices({
     eventBus,
+    giftService,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
     membersApi: members.api,
     recordSegmentChanges: recordSegmentHistory,

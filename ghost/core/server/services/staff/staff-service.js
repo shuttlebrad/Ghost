@@ -138,37 +138,32 @@ class StaffService {
     }
   }
 
-  /** @private */
-  async handleEvent(type, event) {
-    const { SubscriptionActivatedEvent, SubscriptionCancelledEvent, MilestoneCreatedEvent } =
-      this.events;
+  /**
+   * @param {import('../../../shared/events/subscription-activated-event').SubscriptionActivatedEventPayload} event
+   */
+  async handleSubscriptionActivated(event) {
+    try {
+      if (!['api', 'member'].includes(event.source)) {
+        return;
+      }
 
-    if (type === MilestoneCreatedEvent && event.data.milestone) {
-      await this.emails.notifyMilestoneReceived(event.data);
-    }
+      const { member, tier, subscription, offer } = await this.getDataFromIds({
+        memberId: event.memberId,
+        tierId: event.tierId,
+        subscriptionId: event.subscriptionId,
+        offerId: event.offerId,
+      });
 
-    if (!['api', 'member'].includes(event.data.source)) {
-      return;
-    }
-
-    const { member, tier, subscription, offer } = await this.getDataFromIds({
-      memberId: event.data.memberId,
-      tierId: event.data.tierId,
-      subscriptionId: event.data.subscriptionId,
-      offerId: event.data.offerId,
-    });
-
-    if (type === SubscriptionActivatedEvent) {
       let attribution;
-      if (event.data?.attribution) {
-        attribution = await this.memberAttributionService.fetchResource(event.data.attribution);
+      if (event.attribution) {
+        attribution = await this.memberAttributionService.fetchResource(event.attribution);
       } else {
         try {
           attribution = await this.memberAttributionService.getSubscriptionCreatedAttribution(
-            event.data.subscriptionId,
+            event.subscriptionId,
           );
         } catch (e) {
-          this.logging.warn(`Failed to get attribution for member - ${event?.data?.memberId}`);
+          this.logging.warn(`Failed to get attribution for member - ${event?.memberId}`);
         }
       }
       await this.emails.notifyPaidSubscriptionStarted({
@@ -178,7 +173,31 @@ class StaffService {
         subscription,
         attribution,
       });
-    } else if (type === SubscriptionCancelledEvent) {
+    } catch (e) {
+      this.logging.error(e, `Failed to notify paid member subscription start - ${event?.memberId}`);
+    }
+  }
+
+  /** @private */
+  async handleEvent(type, event) {
+    const { SubscriptionCancelledEvent, MilestoneCreatedEvent } = this.events;
+
+    if (type === MilestoneCreatedEvent && event.data.milestone) {
+      await this.emails.notifyMilestoneReceived(event.data);
+    }
+
+    if (!['api', 'member'].includes(event.data.source)) {
+      return;
+    }
+
+    const { member, tier, subscription } = await this.getDataFromIds({
+      memberId: event.data.memberId,
+      tierId: event.data.tierId,
+      subscriptionId: event.data.subscriptionId,
+      offerId: event.data.offerId,
+    });
+
+    if (type === SubscriptionCancelledEvent) {
       await this.emails.notifyPaidSubscriptionCanceled({
         member,
         tier,
@@ -189,20 +208,7 @@ class StaffService {
   }
 
   subscribeEvents() {
-    const { SubscriptionActivatedEvent, SubscriptionCancelledEvent, MilestoneCreatedEvent } =
-      this.events;
-
-    // Trigger email on paid subscription start
-    this.DomainEvents.subscribe(SubscriptionActivatedEvent, async (event) => {
-      try {
-        await this.handleEvent(SubscriptionActivatedEvent, event);
-      } catch (e) {
-        this.logging.error(
-          e,
-          `Failed to notify paid member subscription start - ${event?.data?.memberId}`,
-        );
-      }
-    });
+    const { SubscriptionCancelledEvent, MilestoneCreatedEvent } = this.events;
 
     // Trigger email when a member cancels their subscription
     this.DomainEvents.subscribe(SubscriptionCancelledEvent, async (event) => {

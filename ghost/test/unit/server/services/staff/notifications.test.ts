@@ -12,10 +12,7 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
-const {
-  SubscriptionActivatedEvent,
-  SubscriptionCancelledEvent,
-} = require('../../../../../core/shared/events');
+const { SubscriptionCancelledEvent } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 const STAFF_PATH = require.resolve('../../../../../core/server/services/staff');
 
@@ -85,6 +82,7 @@ describe('Staff notifications', function () {
     readonly service: {
       emails: Emails;
       handleMemberCreated: (event: unknown) => Promise<void>;
+      handleSubscriptionActivated: (event: unknown) => Promise<void>;
     };
   };
   let emails: Emails;
@@ -296,14 +294,13 @@ describe('Staff notifications', function () {
 
   describe('event handlers', function () {
     const created = () => ({ source: 'member', memberId: 'member-1' });
-    const activated = (data = {}) =>
-      SubscriptionActivatedEvent.create({
-        source: 'member',
-        memberId: 'member-1',
-        tierId: 'tier-1',
-        subscriptionId: 'sub-1',
-        ...data,
-      });
+    const activated = (data = {}) => ({
+      source: 'member',
+      memberId: 'member-1',
+      tierId: 'tier-1',
+      subscriptionId: 'sub-1',
+      ...data,
+    });
     const cancelled = () =>
       SubscriptionCancelledEvent.create({
         source: 'member',
@@ -329,12 +326,20 @@ describe('Staff notifications', function () {
       );
     });
 
-    for (const [Event, createEvent, message] of [
-      [
-        SubscriptionActivatedEvent,
-        activated,
+    it('logs a failed SubscriptionActivatedEvent notification without rejecting', async function () {
+      const failure = new Error('SMTP down');
+      send.rejects(failure);
+
+      await root.service.handleSubscriptionActivated(activated());
+
+      sinon.assert.calledOnceWithExactly(
+        error,
+        failure,
         'Failed to notify paid member subscription start - member-1',
-      ],
+      );
+    });
+
+    for (const [Event, createEvent, message] of [
       [
         SubscriptionCancelledEvent,
         cancelled,
@@ -387,7 +392,7 @@ describe('Staff notifications', function () {
       const failure = new Error('resource lookup failed');
       attribution.fetchResource.rejects(failure);
 
-      await handlerFor(SubscriptionActivatedEvent)(
+      await root.service.handleSubscriptionActivated(
         activated({ attribution: { id: 'post-1', type: 'post' } }),
       );
 
@@ -403,7 +408,7 @@ describe('Staff notifications', function () {
     it('sends the paid start notification without attribution when the historical lookup fails', async function () {
       attribution.getSubscriptionCreatedAttribution.rejects(new Error('history unavailable'));
 
-      await handlerFor(SubscriptionActivatedEvent)(activated());
+      await root.service.handleSubscriptionActivated(activated());
 
       sinon.assert.calledOnceWithExactly(attribution.getSubscriptionCreatedAttribution, 'sub-1');
       sinon.assert.calledWith(warn, 'Failed to get attribution for member - member-1');
@@ -437,14 +442,20 @@ describe('Staff notifications', function () {
       );
     });
 
-    for (const [description, Event, createEvent, message, missing] of [
-      [
-        'the subscription of a started subscription',
-        SubscriptionActivatedEvent,
-        activated,
+    it('logs a TypeError and sends nothing when the subscription of a started subscription is missing', async function () {
+      findSubscription.resolves(null);
+
+      await root.service.handleSubscriptionActivated(activated());
+
+      sinon.assert.notCalled(send);
+      sinon.assert.calledOnceWithExactly(
+        error,
+        sinon.match.instanceOf(TypeError),
         'Failed to notify paid member subscription start - member-1',
-        () => findSubscription.resolves(null),
-      ],
+      );
+    });
+
+    for (const [description, Event, createEvent, message, missing] of [
       [
         'the subscription of a cancelled subscription',
         SubscriptionCancelledEvent,

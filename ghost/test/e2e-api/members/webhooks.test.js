@@ -480,6 +480,7 @@ describe('Members API', function () {
 
       // Check that the staff notifications has been sent
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       mockManager.assert.sentEmail({
         subject: /Cancellation: Cancel me at the end of the billing cycle/,
@@ -562,6 +563,7 @@ describe('Members API', function () {
         // Cancelling dispatches a staff-notification domain event; drain it so
         // it does not outlive the test and stall teardown
         await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
 
         return captured;
       };
@@ -685,6 +687,7 @@ describe('Members API', function () {
 
       unsubscribe();
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       assert.equal(
         captured.length,
@@ -817,6 +820,7 @@ describe('Members API', function () {
 
       unsubscribe();
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Anchor: the update must have been fully processed — proving the silence
       // comes from the wasChanged() suppression, not from the webhook
@@ -994,6 +998,7 @@ describe('Members API', function () {
 
       // Check that the staff notifications has been sent
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       mockManager.assert.sentEmail({
         subject: /Cancellation: Cancel me now/,
@@ -1348,6 +1353,7 @@ describe('Members API', function () {
       // be in flight when the request returns, and nothing decides which of the two is
       // sent first, so wait for each on its own rather than reading them in send order.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       await mockManager.assert.sentEmailEventually({
         subject: '🙌 Thank you for signing up to Ghost!',
@@ -1733,6 +1739,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify member state
       const { body } = await adminAgent.get('/members/' + initialMember.id + '/');
@@ -1870,6 +1877,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify member state - comp tier should be removed
       const { body } = await adminAgent.get('/members/' + memberId + '/');
@@ -2002,6 +2010,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify the member is now paid
       const { body: paidBody } = await adminAgent.get('/members/' + memberId + '/');
@@ -2037,6 +2046,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify the member is now free, not comped
       const { body: cancelBody } = await adminAgent.get('/members/' + memberId + '/');
@@ -2169,6 +2179,7 @@ describe('Members API', function () {
           .expectStatus(200);
 
         await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
       }
 
       async function getMemberTiers(memberId) {
@@ -2418,6 +2429,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify: member should be paid, comp subscription cancelled
       const { body } = await adminAgent.get('/members/' + memberId + '/');
@@ -2555,6 +2567,7 @@ describe('Members API', function () {
         .expectStatus(200);
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Verify: member should be paid, Ghost-only comp tier removed
       const { body } = await adminAgent.get('/members/' + memberId + '/');
@@ -4140,6 +4153,7 @@ describe('Members API', function () {
           .header('stripe-signature', signature)
           .expectStatus(200);
         await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
       }
 
       async function assertSubscriptionState({ status, mrr, paid = false }) {
@@ -4581,6 +4595,7 @@ describe('Members API', function () {
         )
         .expectStatus(status);
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
       if (status !== 200) {
         return undefined;
       }

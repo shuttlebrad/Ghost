@@ -61,8 +61,9 @@ function trimLeadingWhitespace(strings, ...values) {
     .trim();
 }
 
-function createApiInstance(config) {
+function createApiInstance(config, { eventBus } = {}) {
   const membersApiInstance = MembersApi({
+    eventBus,
     urlService,
     tokenConfig: {
       issuer: config.getTokenIssuer(),

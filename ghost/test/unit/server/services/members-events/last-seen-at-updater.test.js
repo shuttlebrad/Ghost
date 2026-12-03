@@ -1,22 +1,14 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
-const { EventBus } = require('#support/events');
 const LastSeenAtUpdater = require('../../../../../core/server/services/members-events/last-seen-at-updater');
-const { registerInInitServices } = require('../../../../../core/register-event-subscribers');
 const DomainEvents = require('@tryghost/domain-events');
-const {
-  MemberCreatedEvent,
-  MemberPageViewEvent,
-  MemberCommentEvent,
-  MemberLinkClickEvent,
-} = require('../../../../../core/shared/events');
+const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../../../core/shared/events');
 const moment = require('moment');
 const {
   EmailOpenedEvent,
 } = require('../../../../../core/server/services/email-service/events/email-opened-event');
 const { MemberEditedEvent } = require('../../../../../core/server/models/events/member-events');
 const logging = require('@tryghost/logging');
-const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 describe('LastSeenAtUpdater', function () {
   let eventBus;
@@ -288,26 +280,13 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      const testBus = new EventBus({
-        logger: createLoggingFake(),
-        afterCommit: (_tx, fn) => fn(),
-        testHelpers: true,
-      });
-      testBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({
-        eventBus: testBus,
-        lastSeenAtUpdater: updater,
-        membersApi: { handleEmailSuppressed: sinon.stub() },
-        recordSegmentChanges: sinon.stub(),
-      });
       sinon.stub(updater, 'updateLastCommentedAt');
-      testBus.emit(MemberCommentEvent, {
+      await updater.handleMemberComment({
         memberId: '1',
         postId: 'post-1',
         commentId: 'comment-1',
         timestamp: now.toDate(),
       });
-      await testBus.forTests().allSettled();
       assert(updater.updateLastCommentedAt.calledOnceWithExactly('1', now.toDate()));
     });
 
@@ -331,26 +310,13 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      const testBus = new EventBus({
-        logger: createLoggingFake(),
-        afterCommit: (_tx, fn) => fn(),
-        testHelpers: true,
-      });
-      testBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({
-        eventBus: testBus,
-        lastSeenAtUpdater: updater,
-        membersApi: { handleEmailSuppressed: sinon.stub() },
-        recordSegmentChanges: sinon.stub(),
-      });
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');
-      testBus.emit(MemberCommentEvent, {
+      await updater.handleMemberComment({
         memberId: '1',
         postId: 'post-1',
         commentId: 'comment-1',
         timestamp: now.toDate(),
       });
-      await testBus.forTests().allSettled();
       sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastCommentedAt');
     });
@@ -374,14 +340,10 @@ describe('LastSeenAtUpdater', function () {
         MemberEditedEvent,
       });
       updater.subscribe(DomainEvents);
-      DomainEvents.dispatch(
-        MemberCreatedEvent.create({ memberId: '1', source: 'api' }, new Date()),
-      );
+      class OtherDomainEvent {}
+      DomainEvents.dispatch(new OtherDomainEvent());
       await DomainEvents.allSettled();
-      assert(
-        spy.notCalled,
-        'The LastSeenAtUpdater should never fire on MemberCreatedEvent events.',
-      );
+      assert(spy.notCalled, 'The LastSeenAtUpdater should never fire on unrelated events.');
     });
 
     describe('Disable via config', function () {

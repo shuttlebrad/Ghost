@@ -32,6 +32,7 @@ async function getGeolocationFromIP(ip) {
 }
 
 module.exports = function MembersAPI({
+  eventBus,
   tokenConfig: { issuer, signingKeys },
   auth: { allowSelfSignup = () => true, getSigninURL, tokenProvider },
   mail: { transporter, getText, getHTML, getSubject },
@@ -104,6 +105,7 @@ module.exports = function MembersAPI({
   });
 
   const memberRepository = new MemberRepository({
+    eventBus,
     stripeAPIService,
     tokenService,
     newslettersService,

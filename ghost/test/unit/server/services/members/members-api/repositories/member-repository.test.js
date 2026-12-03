@@ -135,6 +135,7 @@ describe('MemberRepository', function () {
       metafieldValues: { getValuesFor: async () => undefined },
       stripeAPIService,
       tokenService,
+      eventBus: { emit: sinon.stub() },
       ...overrides,
     });
 

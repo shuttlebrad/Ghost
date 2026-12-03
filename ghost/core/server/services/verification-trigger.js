@@ -1,6 +1,4 @@
 const errors = require('@tryghost/errors');
-const DomainEvents = require('@tryghost/domain-events');
-const { MemberCreatedEvent } = require('../../shared/events');
 
 const messages = {
   emailVerificationNeeded: `We're hard at work processing your import. To make sure you get great deliverability, we'll need to enable some extra features for your account. A member of our team will be in touch by email to review your account and make sure everything is configured correctly so you're ready to go.`,
@@ -49,12 +47,13 @@ class VerificationTrigger {
     this._eventRepository = eventRepository;
     this._countRecentEmailRecipients = countRecentEmailRecipients;
     this._countRemovedEmailRecipients = countRemovedEmailRecipients;
+  }
 
-    this._handleMemberCreatedEvent = this._handleMemberCreatedEvent.bind(this);
-
-    if (!this._isVerified()) {
-      DomainEvents.subscribe(MemberCreatedEvent, this._handleMemberCreatedEvent);
-    }
+  /**
+   * @returns {boolean}
+   */
+  isVerified() {
+    return this._isVerified();
   }
 
   get _apiTriggerThreshold() {
@@ -75,10 +74,10 @@ class VerificationTrigger {
 
   /**
    *
-   * @param {InstanceType<typeof MemberCreatedEvent>} event
+   * @param {import('../../shared/events/member-created-event').MemberCreatedEventPayload} event
    */
-  async _handleMemberCreatedEvent(event) {
-    const source = event.data?.source;
+  async handleMemberCreated(event) {
+    const source = event?.source;
     let sourceThreshold;
 
     if (source === 'api') {

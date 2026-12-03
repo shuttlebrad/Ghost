@@ -56,6 +56,10 @@ import {
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
 import {
+  MemberCreatedEvent,
+  type MemberCreatedEventPayload,
+} from './shared/events/member-created-event';
+import {
   RouteRegisteredEvent,
   type RouteRegisteredEventPayload,
 } from './shared/events/route-registered-event';
@@ -131,6 +135,15 @@ export interface MembersApiEventHandlers {
   ): Promise<void>;
 }
 
+export interface StaffEventHandlers {
+  handleMemberCreated(event: MemberCreatedEventPayload): Promise<void>;
+}
+
+export interface VerificationTriggerEventHandlers {
+  isVerified(): boolean;
+  handleMemberCreated(event: MemberCreatedEventPayload): Promise<void>;
+}
+
 export interface StripeSettingEventHandlers {
   handleStripeSettingEdited(): Promise<unknown> | void;
 }
@@ -178,6 +191,8 @@ export interface RegisterInInitServicesDependencies {
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
+  staffService: StaffEventHandlers;
+  verificationTrigger: VerificationTriggerEventHandlers;
   stripe: StripeSettingEventHandlers;
   emailService: EmailServiceLocaleEventHandlers;
   memberWelcomeEmails: MemberWelcomeEmailLocaleEventHandlers;
@@ -299,15 +314,17 @@ export function registerInInitDynamicRouting({
  * `boot.js` calls this at the end of `initServices`, after every service's `init()`
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
- * before this call. None of `email.suppressed`, `member.commented`, `segment.*`,
- * `stripe_*key` edits, `locale` edits, `member.*` events, `tag.*` events, or `site.changed`
- * are emitted during `initServices`.
+ * before this call. None of `email.suppressed`, `member.commented`, `member.created`,
+ * `segment.*`, `stripe_*key` edits, `locale` edits, `member.*` events, `tag.*` events, or
+ * `site.changed` are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
   membersApi,
   recordSegmentChanges,
+  staffService,
+  verificationTrigger,
   stripe,
   emailService,
   memberWelcomeEmails,
@@ -340,6 +357,15 @@ export function registerInInitServices({
     });
   }
 
+  const memberCreatedHandlers: Array<(event: MemberCreatedEventPayload) => Promise<void>> = [
+    (event) => staffService.handleMemberCreated(event),
+  ];
+  if (!verificationTrigger.isVerified()) {
+    memberCreatedHandlers.push((event) => verificationTrigger.handleMemberCreated(event));
+  }
+  eventBus.register(MemberCreatedEvent, {
+    afterCommit: memberCreatedHandlers,
+  });
   eventBus.register(SettingsEditedEvent, {
     afterCommit: [
       forSettingKey(STRIPE_SETTING_KEYS, () => stripe.handleStripeSettingEdited()),

@@ -86,14 +86,11 @@ domainEvents:
   server/services/staff/index.ts:
     imports: 1
   server/services/staff/staff-service.js:
-    subscribe: 4
+    subscribe: 3
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:
     dispatch: 1
-  server/services/verification-trigger.js:
-    imports: 1
-    subscribe: 1
 eventBusAccessors:
   frontend/services/routing/router-manager.js:
     imports: 1

@@ -145,6 +145,7 @@ module.exports = class MemberRepository {
    * @param {Pick<automationsApi, 'notify'>} deps.automationsApi
    * @param {any} deps.Automation
    * @param {any} deps.WelcomeEmailAutomationRun
+   * @param {import('#support/events').EventBus} [deps.eventBus]
    */
   constructor({
     Member,
@@ -157,9 +158,9 @@ module.exports = class MemberRepository {
     MemberProductEvent,
     MemberCreatedEvent: MemberCreatedEventModel,
     SubscriptionCreatedEvent: SubscriptionCreatedEventModel,
+    OfferRedemption,
     StripeCustomer,
     StripeCustomerSubscription,
-    OfferRedemption,
     stripeAPIService,
     productRepository,
     offersAPI,
@@ -169,6 +170,7 @@ module.exports = class MemberRepository {
     automationsApi,
     Automation,
     WelcomeEmailAutomationRun,
+    eventBus,
   }) {
     this._Member = Member;
     this._MemberNewsletter = MemberNewsletter;
@@ -192,6 +194,7 @@ module.exports = class MemberRepository {
     this._automationsApi = automationsApi;
     this._Automation = Automation;
     this._WelcomeEmailAutomationRun = WelcomeEmailAutomationRun;
+    this._eventBus = eventBus;
   }
 
   /**
@@ -729,17 +732,15 @@ module.exports = class MemberRepository {
       options,
     );
 
-    this.dispatchEvent(
-      MemberCreatedEvent.create(
-        {
-          memberId: member.id,
-          batchId: options.batch_id,
-          attribution: data.attribution,
-          source,
-        },
-        eventData.created_at,
-      ),
-      options,
+    this._eventBus.emit(
+      MemberCreatedEvent,
+      {
+        memberId: member.id,
+        batchId: options.batch_id,
+        attribution: data.attribution,
+        source,
+      },
+      { transacting: options?.transacting },
     );
 
     return member;

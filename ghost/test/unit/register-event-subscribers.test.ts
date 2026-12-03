@@ -10,6 +10,7 @@ import {
   registerInInitExpressApps,
   registerInInitServices,
   registerInInitServicesForFrontend,
+  type RegisterInInitServicesDependencies,
 } from '../../core/register-event-subscribers';
 import {
   MemberAddedEvent,
@@ -79,6 +80,10 @@ import { RoutesResetEvent } from '../../core/shared/events/routes-reset-event';
 import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
 import { SlackTestEvent } from '../../core/shared/events/slack-test-event';
 import {
+  MemberCreatedEvent,
+  type MemberCreatedEventPayload,
+} from '../../core/shared/events/member-created-event';
+import {
   assertUniqueStaticEventNames,
   coreRoot,
   scanGhostCore,
@@ -130,6 +135,42 @@ function makeSettingPayload(key: SettingKey, value: unknown = 'value'): Settings
       toJSON: () => ({ key, value, type: typeof value === 'boolean' ? 'boolean' : 'string' }),
     },
     options: { context: { internal: true } },
+  };
+}
+
+function createInitServicesDeps<
+  TOverrides extends Partial<Omit<RegisterInInitServicesDependencies, 'eventBus'>> = Record<
+    never,
+    never
+  >,
+>(overrides: TOverrides = {} as TOverrides) {
+  const deps = {
+    lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+    membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+    recordSegmentChanges: sinon.stub().resolves(),
+    staffService: { handleMemberCreated: sinon.stub().resolves() },
+    verificationTrigger: {
+      isVerified: sinon.stub().returns(false),
+      handleMemberCreated: sinon.stub().resolves(),
+    },
+    stripe: { handleStripeSettingEdited: sinon.stub() },
+    emailService: { handleLocaleEdited: sinon.stub() },
+    memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+    mentionsSendingService: { handlePostEvent: sinon.stub() },
+    indexnow: { handlePostEvent: sinon.stub() },
+    slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
+    postScheduling: {
+      handleScheduled: sinon.stub(),
+      handleRescheduled: sinon.stub(),
+      handleUnscheduled: sinon.stub(),
+    },
+    tagsPublic: { handleSiteChanged: sinon.stub() },
+    postsPublic: { handleSiteChanged: sinon.stub() },
+    webhooks: { handleEvent: sinon.stub() },
+  };
+  return {
+    ...deps,
+    ...overrides,
   };
 }
 
@@ -245,19 +286,20 @@ describe('register-event-subscribers', function () {
     registerInInitDynamicRouting({ eventBus, bridge });
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe,
-      emailService,
-      memberWelcomeEmails,
-      mentionsSendingService,
-      indexnow,
-      slack,
-      postScheduling,
-      tagsPublic,
-      postsPublic,
-      webhooks,
+      ...createInitServicesDeps({
+        lastSeenAtUpdater,
+        membersApi,
+        stripe,
+        emailService,
+        memberWelcomeEmails,
+        mentionsSendingService,
+        indexnow,
+        slack,
+        postScheduling,
+        tagsPublic,
+        postsPublic,
+        webhooks,
+      }),
     });
     registerInInitBackgroundServices({ eventBus, activitypub });
 
@@ -368,33 +410,9 @@ describe('register-event-subscribers', function () {
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
     });
-    const lastSeenAtUpdater = {
-      handleMemberComment: sinon.stub().resolves(),
-    };
-    const membersApi = {
-      handleEmailSuppressed: sinon.stub().resolves(),
-    };
+    const deps = createInitServicesDeps();
 
-    registerInInitServices({
-      eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks: { handleEvent: sinon.stub() },
-    });
+    registerInInitServices({ eventBus, ...deps });
 
     const payload: MemberCommentEventPayload = {
       memberId: 'member-1',
@@ -406,7 +424,7 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(
-      lastSeenAtUpdater.handleMemberComment,
+      deps.lastSeenAtUpdater.handleMemberComment,
       sinon.match.same(payload),
     );
   });
@@ -417,33 +435,9 @@ describe('register-event-subscribers', function () {
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
     });
-    const lastSeenAtUpdater = {
-      handleMemberComment: sinon.stub().resolves(),
-    };
-    const membersApi = {
-      handleEmailSuppressed: sinon.stub().resolves(),
-    };
+    const deps = createInitServicesDeps();
 
-    registerInInitServices({
-      eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks: { handleEvent: sinon.stub() },
-    });
+    registerInInitServices({ eventBus, ...deps });
 
     const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
     const payload: EmailSuppressedEventPayload = {
@@ -456,7 +450,7 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     sinon.assert.calledOnceWithExactly(
-      membersApi.handleEmailSuppressed,
+      deps.membersApi.handleEmailSuppressed,
       sinon.match.same(payload),
       {
         transacting: sinon.match.same(trx),
@@ -466,7 +460,7 @@ describe('register-event-subscribers', function () {
     const afterCommitSpy = sinon.stub();
     eventBus.register(EmailSuppressedEvent, { afterCommit: [afterCommitSpy] });
     const failure = new Error('member update failed');
-    membersApi.handleEmailSuppressed.rejects(failure);
+    deps.membersApi.handleEmailSuppressed.rejects(failure);
 
     await assert.rejects(
       () => eventBus.emitInTransaction(EmailSuppressedEvent, payload, { transacting: trx }),
@@ -482,34 +476,9 @@ describe('register-event-subscribers', function () {
       afterCommit: (_tx, fn) => fn(),
       testHelpers: true,
     });
-    const lastSeenAtUpdater = {
-      handleMemberComment: sinon.stub().resolves(),
-    };
-    const membersApi = {
-      handleEmailSuppressed: sinon.stub().resolves(),
-    };
-    const recordSegmentChanges = sinon.stub().resolves();
+    const deps = createInitServicesDeps();
 
-    registerInInitServices({
-      eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges,
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks: { handleEvent: sinon.stub() },
-    });
+    registerInInitServices({ eventBus, ...deps });
 
     const baseSegment = {
       id: SegmentId.parse('segment-1'),
@@ -537,7 +506,7 @@ describe('register-event-subscribers', function () {
       context,
     });
     sinon.assert.calledOnceWithExactly(
-      recordSegmentChanges,
+      deps.recordSegmentChanges,
       sinon.match.same(trx),
       sinon.match.same(context),
       sinon.match.same(addedPayload),
@@ -550,8 +519,12 @@ describe('register-event-subscribers', function () {
       next: editedSegment,
     };
     await eventBus.emitInTransaction(SegmentEditedEvent, editedPayload, { transacting: trx });
-    sinon.assert.calledTwice(recordSegmentChanges);
-    assert.deepEqual(recordSegmentChanges.secondCall.args, [trx, { actor: null }, editedPayload]);
+    sinon.assert.calledTwice(deps.recordSegmentChanges);
+    assert.deepEqual(deps.recordSegmentChanges.secondCall.args, [
+      trx,
+      { actor: null },
+      editedPayload,
+    ]);
 
     const deletedPayload: SegmentDeletedEventPayload = {
       type: 'SegmentDeleted',
@@ -562,9 +535,9 @@ describe('register-event-subscribers', function () {
       transacting: trx,
       context,
     });
-    sinon.assert.calledThrice(recordSegmentChanges);
+    sinon.assert.calledThrice(deps.recordSegmentChanges);
     sinon.assert.calledWithExactly(
-      recordSegmentChanges.thirdCall,
+      deps.recordSegmentChanges.thirdCall,
       sinon.match.same(trx),
       sinon.match.same(context),
       sinon.match.same(deletedPayload),
@@ -578,34 +551,11 @@ describe('register-event-subscribers', function () {
       testHelpers: true,
     });
     const failure = new Error('action log insert failed');
-    const lastSeenAtUpdater = {
-      handleMemberComment: sinon.stub().resolves(),
-    };
-    const membersApi = {
-      handleEmailSuppressed: sinon.stub().resolves(),
-    };
-    const recordSegmentChanges = sinon.stub().rejects(failure);
-
-    registerInInitServices({
-      eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges,
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks: { handleEvent: sinon.stub() },
+    const deps = createInitServicesDeps({
+      recordSegmentChanges: sinon.stub().rejects(failure),
     });
+
+    registerInInitServices({ eventBus, ...deps });
 
     const afterCommitSpy = sinon.stub();
     eventBus.register(SegmentAddedEvent, { afterCommit: [afterCommitSpy] });
@@ -630,6 +580,63 @@ describe('register-event-subscribers', function () {
     );
     await eventBus.forTests().allSettled();
     sinon.assert.notCalled(afterCommitSpy);
+  });
+
+  it('registers MemberCreatedEvent with staffService first and verificationTrigger when unverified', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: MemberCreatedEventPayload = {
+      memberId: 'member-1',
+      batchId: null,
+      source: 'member',
+    };
+    eventBus.emit(MemberCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.callOrder(
+      deps.staffService.handleMemberCreated,
+      deps.verificationTrigger.handleMemberCreated,
+    );
+    sinon.assert.calledOnceWithExactly(
+      deps.staffService.handleMemberCreated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      deps.verificationTrigger.handleMemberCreated,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('omits verificationTrigger from MemberCreatedEvent when the site is already verified', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+    deps.verificationTrigger.isVerified.returns(true);
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: MemberCreatedEventPayload = {
+      memberId: 'member-1',
+      source: 'api',
+    };
+    eventBus.emit(MemberCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.staffService.handleMemberCreated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.notCalled(deps.verificationTrigger.handleMemberCreated);
   });
 
   it('registers post and page publish lifecycle events in legacy listener order', async function () {
@@ -663,23 +670,12 @@ describe('register-event-subscribers', function () {
 
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
-      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService,
-      indexnow,
-      slack,
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks,
+      ...createInitServicesDeps({
+        mentionsSendingService,
+        indexnow,
+        slack,
+        webhooks,
+      }),
     });
 
     const payload: PostEventPayload = {
@@ -757,19 +753,10 @@ describe('register-event-subscribers', function () {
 
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
-      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling,
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks,
+      ...createInitServicesDeps({
+        postScheduling,
+        webhooks,
+      }),
     });
 
     const payload: PostEventPayload = {
@@ -821,23 +808,7 @@ describe('register-event-subscribers', function () {
 
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
-      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks,
+      ...createInitServicesDeps({ webhooks }),
     });
 
     const payload: PostEventPayload = {
@@ -917,23 +888,11 @@ describe('register-event-subscribers', function () {
     registerInInitExpressApps({ eventBus, sitemap });
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
-      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic,
-      postsPublic,
-      webhooks,
+      ...createInitServicesDeps({
+        tagsPublic,
+        postsPublic,
+        webhooks,
+      }),
     });
 
     eventBus.emit(SiteChangedEvent, {});
@@ -989,23 +948,7 @@ describe('register-event-subscribers', function () {
 
     registerInInitServices({
       eventBus,
-      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
-      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe: { handleStripeSettingEdited: sinon.stub() },
-      emailService: { handleLocaleEdited: sinon.stub() },
-      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
-      mentionsSendingService: { handlePostEvent: sinon.stub() },
-      indexnow: { handlePostEvent: sinon.stub() },
-      slack,
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks: { handleEvent: sinon.stub() },
+      ...createInitServicesDeps({ slack }),
     });
 
     eventBus.emit(SlackTestEvent, {});
@@ -1046,20 +989,8 @@ describe('register-event-subscribers', function () {
       handleLabsEdited: sinon.stub(),
       handleTimezoneEdited: sinon.stub(),
     };
-    const lastSeenAtUpdater = {
-      handleMemberComment: sinon.stub().resolves(),
-    };
-    const membersApi = {
-      handleEmailSuppressed: sinon.stub().resolves(),
-    };
-    const stripe = { handleStripeSettingEdited: sinon.stub() };
-    const emailService = { handleLocaleEdited: sinon.stub() };
-    const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
-    const mentionsSendingService = { handlePostEvent: sinon.stub() };
-    const indexnow = { handlePostEvent: sinon.stub() };
-    const slack = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
-    const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
+    const deps = createInitServicesDeps();
 
     // Call every boot registration phase here as slices add them, or the
     // completeness check below will flag their events as unregistered.
@@ -1078,26 +1009,7 @@ describe('register-event-subscribers', function () {
       },
     });
     registerInInitDynamicRouting({ eventBus, bridge });
-    registerInInitServices({
-      eventBus,
-      lastSeenAtUpdater,
-      membersApi,
-      recordSegmentChanges: sinon.stub().resolves(),
-      stripe,
-      emailService,
-      memberWelcomeEmails,
-      mentionsSendingService,
-      indexnow,
-      slack,
-      postScheduling: {
-        handleScheduled: sinon.stub(),
-        handleRescheduled: sinon.stub(),
-        handleUnscheduled: sinon.stub(),
-      },
-      tagsPublic: { handleSiteChanged: sinon.stub() },
-      postsPublic: { handleSiteChanged: sinon.stub() },
-      webhooks,
-    });
+    registerInInitServices({ eventBus, ...deps });
     registerInInitBackgroundServices({ eventBus, activitypub });
 
     const registeredNames = new Set<string>();

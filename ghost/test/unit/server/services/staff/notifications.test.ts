@@ -13,7 +13,6 @@ const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
 const {
-  MemberCreatedEvent,
   SubscriptionActivatedEvent,
   SubscriptionCancelledEvent,
 } = require('../../../../../core/shared/events');
@@ -81,7 +80,13 @@ describe('Staff notifications', function () {
   let findMember: sinon.SinonStub;
   let findSubscription: sinon.SinonStub;
   let attribution: Record<string, sinon.SinonStub>;
-  let root: { init(): Promise<void>; readonly service: { emails: Emails } };
+  let root: {
+    init(): Promise<void>;
+    readonly service: {
+      emails: Emails;
+      handleMemberCreated: (event: unknown) => Promise<void>;
+    };
+  };
   let emails: Emails;
 
   beforeEach(async function () {
@@ -290,7 +295,7 @@ describe('Staff notifications', function () {
   });
 
   describe('event handlers', function () {
-    const created = () => MemberCreatedEvent.create({ source: 'member', memberId: 'member-1' });
+    const created = () => ({ source: 'member', memberId: 'member-1' });
     const activated = (data = {}) =>
       SubscriptionActivatedEvent.create({
         source: 'member',
@@ -311,8 +316,20 @@ describe('Staff notifications', function () {
         milestone: { type: 'members', value: 1000, emailSentAt: new Date() },
       });
 
+    it('logs a failed MemberCreatedEvent notification without rejecting', async function () {
+      const failure = new Error('SMTP down');
+      send.rejects(failure);
+
+      await root.service.handleMemberCreated(created());
+
+      sinon.assert.calledOnceWithExactly(
+        error,
+        failure,
+        'Failed to notify free member signup - member-1',
+      );
+    });
+
     for (const [Event, createEvent, message] of [
-      [MemberCreatedEvent, created, 'Failed to notify free member signup - member-1'],
       [
         SubscriptionActivatedEvent,
         activated,
@@ -339,13 +356,11 @@ describe('Staff notifications', function () {
       const failure = new Error('resource lookup failed');
       attribution.fetchResource.rejects(failure);
 
-      await handlerFor(MemberCreatedEvent)(
-        MemberCreatedEvent.create({
-          source: 'member',
-          memberId: 'member-1',
-          attribution: { id: 'post-1', type: 'post' },
-        }),
-      );
+      await root.service.handleMemberCreated({
+        source: 'member',
+        memberId: 'member-1',
+        attribution: { id: 'post-1', type: 'post' },
+      });
 
       sinon.assert.notCalled(attribution.getMemberCreatedAttribution);
       sinon.assert.notCalled(send);
@@ -359,7 +374,7 @@ describe('Staff notifications', function () {
     it('sends the signup notification without attribution when the historical lookup fails', async function () {
       attribution.getMemberCreatedAttribution.rejects(new Error('history unavailable'));
 
-      await handlerFor(MemberCreatedEvent)(created());
+      await root.service.handleMemberCreated(created());
 
       sinon.assert.calledOnceWithExactly(attribution.getMemberCreatedAttribution, 'member-1');
       sinon.assert.calledWith(warn, 'Failed to get attribution for member - member-1');
@@ -398,27 +413,31 @@ describe('Staff notifications', function () {
     });
 
     it('uses supplied attribution instead of the historical lookup', async function () {
-      await handlerFor(MemberCreatedEvent)(
-        MemberCreatedEvent.create({
-          source: 'member',
-          memberId: 'member-1',
-          attribution: { id: 'post-1', type: 'post' },
-        }),
-      );
+      await root.service.handleMemberCreated({
+        source: 'member',
+        memberId: 'member-1',
+        attribution: { id: 'post-1', type: 'post' },
+      });
 
       sinon.assert.calledOnceWithExactly(attribution.fetchResource, { id: 'post-1', type: 'post' });
       sinon.assert.notCalled(attribution.getMemberCreatedAttribution);
       assert.ok(send.firstCall.args[0].html.includes('Welcome post'));
     });
 
-    for (const [description, Event, createEvent, message, missing] of [
-      [
-        'the member',
-        MemberCreatedEvent,
-        created,
+    it('logs a TypeError and sends nothing when the member is missing', async function () {
+      findMember.resolves(null);
+
+      await root.service.handleMemberCreated(created());
+
+      sinon.assert.notCalled(send);
+      sinon.assert.calledOnceWithExactly(
+        error,
+        sinon.match.instanceOf(TypeError),
         'Failed to notify free member signup - member-1',
-        () => findMember.resolves(null),
-      ],
+      );
+    });
+
+    for (const [description, Event, createEvent, message, missing] of [
       [
         'the subscription of a started subscription',
         SubscriptionActivatedEvent,
@@ -448,7 +467,7 @@ describe('Staff notifications', function () {
       const failure = new Error('template unavailable');
       sandbox.stub(emails, 'renderHTML').rejects(failure);
 
-      await handlerFor(MemberCreatedEvent)(created());
+      await root.service.handleMemberCreated(created());
 
       sinon.assert.notCalled(send);
       sinon.assert.calledOnceWithExactly(

@@ -142,7 +142,7 @@ const initVerificationTrigger = () => {
 };
 
 module.exports = {
-  async init() {
+  async init({ eventBus } = {}) {
     const stripeService = require('../stripe');
     const createMembersApiInstance = require('./api');
     const env = config.get('env');
@@ -164,7 +164,7 @@ module.exports = {
     }
 
     if (!membersApi) {
-      membersApi = createMembersApiInstance(membersConfig);
+      membersApi = createMembersApiInstance(membersConfig, { eventBus });
     }
 
     module.exports.requestIntegrityTokenProvider = new RequestIntegrityTokenProvider({

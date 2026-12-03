@@ -102,14 +102,46 @@ class StaffService {
     });
   }
 
+  /**
+   * @param {import('../../../shared/events/member-created-event').MemberCreatedEventPayload} event
+   */
+  async handleMemberCreated(event) {
+    try {
+      if (!['api', 'member'].includes(event.source)) {
+        return;
+      }
+
+      const { member } = await this.getDataFromIds({
+        memberId: event.memberId,
+      });
+
+      if (member.status === 'free') {
+        let attribution;
+        if (event.attribution) {
+          attribution = await this.memberAttributionService.fetchResource(event.attribution);
+        } else {
+          try {
+            attribution = await this.memberAttributionService.getMemberCreatedAttribution(
+              event.memberId,
+            );
+          } catch (e) {
+            this.logging.warn(`Failed to get attribution for member - ${event?.memberId}`);
+          }
+        }
+        await this.emails.notifyFreeMemberSignup({
+          member,
+          attribution,
+        });
+      }
+    } catch (e) {
+      this.logging.error(e, `Failed to notify free member signup - ${event?.memberId}`);
+    }
+  }
+
   /** @private */
   async handleEvent(type, event) {
-    const {
-      MemberCreatedEvent,
-      SubscriptionActivatedEvent,
-      SubscriptionCancelledEvent,
-      MilestoneCreatedEvent,
-    } = this.events;
+    const { SubscriptionActivatedEvent, SubscriptionCancelledEvent, MilestoneCreatedEvent } =
+      this.events;
 
     if (type === MilestoneCreatedEvent && event.data.milestone) {
       await this.emails.notifyMilestoneReceived(event.data);
@@ -126,24 +158,7 @@ class StaffService {
       offerId: event.data.offerId,
     });
 
-    if (type === MemberCreatedEvent && member.status === 'free') {
-      let attribution;
-      if (event.data?.attribution) {
-        attribution = await this.memberAttributionService.fetchResource(event.data.attribution);
-      } else {
-        try {
-          attribution = await this.memberAttributionService.getMemberCreatedAttribution(
-            event.data.memberId,
-          );
-        } catch (e) {
-          this.logging.warn(`Failed to get attribution for member - ${event?.data?.memberId}`);
-        }
-      }
-      await this.emails.notifyFreeMemberSignup({
-        member,
-        attribution,
-      });
-    } else if (type === SubscriptionActivatedEvent) {
+    if (type === SubscriptionActivatedEvent) {
       let attribution;
       if (event.data?.attribution) {
         attribution = await this.memberAttributionService.fetchResource(event.data.attribution);
@@ -174,21 +189,8 @@ class StaffService {
   }
 
   subscribeEvents() {
-    const {
-      MemberCreatedEvent,
-      SubscriptionActivatedEvent,
-      SubscriptionCancelledEvent,
-      MilestoneCreatedEvent,
-    } = this.events;
-
-    // Trigger email for free member signup
-    this.DomainEvents.subscribe(MemberCreatedEvent, async (event) => {
-      try {
-        await this.handleEvent(MemberCreatedEvent, event);
-      } catch (e) {
-        this.logging.error(e, `Failed to notify free member signup - ${event?.data?.memberId}`);
-      }
-    });
+    const { SubscriptionActivatedEvent, SubscriptionCancelledEvent, MilestoneCreatedEvent } =
+      this.events;
 
     // Trigger email on paid subscription start
     this.DomainEvents.subscribe(SubscriptionActivatedEvent, async (event) => {

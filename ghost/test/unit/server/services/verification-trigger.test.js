@@ -1,9 +1,7 @@
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
-const DomainEvents = require('@tryghost/domain-events');
 
 const VerificationTrigger = require('../../../../core/server/services/verification-trigger');
-const { MemberCreatedEvent } = require('../../../../core/shared/events');
 
 const createEventsPage = ({ total, limit = total, dataLength = total }) => {
   return {
@@ -118,21 +116,13 @@ const createVerificationTrigger = ({
   };
 };
 
-const createMemberCreatedEvent = (source) =>
-  MemberCreatedEvent.create(
-    {
-      memberId: 'member-id',
-      source,
-      batchId: 'batch-id',
-    },
-    new Date(),
-  );
+const createMemberCreatedEvent = (source) => ({
+  memberId: 'member-id',
+  source,
+  batchId: 'batch-id',
+});
 
 describe('Import threshold', function () {
-  beforeEach(function () {
-    sinon.stub(DomainEvents, 'subscribe');
-  });
-
   afterEach(function () {
     sinon.restore();
   });
@@ -177,12 +167,6 @@ describe('Import threshold', function () {
 });
 
 describe('Email verification flow', function () {
-  let domainEventsStub;
-
-  beforeEach(function () {
-    domainEventsStub = sinon.stub(DomainEvents, 'subscribe');
-  });
-
   afterEach(function () {
     sinon.restore();
   });
@@ -324,9 +308,7 @@ describe('Email verification flow', function () {
   });
 
   it('Queries recent API signup events when an API member is created', async function () {
-    domainEventsStub.restore();
-
-    const { eventStub, webhookStub } = createVerificationTrigger({
+    const { trigger, eventStub, webhookStub } = createVerificationTrigger({
       getApiTriggerThreshold: () => 2,
       isVerified: false,
       eventStub: createEventRepositoryStub({
@@ -334,18 +316,7 @@ describe('Email verification flow', function () {
         sourceTotal: 10,
       }),
     });
-
-    DomainEvents.dispatch(
-      MemberCreatedEvent.create(
-        {
-          memberId: 'hello!',
-          source: 'api',
-          batchId: 'batch-id',
-        },
-        new Date(),
-      ),
-    );
-    await DomainEvents.allSettled();
+    await trigger.handleMemberCreated(createMemberCreatedEvent('api'));
 
     sinon.assert.calledTwice(eventStub);
     assertRecentSourceQuery(eventStub.firstCall, 'api');
@@ -353,27 +324,18 @@ describe('Email verification flow', function () {
     sinon.assert.notCalled(webhookStub);
   });
 
-  it('Does not trigger when site is already verified', async function () {
-    domainEventsStub.restore();
-
-    const { eventStub } = createVerificationTrigger({
+  it('Reports verified state via isVerified()', function () {
+    const { trigger: verifiedTrigger } = createVerificationTrigger({
       getApiTriggerThreshold: () => 2,
       isVerified: true,
     });
+    const { trigger: unverifiedTrigger } = createVerificationTrigger({
+      getApiTriggerThreshold: () => 2,
+      isVerified: false,
+    });
 
-    DomainEvents.dispatch(
-      MemberCreatedEvent.create(
-        {
-          memberId: 'hello!',
-          source: 'api',
-          batchId: 'batch-id',
-        },
-        new Date(),
-      ),
-    );
-    await DomainEvents.allSettled();
-
-    sinon.assert.notCalled(eventStub);
+    assert.equal(verifiedTrigger.isVerified(), true);
+    assert.equal(unverifiedTrigger.isVerified(), false);
   });
 
   it('Queries recent import and member counts when checking the import threshold', async function () {
@@ -472,7 +434,7 @@ describe('Email verification flow', function () {
       }),
     });
 
-    await trigger._handleMemberCreatedEvent(createMemberCreatedEvent('admin'));
+    await trigger.handleMemberCreated(createMemberCreatedEvent('admin'));
 
     sinon.assert.calledTwice(eventStub);
     assertRecentSourceQuery(eventStub.firstCall, 'admin');
@@ -494,7 +456,7 @@ describe('Email verification flow', function () {
       }),
     });
 
-    await trigger._handleMemberCreatedEvent(createMemberCreatedEvent('api'));
+    await trigger.handleMemberCreated(createMemberCreatedEvent('api'));
 
     sinon.assert.calledTwice(eventStub);
     assertRecentSourceQuery(eventStub.firstCall, 'api');
@@ -515,7 +477,7 @@ describe('Email verification flow', function () {
       }),
     });
 
-    await trigger._handleMemberCreatedEvent(createMemberCreatedEvent('api'));
+    await trigger.handleMemberCreated(createMemberCreatedEvent('api'));
 
     sinon.assert.notCalled(webhookStub);
   });
@@ -532,7 +494,7 @@ describe('Email verification flow', function () {
       }),
     });
 
-    await trigger._handleMemberCreatedEvent(createMemberCreatedEvent('admin'));
+    await trigger.handleMemberCreated(createMemberCreatedEvent('admin'));
 
     sinon.assert.calledOnce(webhookStub);
     assert.deepEqual(webhookStub.lastCall.firstArg, {
@@ -553,7 +515,7 @@ describe('Email verification flow', function () {
       }),
     });
 
-    await trigger._handleMemberCreatedEvent(createMemberCreatedEvent('admin'));
+    await trigger.handleMemberCreated(createMemberCreatedEvent('admin'));
 
     sinon.assert.notCalled(webhookStub);
   });
@@ -573,10 +535,6 @@ describe('Email verification flow', function () {
 });
 
 describe('Removed recipients threshold', function () {
-  beforeEach(function () {
-    sinon.stub(DomainEvents, 'subscribe');
-  });
-
   afterEach(function () {
     sinon.restore();
   });

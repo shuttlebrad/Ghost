@@ -48,6 +48,7 @@ const memberAttributionService =
 const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
 const settingsCache = require('../../../core/shared/settings-cache');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
@@ -4283,6 +4284,7 @@ describe('Members API', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       assert.equal(
         settingsCache.get('email_verification_required'),
@@ -4303,6 +4305,7 @@ describe('Members API', function () {
       });
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Crossing the admin threshold must flip email verification on.
       //
@@ -4341,6 +4344,7 @@ describe('Members API', function () {
       const recoveryMember = recoveryMemberBody.members[0];
 
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       assert.equal(
         settingsCache.get('email_verification_required'),

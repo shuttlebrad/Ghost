@@ -39,6 +39,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const registerEventSubscribers = sinon.stub();
   const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
+  const staffService = { handleMemberCreated: sinon.stub() };
+  const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
   const register = sinon.stub();
   const memberJobsInit = sinon.stub();
   const signingKeys = {};
@@ -106,11 +108,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/donations': { default: { init: donations } },
       './server/services/tiers': { default: { init: tiers } },
       './server/services/member-attribution': { default: { init: memberAttribution } },
-      './server/services/staff': { default: { init: staff } },
+      './server/services/staff': { default: { init: staff, service: staffService } },
       './server/services/members': {
         init: async () => {},
         api: membersApi,
         handleImportJob() {},
+        verificationTrigger,
       },
       './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
       './server/services/link-tracking': { init: linkTracking },
@@ -184,6 +187,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     eventBus,
     membersApi,
     lastSeenAtUpdater,
+    staffService,
+    verificationTrigger,
     registerEventSubscribers,
     register,
     memberJobsInit,
@@ -534,6 +539,8 @@ it('registers event subscribers after services initialize and before jobs start'
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
+    staffService: sinon.match.same(boot.staffService),
+    verificationTrigger: sinon.match.same(boot.verificationTrigger),
     stripe: sinon.match.same(boot.stripeService),
     emailService: sinon.match.same(boot.emailServiceRoot),
     memberWelcomeEmails: sinon.match.same(boot.memberWelcomeEmailsService),

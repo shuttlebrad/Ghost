@@ -9,7 +9,6 @@ const models = require('../../../../../core/server/models');
 
 const {
   SubscriptionCancelledEvent,
-  MemberCreatedEvent,
   SubscriptionActivatedEvent,
 } = require('../../../../../core/shared/events');
 const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
@@ -91,15 +90,11 @@ describe('Staff Service:', function () {
 
     it('sends email for member source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        MemberCreatedEvent.create({
-          source: 'member',
-          ...eventData,
-        }),
-      );
+      await staffService.service.handleMemberCreated({
+        source: 'member',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       mockManager.assert.sentEmail({
         to: 'owner@ghost.org',
         subject: /🥳 Free member signup: Jamie/,
@@ -109,15 +104,11 @@ describe('Staff Service:', function () {
 
     it('sends email for api source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        MemberCreatedEvent.create({
-          source: 'api',
-          ...eventData,
-        }),
-      );
+      await staffService.service.handleMemberCreated({
+        source: 'api',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       mockManager.assert.sentEmail({
         to: 'owner@ghost.org',
         subject: /🥳 Free member signup: Jamie/,
@@ -127,15 +118,11 @@ describe('Staff Service:', function () {
 
     it('does not send email for importer source', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        MemberCreatedEvent.create({
-          source: 'import',
-          ...eventData,
-        }),
-      );
+      await staffService.service.handleMemberCreated({
+        source: 'import',
+        ...eventData,
+      });
 
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
       emailMockReceiver.assertSentEmailCount(0);
     });
   });

@@ -52,6 +52,8 @@ describe('Boot event bus wiring', function () {
     const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
+    const staffService = { handleMemberCreated: sinon.stub() };
+    const verificationTrigger = { isVerified: () => false, handleMemberCreated: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnowService = { handlePostEvent: sinon.stub() };
     const slackService = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
@@ -154,10 +156,12 @@ describe('Boot event bus wiring', function () {
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
+        './server/services/staff': { default: { init: async () => {}, service: staffService } },
         './server/services/members': {
           init: async () => {},
           api: membersApi,
           handleImportJob() {},
+          verificationTrigger,
         },
         './server/notify': { notifyServerReady() {} },
         'node:assert/strict': assert,
@@ -218,6 +222,8 @@ describe('Boot event bus wiring', function () {
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
       membersApi: sinon.match.same(membersApi),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),
+      staffService: sinon.match.same(staffService),
+      verificationTrigger: sinon.match.same(verificationTrigger),
       stripe: sinon.match.same(stripe),
       emailService: sinon.match.same(emailService),
       memberWelcomeEmails: sinon.match.same(memberWelcomeEmailsService),

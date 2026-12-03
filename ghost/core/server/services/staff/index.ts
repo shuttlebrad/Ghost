@@ -30,7 +30,6 @@ export default defineService('Staff', () => {
   const { blogIcon } = require('../../lib/image');
   const settingsHelpers = require('../settings-helpers');
   const {
-    MemberCreatedEvent,
     SubscriptionActivatedEvent,
     SubscriptionCancelledEvent,
   } = require('../../../shared/events');
@@ -49,7 +48,6 @@ export default defineService('Staff', () => {
     memberAttributionService: memberAttribution.service,
     labs,
     events: {
-      MemberCreatedEvent,
       SubscriptionActivatedEvent,
       SubscriptionCancelledEvent,
       MilestoneCreatedEvent,

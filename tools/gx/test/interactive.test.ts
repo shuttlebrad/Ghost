@@ -17,7 +17,9 @@ async function fixture({ now = '2026-10-26T12:00:00Z', baseline = '2026-10-21T12
     'tools/scripts/lib',
     'ghost/core/server/data/db',
     'ghost/core/server/data/schema',
+    'ghost/core/server/lib',
     'ghost/core/server/models',
+    'ghost/core/shared',
   ]) {
     await mkdir(join(root, directory), { recursive: true });
   }
@@ -43,6 +45,24 @@ export const hostOverlayEnv = () => ({});
     `
 export const parseEnv = () => ({});
 export const resolveGhostDevEnv = async () => ({GHOST_DEV_NAME: 'fixture', GHOST_DEV_HOSTNAME: 'fixture.local', GHOST_DEV_PORT: '2400', GHOST_DEV_BACKEND_PORT: '2401', GHOST_DEV_DATABASE: 'fixture_db'});
+`,
+  );
+  await writeFile(
+    join(root, 'ghost/core/server/lib/after-commit.js'),
+    'exports.afterCommit = (_tx, fn) => fn();',
+  );
+  await writeFile(
+    join(root, 'ghost/core/shared/event-bus.js'),
+    `
+let initialized = false;
+exports.isInitialized = () => initialized;
+exports.init = (options) => {
+  if (!options || typeof options.afterCommit !== 'function' || typeof options.logger?.error !== 'function') {
+    throw new Error('Invalid event bus init options');
+  }
+  initialized = true;
+  process.stdout.write('EVENT_BUS_INIT\\n');
+};
 `,
   );
   await writeFile(
@@ -115,6 +135,7 @@ test('REPL forwards input, exposes and restores context on reset, and closes the
     database: 'fixture_db',
     source: true,
   });
+  assert.match(result.stdout, /EVENT_BUS_INIT/);
   assert.match(result.stdout, /DESTROYED/);
 });
 

@@ -35,6 +35,17 @@ async function main() {
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex = db.knex;
   try {
+    const eventBus = await import('../../ghost/core/shared/event-bus.js');
+    if (!eventBus.isInitialized()) {
+      const { afterCommit } = await import('../../ghost/core/server/lib/after-commit.js');
+      eventBus.init({
+        logger: {
+          error: (...args: unknown[]) => logging.error(...args),
+          warn: (...args: unknown[]) => logging.warn(...args),
+        },
+        afterCommit,
+      });
+    }
     const { default: models } =
       // @ts-expect-error Core's JavaScript models have no type declarations.
       await import('../../ghost/core/server/models/index.js');

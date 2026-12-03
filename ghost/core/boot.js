@@ -762,6 +762,15 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
       debug('End: load server + minimal app');
     }
 
+    // Initialize the typed event bus before DB migrations/fixtures can save models.
+    debug('Begin: Event Bus');
+    const { afterCommit } = require('./server/lib/after-commit');
+    const eventBus = require('./shared/event-bus').init({
+      logger: logging,
+      afterCommit,
+    });
+    debug('End: Event Bus');
+
     // Step 3 - Get the DB ready
     debug('Begin: Get DB ready');
     const databaseWarning = await initDatabase({ config });
@@ -772,13 +781,6 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    debug('Begin: Event Bus');
-    const { afterCommit } = require('./server/lib/after-commit');
-    const eventBus = require('./shared/event-bus').init({
-      logger: logging,
-      afterCommit,
-    });
-    debug('End: Event Bus');
 
     await initCore({ ghostServer, config });
 

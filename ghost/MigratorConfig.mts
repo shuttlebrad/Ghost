@@ -7,15 +7,23 @@
  * trees load tsc's ESM MigratorConfig.mjs.
  */
 import { defineConfig } from 'knex-migrator';
+import logging from '@tryghost/logging';
 import ghostVersion from '@tryghost/version';
 import config from './core/shared/config/index.js';
 import { configure } from './core/server/data/db/configure-knex.js';
+import * as eventBus from './core/shared/event-bus.js';
+import { afterCommit } from './core/server/lib/after-commit.js';
 
 /**
  * knex-migrator can be used via CLI or within the application
  * when using the CLI, we need to ensure that our global overrides are triggered
  */
 import './core/server/overrides.js';
+
+// Standalone `knex-migrator init` inserts default Post fixtures before Ghost boots.
+if (!eventBus.isInitialized()) {
+  eventBus.init({ logger: logging, afterCommit });
+}
 
 export default defineConfig({
   currentVersion: ghostVersion.safe,

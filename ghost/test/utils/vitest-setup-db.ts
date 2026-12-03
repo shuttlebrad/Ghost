@@ -111,6 +111,10 @@ require('../../core/server/overrides');
 // each later boot in this process gets the same logger back.
 require('#foundation/logging').provideLogger(require('../../loggingrc'));
 
+// Initialize the typed event bus for non-booted DB suites that write models
+// directly; booted suites re-run boot's eventBus.init().
+require('./event-bus').ensureTestEventBus();
+
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 

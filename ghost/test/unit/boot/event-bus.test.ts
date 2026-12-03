@@ -32,6 +32,7 @@ describe('Boot event bus wiring', function () {
     const afterCommit = sinon.stub();
     const busInstance = { register: sinon.stub(), emit: sinon.stub() };
     const eventBusInit = sinon.stub().returns(busInstance);
+    const databaseMakeReady = sinon.stub().resolves(null);
     const adapterManagerInit = sinon.stub();
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
@@ -61,6 +62,9 @@ describe('Boot event bus wiring', function () {
         '@tryghost/metrics': { metric() {}, flush: async () => {} },
         './shared/flush': { flushLogsAndMetrics: async () => {} },
         './shared/sentry': { initQueryTracing() {} },
+        './server/data/db/database-state-manager': function () {
+          return { makeReady: databaseMakeReady, warning: null };
+        },
         './shared/event-bus': { init: eventBusInit },
         './server/lib/after-commit': { afterCommit },
         './server/services/adapter-manager': {
@@ -101,7 +105,12 @@ describe('Boot event bus wiring', function () {
       logger: sinon.match.same(logger),
       afterCommit: sinon.match.same(afterCommit),
     });
-    sinon.assert.callOrder(eventBusInit, adapterManagerInit, registerInInitServices);
+    sinon.assert.callOrder(
+      eventBusInit,
+      databaseMakeReady,
+      adapterManagerInit,
+      registerInInitServices,
+    );
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),

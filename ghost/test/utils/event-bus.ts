@@ -9,6 +9,25 @@ function loadEventBusModule(): typeof EventBusModule {
   return require('../../core/shared/event-bus');
 }
 
+export function initTestEventBus(): GhostEventBus {
+  const eventBusModule = loadEventBusModule();
+  const logging = require('@tryghost/logging');
+  const { afterCommit } = require('../../core/server/lib/after-commit');
+  return eventBusModule.init({
+    logger: logging,
+    afterCommit,
+  });
+}
+
+export function ensureTestEventBus(): GhostEventBus {
+  const eventBusModule = loadEventBusModule();
+  if (eventBusModule.isInitialized()) {
+    return eventBusModule.getInstance();
+  }
+
+  return initTestEventBus();
+}
+
 export function getEventBus(): GhostEventBus {
   return loadEventBusModule().getInstance();
 }

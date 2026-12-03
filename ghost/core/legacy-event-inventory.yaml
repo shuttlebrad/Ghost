@@ -223,5 +223,8 @@ routingEvents:
   frontend/services/sitemap/site-map-manager.js:
     imports: 1
     'on': 2
-eventBusAccessors: {}
+eventBusAccessors:
+  server/models/base/plugins/events.js:
+    imports: 1
+    getInstance: 1
 opaqueFields: {}

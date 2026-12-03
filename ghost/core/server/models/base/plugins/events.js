@@ -6,6 +6,9 @@ const schema = require('../../../data/schema');
 
 // This wires up our model event system
 const events = require('../../../lib/common/events');
+const eventBus = require('../../../../shared/event-bus');
+
+const PORTED_MODEL_EVENTS = {};
 
 // Run tests or development with NUMERIC_IDS=1 to enable numeric object IDs
 const forceNumericObjectIds = process.env.NODE_ENV !== 'production' && !!process.env.NUMERIC_IDS;
@@ -60,6 +63,12 @@ module.exports = function (Bookshelf) {
           }
 
           debug(_model.tableName, ghostEvent);
+
+          if (Object.hasOwn(PORTED_MODEL_EVENTS, ghostEvent)) {
+            const { event: eventDef, buildPayload } = PORTED_MODEL_EVENTS[ghostEvent];
+            eventBus.getInstance().emit(eventDef, buildPayload(_model, opts));
+            return;
+          }
 
           // @NOTE: Internal Ghost events. These are very granular e.g. post.published
           events.emit(ghostEvent, _model, opts);

@@ -6,7 +6,6 @@ import type { EmailBouncedEventPayload } from '../../../../../core/shared/events
 
 const SERVICE_DIR = require.resolve('../../../../../core/server/services/email-suppression-list');
 // Resolve shared libraries from the service so the stubs replace the instances it uses.
-const DomainEvents = require(require.resolve('@tryghost/domain-events', { paths: [SERVICE_DIR] }));
 const logging = require(require.resolve('@tryghost/logging', { paths: [SERVICE_DIR] }));
 const models = require('../../../../../core/server/models');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
@@ -358,7 +357,6 @@ describe('MailgunEmailSuppressionList', function () {
   });
 
   describe('init', function () {
-    let subscribe: sinon.SinonStub;
     let eventBus: { emitInTransaction: sinon.SinonStub };
     let trx: { id: string };
     let sharedSuppression: ReturnType<typeof createSuppressionModel>;
@@ -375,8 +373,6 @@ describe('MailgunEmailSuppressionList', function () {
     }
 
     beforeEach(function () {
-      // Capture handlers rather than installing them on the shared bus.
-      subscribe = sandbox.stub(DomainEvents, 'subscribe');
       eventBus = { emitInTransaction: sinon.stub().resolves() };
       trx = { id: 'suppression-trx' };
       // The shared model is a Bookshelf model class, so the replacement is a function.
@@ -394,11 +390,10 @@ describe('MailgunEmailSuppressionList', function () {
       assert.equal(list.eventBus, eventBus);
     });
 
-    it('does not subscribe to legacy domain events on init', async function () {
+    it('does not emit during init', async function () {
       await list.init({ eventBus });
       await list.init({ eventBus });
 
-      sinon.assert.notCalled(subscribe);
       sinon.assert.notCalled(eventBus.emitInTransaction);
     });
 

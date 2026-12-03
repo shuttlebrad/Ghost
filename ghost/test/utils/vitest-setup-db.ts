@@ -7,7 +7,7 @@
 // contract onto vitest's globals.
 //
 // Execution model: one Ghost server == one process (Ghost's db/knex,
-// @tryghost/domain-events, the jobs service, nconf, settings cache, and the url
+// the shared typed event bus, the jobs service, nconf, settings cache, and the url
 // service are all module-level singletons that are reset in place between boots,
 // never duplicated). The DB suites therefore run in a single non-isolated worker
 // — `isolate: false` so the module registry (and the booted server) is shared
@@ -204,7 +204,6 @@ beforeEach(
 );
 
 afterEach(async () => {
-  const domainEvents = require('@tryghost/domain-events');
   const eventBusTestHelpers = require('./event-bus');
 
   const timeout = setTimeout(() => {
@@ -217,10 +216,8 @@ afterEach(async () => {
     );
   }, 2000);
 
-  await domainEvents.allSettled();
   await eventBusTestHelpers.allSettledIfInitialized();
   // Once more for events emitted while the first round settled
-  await domainEvents.allSettled();
   await eventBusTestHelpers.allSettledIfInitialized();
 
   clearTimeout(timeout);

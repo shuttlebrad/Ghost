@@ -1,8 +1,7 @@
 const sinon = require('sinon');
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const assert = require('node:assert/strict');
-const DomainEvents = require('@tryghost/domain-events');
-const { getEventBusForTests } = require('../../utils/event-bus');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 const ObjectId = require('bson-objectid').default;
 const { randomUUID } = require('node:crypto');
 
@@ -79,9 +78,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const {
       body: {
@@ -127,9 +124,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const {
       body: {
@@ -175,9 +170,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const {
       body: {
@@ -223,9 +216,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const {
       body: {
@@ -278,9 +269,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const {
       body: {
@@ -332,9 +321,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const memberAfter = await models.Member.findOne({ id: memberId }, { require: true });
     assert.equal(
@@ -371,9 +358,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
     assert.equal(memberAfter.get('email_disabled'), true);
@@ -405,9 +390,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
     assert.equal(memberAfter.get('email_disabled'), false);
@@ -439,9 +422,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
 
     const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
     assert.equal(memberAfter.get('email_disabled'), false);
@@ -467,8 +448,7 @@ describe('MailgunEmailSuppressionList', function () {
       ];
 
       await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       sinon.assert.calledOnce(updateStub);
       assert.equal(await models.Suppression.findOne({ email: member.get('email') }), null);

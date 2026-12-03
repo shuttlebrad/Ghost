@@ -5,7 +5,6 @@ import { vi } from 'vitest';
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { mockSystemTime } from '../../utils/clock-utils';
-import DomainEvents from '@tryghost/domain-events';
 import * as db from '../../../core/server/data/db';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
@@ -70,7 +69,6 @@ async function runSchedulerPoll() {
     .put(`automations/poll/?token=${getSchedulerToken()}`)
     .expectStatus(204)
     .expectEmptyBody();
-  await DomainEvents.allSettled();
   await getEventBusForTests().allSettled();
 }
 
@@ -214,7 +212,6 @@ async function runAutomationForFreeMember(automation: Automation, email: string)
     });
     assert.equal(member.get('status'), 'free');
 
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     for (const action of automation.actions) {
@@ -254,7 +251,6 @@ describe('automations', function () {
   });
 
   afterEach(async function () {
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
     sinon.restore();
     mockManager.restore();
@@ -367,7 +363,6 @@ describe('automations', function () {
     });
     assert.equal(member.get('status'), 'free');
 
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
     await runSchedulerPoll();
 
@@ -388,7 +383,6 @@ describe('automations', function () {
     });
     assert.equal(member.get('status'), 'free');
 
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
     await updateAutomation(automation, { status: 'inactive' });
 
@@ -417,7 +411,6 @@ describe('automations', function () {
       email_disabled: false,
     });
     assert.equal(member.get('status'), 'free');
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     await db.knex('members').where('id', member.id).update({
@@ -567,7 +560,6 @@ describe('automations', function () {
         .header('content-type', 'application/json')
         .header('stripe-signature', signature)
         .expectStatus(200);
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
     }
 

@@ -3,7 +3,7 @@ const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const assert = require('node:assert/strict');
 const urlServiceUtils = require('../../utils/url-service-utils');
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 
 let membersAgent, adminAgent;
 
@@ -260,7 +260,7 @@ describe('Create Stripe Checkout Session for Donations', function () {
     const member = await membersService.api.members.create({ email, name: 'Member Test' });
     const token = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
 
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
 
     // Check email received
     mockManager.assert.sentEmail({

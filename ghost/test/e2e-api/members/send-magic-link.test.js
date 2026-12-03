@@ -15,7 +15,7 @@ const cheerio = require('cheerio');
 const { assertMatchSnapshot } = require('../../utils/assertions');
 const settingsCache = require('../../../core/shared/settings-cache');
 const settingsService = require('../../../core/server/services/settings');
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 const { anyErrorId, anyString } = matchers;
 
 let integrityToken, membersAgent, membersService;
@@ -286,7 +286,7 @@ describe('sendMagicLink', function () {
     const data = await membersService.api.getMemberDataFromMagicLinkToken(token);
 
     // Wait for the dispatched events (because this happens async)
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     // Check member alert is sent to site owners
     mockManager.assert.sentEmail({
       to: 'jbloggs@example.com',

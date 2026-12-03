@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const DomainEvents = require('@tryghost/domain-events');
 const { agentProvider, mockManager, fixtureManager, dbUtils } = require('../utils/e2e-framework');
+const { allSettledIfInitialized } = require('../utils/event-bus');
 const models = require('../../core/server/models');
 
 // The importer's key safety guarantee: a bulk import sends zero newsletter emails
@@ -108,7 +108,7 @@ describe('CSV content import side-effects', function () {
     await adminAPIAgent.post('posts/upload/').attach('postsfile', updateCsvPath).expectStatus(202);
 
     await vi.waitFor(() => mockManager.assert.sentEmailCount(2), { timeout: 5000 });
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     // The negative needs a settle window: a wrongly-fired webhook reaches nock a
     // beat after the model event, and asserting too early would pass vacuously
     await new Promise((resolve) => {

@@ -18,7 +18,9 @@ import type * as Framework from '../../utils/e2e-framework';
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
 // boots with, so the mock manager's stubs reach Ghost and its `restore` removes them.
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
-const DomainEvents = require('@tryghost/domain-events');
+const {
+  allSettledIfInitialized,
+}: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
 
@@ -84,7 +86,7 @@ describe('Discounts on a member’s Stripe subscription', function () {
       monthly_price: monthly,
       yearly_price: monthly * 10,
     });
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     await membersAgent
       .post('/api/create-stripe-checkout-session/')
       .body({ tierId: product.id, cadence: 'month', metadata: {} })
@@ -140,7 +142,7 @@ describe('Discounts on a member’s Stripe subscription', function () {
       trial_start: trialEnd ? now : null,
       trial_end: trialEnd ?? null,
     });
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     return { id: z.string().parse(body.members[0].id), email, subscriptionId };
   }
 

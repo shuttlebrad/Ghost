@@ -49,7 +49,6 @@ const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
 const settingsCache = require('../../../core/shared/settings-cache');
 const { getEventBusForTests } = require('../../utils/event-bus');
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const settingsHelpers = require('../../../core/server/services/settings-helpers');
@@ -1098,7 +1097,6 @@ describe('Members API', function () {
     // Create two active subscriptions (simulates re-subscribe before period end)
     await stripeMocker.createSubscription({ customer, price: price1 });
     const subscription2 = await stripeMocker.createSubscription({ customer, price: price2 });
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     // Cancel one subscription — member still has the other active one
@@ -1108,7 +1106,6 @@ describe('Members API', function () {
       cancel_at_period_end: false,
       canceled_at: Date.now() / 1000,
     });
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     // Verify the member has one active and one canceled subscription via the API
@@ -1194,7 +1191,6 @@ describe('Members API', function () {
       customer,
       price: monthlyPrice,
     });
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
     await stripeMocker.updateSubscription({
       id: firstSubscription.id,
@@ -1202,7 +1198,6 @@ describe('Members API', function () {
       cancel_at_period_end: false,
       canceled_at: Date.now() / 1000,
     });
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     // The resolved current subscription is the canceled one (their only sub)
@@ -1227,7 +1222,6 @@ describe('Members API', function () {
     // Re-subscribe — a new active subscription on the same customer
     const yearlyPrice = await stripeMocker.getPriceForTier('default-product', 'year');
     await stripeMocker.createSubscription({ customer, price: yearlyPrice });
-    await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
     // The resolved current subscription must now flip to the new active sub
@@ -4288,7 +4282,6 @@ describe('Members API', function () {
         newsletterCount: 2,
       });
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       assert.equal(
@@ -4309,7 +4302,6 @@ describe('Members API', function () {
         newsletterCount: 2,
       });
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Crossing the admin threshold must flip email verification on.
@@ -4348,7 +4340,6 @@ describe('Members API', function () {
         .expectStatus(201);
       const recoveryMember = recoveryMemberBody.members[0];
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       assert.equal(

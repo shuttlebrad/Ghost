@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Principal } from '../../../core/server/auth/principal';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
+import { getEventBus } from '../../utils/event-bus';
 
 // Required, not imported, so these are the module instances Ghost uses and the stubs reach it
-const domainEvents = require('@tryghost/domain-events');
 const DataGenerator = require('../../utils/fixtures/data-generator');
 const models = require('../../../core/server/models');
 const permissions = require('../../../core/server/auth/permissions');
@@ -62,7 +62,7 @@ describe('Request principal', function () {
   });
 
   it('reaches permissions from a URL token', async function () {
-    sinon.stub(domainEvents, 'dispatch');
+    sinon.stub(getEventBus(), 'emit');
     const key = await models.Integration.getApiKeyBySlug('ghost-scheduler', 'admin');
     const token = getSignedAdminToken({
       publishedAt: new Date().toISOString(),

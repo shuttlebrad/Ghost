@@ -44,7 +44,6 @@ import supertest from 'supertest';
 // @ts-expect-error This module lacks type definitions.
 import { stopGhost } from './e2e-utils';
 import adapterManager from '../../core/server/services/adapter-manager';
-import DomainEvents from '@tryghost/domain-events';
 import * as hostLimits from './host-limits-utils';
 // @ts-expect-error This module lacks type definitions.
 import urlUtils from './url-utils';
@@ -70,7 +69,6 @@ let totalBoots = 0;
  */
 const startGhost = async (options = {}) => {
   await jobsService.shutdown();
-  await DomainEvents.allSettled();
   await eventBusTestHelpers.allSettledIfInitialized();
 
   /**

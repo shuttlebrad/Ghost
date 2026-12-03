@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
-const DomainEvents = require('@tryghost/domain-events');
+const {
+  allSettledIfInitialized,
+}: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 const logging = require('@tryghost/logging');
 const nock = require('nock');
 const sinon = require('sinon');
@@ -218,7 +220,7 @@ describe('Member answers by port', function () {
       const customer = stripeMocker.createCustomer({ email });
       const price = await stripeMocker.getPriceForTier(from.get('slug'), 'month');
       ({ id: subscriptionId } = await stripeMocker.createSubscription({ customer, price }));
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
       assert.equal(await tierNow(), fromTierId);
     });
 

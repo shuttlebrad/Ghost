@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { vi } from 'vitest';
 
 const logging = require('@tryghost/logging');
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../utils/event-bus');
 const {
   agentProvider,
   fixtureManager,
@@ -57,7 +57,7 @@ describe('Newsletter sends under failure', function () {
 
   // Boot skips the resume scan in tests, so run it here
   async function reboot() {
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     adapterManager.clearCache();
     urlServiceUtils.resetRouters();
     settingsService.reset();

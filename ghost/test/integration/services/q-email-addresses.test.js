@@ -1,4 +1,4 @@
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 const Mention = require('../../../core/server/services/mentions/mention');
 const mentionsService = require('../../../core/server/services/mentions').default;
 const assert = require('node:assert/strict');
@@ -40,14 +40,14 @@ async function sendRecommendationNotification() {
 
   // Save to repository
   await mentionsService.service.repository.save(webmention);
-  await DomainEvents.allSettled();
+  await allSettledIfInitialized();
 }
 
 async function sendFreeMemberSignupNotification() {
   const email = ObjectId().toHexString() + '@email.com';
   const membersService = require('../../../core/server/services/members');
   await membersService.api.members.create({ email, name: 'Member Test' });
-  await DomainEvents.allSettled();
+  await allSettledIfInitialized();
 }
 
 async function sendCommentNotification() {

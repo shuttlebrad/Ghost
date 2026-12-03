@@ -9,7 +9,7 @@ import { coverageEnv } from './test/utils/strict-mode';
 //  - pool 'forks' + isolate:false → N child processes, each booting ONE Ghost
 //    against its own per-process database + port (derived in vitest-setup-db.ts
 //    before Ghost's config loads). Within a fork, files run serially sharing that
-//    single Ghost (Ghost's db/knex, @tryghost/domain-events, the jobs service,
+//    single Ghost (Ghost's db/knex, the shared typed event bus, the jobs service,
 //    nconf, the settings cache and the url service are process-wide singletons
 //    reset in place between boots, never duplicated — exactly one Ghost per
 //    process, the constraint mocha ran under). Across forks, files shard in
@@ -45,13 +45,6 @@ const resolveSnapshotPath = (testPath: string, snapExtension: string) =>
 // runtime backend's `--conditions=source` (ghost/nodemon.json).
 const sharedSsrConfig = {
   resolve: { conditions: ['source', 'node'] },
-};
-
-// See test/utils/domain-events-bridge.ts for why this one is aliased.
-const sharedResolveConfig = {
-  alias: {
-    '@tryghost/domain-events': path.resolve(__dirname, 'test/utils/domain-events-bridge.ts'),
-  },
 };
 
 /*
@@ -173,7 +166,6 @@ export default defineConfig({
     projects: [
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e',
@@ -194,7 +186,6 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'integration',
@@ -215,7 +206,6 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'integration-migrations',
@@ -230,7 +220,6 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'legacy',
@@ -259,7 +248,6 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e-api',
@@ -274,7 +262,6 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
-        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e-isolated',

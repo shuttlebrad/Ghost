@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
-const { getEventBus, getEventBusForTests } = require('../../utils/event-bus');
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized, getEventBus } = require('../../utils/event-bus');
 const { EmailBouncedEvent } = require('../../../core/shared/events/email-bounced-event');
 
 const SIGNED_IN_EMAIL = 'session-auth@example.com';
@@ -72,9 +71,7 @@ describe('Members API session authentication', function () {
       error: { message: 'Recipient address rejected', code: 607 },
       timestamp: new Date(),
     });
-    await getEventBusForTests().allSettled();
-    await DomainEvents.allSettled();
-    await getEventBusForTests().allSettled();
+    await allSettledIfInitialized();
   }
 
   async function readMemberAsStaff(email: string) {

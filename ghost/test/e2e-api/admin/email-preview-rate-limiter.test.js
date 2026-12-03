@@ -8,10 +8,10 @@ const {
   resetRateLimits,
 } = require('../../utils/e2e-framework');
 const sinon = require('sinon');
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 
 async function allSettled() {
-  await DomainEvents.allSettled();
+  await allSettledIfInitialized();
 }
 
 describe('Rate limiter', function () {

@@ -22,13 +22,11 @@ const targetHtml = `<head><link rel="webmention" href="${endpointUrl.href}"</hea
 const targetHtml2 = `<head><link rel="webmention" href="${endpointUrl2.href}"</head><body>Some content</body>`;
 let mentionMock;
 let endpointMock;
-const DomainEvents = require('@tryghost/domain-events');
 
 // sendForPost runs from model events that fire on transaction commit and
 // awaits DB work before dispatching. Drain via eventBus.forTests().allSettled().
 async function sendForPostSettled() {
   await getEventBusForTests().allSettled();
-  await DomainEvents.allSettled();
 }
 
 let processedJobs;
@@ -55,7 +53,7 @@ function trackWebmentionSending() {
 
 async function waitForSends(count, { timeoutMs = 5000 } = {}) {
   await vi.waitUntil(() => processedJobs.length >= count, { timeout: timeoutMs });
-  await DomainEvents.allSettled();
+  await getEventBusForTests().allSettled();
 }
 
 const mentionsPost = {

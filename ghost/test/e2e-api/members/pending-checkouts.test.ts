@@ -14,7 +14,9 @@ const db: typeof import('../../../core/server/data/db') = require('../../../core
 const logging = require('@tryghost/logging');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
-const DomainEvents = require('@tryghost/domain-events');
+const {
+  allSettledIfInitialized,
+}: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 const { API_VERSION } = require('../../../core/server/services/stripe/stripe-api');
 
 type Agents = Awaited<ReturnType<typeof agentProvider.getAgentsForMembers>>;
@@ -329,7 +331,7 @@ describe('Pending checkouts', function () {
     });
     return async () => {
       // The welcome emails it started finish first, while this test's mocks still catch them.
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
       await db
         .knex('welcome_email_automation_runs')
         .where({ welcome_email_automation_id: automation.id })

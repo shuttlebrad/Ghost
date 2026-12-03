@@ -1,4 +1,4 @@
-const DomainEvents = require('@tryghost/domain-events');
+const { allSettledIfInitialized } = require('../../utils/event-bus');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
@@ -106,7 +106,7 @@ describe('Posts Bulk API', function () {
         .expectStatus(200)
         .matchBodySnapshot();
 
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       assert.equal(
         response.body.bulk.meta.stats.successful,
@@ -142,7 +142,7 @@ describe('Posts Bulk API', function () {
         .expectStatus(200)
         .matchBodySnapshot();
 
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       assert.equal(
         response.body.bulk.meta.stats.successful,

@@ -3,8 +3,7 @@ const { agentProvider, fixtureManager, configUtils } = require('../../../utils/e
 const assert = require('node:assert/strict');
 const logging = require('@tryghost/logging');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
-const DomainEvents = require('@tryghost/domain-events');
-const { getEventBusForTests } = require('../../../utils/event-bus');
+const { allSettledIfInitialized } = require('../../../utils/event-bus');
 const emailAnalytics = require('../../../../core/server/services/email-analytics');
 
 async function resetFailures(models, emailId) {
@@ -103,7 +102,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -164,7 +163,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -220,7 +219,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -308,9 +307,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -420,9 +417,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -530,9 +525,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -639,9 +632,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -775,9 +766,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -887,9 +876,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -996,9 +983,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -1105,9 +1090,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -1186,9 +1169,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await getEventBusForTests().allSettled();
-      await DomainEvents.allSettled();
-      await getEventBusForTests().allSettled();
+      await allSettledIfInitialized();
 
       // Check if event exists
       const {
@@ -1265,7 +1246,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
       assert.equal(result, 1);
 
       // Since this is all event based we should wait for all dispatched events to be completed.
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       // The member should be unsubscribed from the specific newsletter
       const member = await membersService.api.members.get(
@@ -1343,7 +1324,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       const result = await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
       assert.equal(result, 1);
-      await DomainEvents.allSettled();
+      await allSettledIfInitialized();
 
       const member = await membersService.api.members.get(
         { id: memberId },

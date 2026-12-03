@@ -27,7 +27,6 @@ const serializeWebhook = createWebhookSerializer({
 });
 const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
-const DomainEvents = require('@tryghost/domain-events');
 const {
   anyContentVersion,
   anyContentLength,
@@ -479,7 +478,6 @@ describe('Members API', function () {
       });
 
       // Check that the staff notifications has been sent
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       mockManager.assert.sentEmail({
@@ -562,7 +560,6 @@ describe('Members API', function () {
 
         // Cancelling dispatches a staff-notification domain event; drain it so
         // it does not outlive the test and stall teardown
-        await DomainEvents.allSettled();
         await getEventBusForTests().allSettled();
 
         return captured;
@@ -686,7 +683,6 @@ describe('Members API', function () {
         .expectStatus(200);
 
       unsubscribe();
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       assert.equal(
@@ -819,7 +815,6 @@ describe('Members API', function () {
         .expectStatus(200);
 
       unsubscribe();
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Anchor: the update must have been fully processed — proving the silence
@@ -997,7 +992,6 @@ describe('Members API', function () {
       });
 
       // Check that the staff notifications has been sent
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       mockManager.assert.sentEmail({
@@ -1352,7 +1346,6 @@ describe('Members API', function () {
       // started by the webhook handler without being awaited. Both can therefore still
       // be in flight when the request returns, and nothing decides which of the two is
       // sent first, so wait for each on its own rather than reading them in send order.
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       await mockManager.assert.sentEmailEventually({
@@ -1738,7 +1731,6 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify member state
@@ -1876,7 +1868,6 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify member state - comp tier should be removed
@@ -2009,7 +2000,6 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify the member is now paid
@@ -2045,7 +2035,6 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify the member is now free, not comped
@@ -2178,7 +2167,6 @@ describe('Members API', function () {
           .header('stripe-signature', webhookSignature)
           .expectStatus(200);
 
-        await DomainEvents.allSettled();
         await getEventBusForTests().allSettled();
       }
 
@@ -2428,7 +2416,6 @@ describe('Members API', function () {
         .header('stripe-signature', webhookSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify: member should be paid, comp subscription cancelled
@@ -2566,7 +2553,6 @@ describe('Members API', function () {
         .header('stripe-signature', checkoutSignature)
         .expectStatus(200);
 
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
       // Verify: member should be paid, Ghost-only comp tier removed
@@ -4152,7 +4138,6 @@ describe('Members API', function () {
           .header('content-type', 'application/json')
           .header('stripe-signature', signature)
           .expectStatus(200);
-        await DomainEvents.allSettled();
         await getEventBusForTests().allSettled();
       }
 
@@ -4594,7 +4579,6 @@ describe('Members API', function () {
           stripe.webhooks.generateTestHeaderString({ payload, secret: process.env.WEBHOOK_SECRET }),
         )
         .expectStatus(status);
-      await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
       if (status !== 200) {
         return undefined;

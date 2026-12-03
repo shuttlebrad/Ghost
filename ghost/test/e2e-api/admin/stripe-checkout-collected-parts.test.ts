@@ -4,7 +4,9 @@ import type { CheckoutSessionParams } from '../../../core/server/services/stripe
 
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
-const DomainEvents = require('@tryghost/domain-events');
+const {
+  allSettledIfInitialized,
+}: typeof import('../../utils/event-bus') = require('../../utils/event-bus');
 const models = require('../../../core/server/models');
 const tiersService = require('../../../core/server/services/tiers').default;
 
@@ -201,7 +203,7 @@ describe('Stripe Checkout collected parts', function () {
 
   afterEach(async function () {
     // Adding a tier makes it in Stripe after the response, so let that finish before cleaning up.
-    await DomainEvents.allSettled();
+    await allSettledIfInitialized();
     mockManager.restore();
     await models.Base.knex('stripe_checkout_config').del();
     await models.Base.knex('members_metafield_bindings').del();

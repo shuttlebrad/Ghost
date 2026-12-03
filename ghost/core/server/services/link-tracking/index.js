@@ -38,7 +38,7 @@ class LinkTrackingServiceWrapper {
     // Wire up all the dependencies
     const models = require('../../models');
     const { MemberLinkClickEvent } = require('../../../shared/events');
-    const DomainEvents = require('@tryghost/domain-events');
+    const eventBus = require('../../../shared/event-bus').getInstance();
 
     const LinkClickTrackingService = require('./link-click-tracking-service');
 
@@ -51,7 +51,7 @@ class LinkTrackingServiceWrapper {
       MemberLinkClickEventModel: models.MemberClickEvent,
       Member: models.Member,
       MemberLinkClickEvent: MemberLinkClickEvent,
-      DomainEvents,
+      eventBus,
     });
 
     const service = new LinkClickTrackingService({

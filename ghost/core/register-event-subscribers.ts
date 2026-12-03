@@ -84,6 +84,10 @@ import {
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
 import {
+  MemberLinkClickEvent,
+  type MemberLinkClickEventPayload,
+} from './shared/events/member-link-click-event';
+import {
   MemberPageViewEvent,
   type MemberPageViewEventPayload,
 } from './shared/events/member-page-view-event';
@@ -175,7 +179,9 @@ export interface GiftEventHandlers {
 
 export interface LastSeenAtUpdaterEventHandlers {
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
+  handleMemberLinkClick(event: MemberLinkClickEventPayload): Promise<void>;
   handleMemberPageView(event: MemberPageViewEventPayload): Promise<void>;
+  shouldUpdateForClickTracking(): boolean;
 }
 
 export interface MembersApiEventHandlers {
@@ -444,6 +450,11 @@ export function registerInInitServices({
     });
   }
 
+  if (lastSeenAtUpdater.shouldUpdateForClickTracking()) {
+    eventBus.register(MemberLinkClickEvent, {
+      afterCommit: [(event) => lastSeenAtUpdater.handleMemberLinkClick(event)],
+    });
+  }
   eventBus.register(MemberPageViewEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberPageView(event)],
   });

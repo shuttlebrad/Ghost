@@ -3,10 +3,13 @@ const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const createKnex = require('knex');
 const configUtils = require('../../../../utils/config-utils');
-const sentry = require('../../../../../core/shared/sentry');
 
 const LinkClickRepository = require('../../../../../core/server/services/link-tracking/link-click-repository');
 const LinkClick = require('../../../../../core/server/services/link-tracking/click-event');
+const { MemberLinkClickEvent } = require('../../../../../core/shared/events');
+const { EventBus } = require('#support/events');
+const { afterCommit } = require('../../../../../core/server/lib/after-commit');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 const linkClicks = [
   new LinkClick({
@@ -23,17 +26,14 @@ describe('LinkClickRepository class', function () {
   let linkClickRepository;
   let memberStub;
   let memberLinkClickEventModelStub;
-  let memberLinkClickEventStub;
-  let domainEventsStub;
+  let eventBusStub;
   let member;
-  let event;
 
   beforeEach(function () {
     member = {
       id: 'member-id',
       get: sinon.stub().returns('last-seen-at'),
     };
-    event = {};
 
     memberStub = {
       findOne: sinon.stub().resolves(member),
@@ -43,19 +43,15 @@ describe('LinkClickRepository class', function () {
       add: sinon.stub().resolves({ id: ObjectID().toHexString() }),
     };
 
-    memberLinkClickEventStub = {
-      create: sinon.stub().returns(event),
-    };
-
-    domainEventsStub = {
-      dispatch: sinon.stub(),
+    eventBusStub = {
+      emit: sinon.stub(),
     };
 
     linkClickRepository = new LinkClickRepository({
       MemberLinkClickEventModel: memberLinkClickEventModelStub,
       Member: memberStub,
-      MemberLinkClickEvent: memberLinkClickEventStub,
-      DomainEvents: domainEventsStub,
+      MemberLinkClickEvent,
+      eventBus: eventBusStub,
     });
   });
 
@@ -73,19 +69,27 @@ describe('LinkClickRepository class', function () {
 
       sinon.assert.calledOnce(memberStub.findOne);
       sinon.assert.calledOnce(memberLinkClickEventModelStub.add);
-      sinon.assert.calledOnce(memberLinkClickEventStub.create);
-      sinon.assert.calledOnce(domainEventsStub.dispatch);
+      sinon.assert.calledOnceWithExactly(
+        eventBusStub.emit,
+        MemberLinkClickEvent,
+        {
+          memberId: 'member-id',
+          memberLastSeenAt: 'last-seen-at',
+          linkId: linkClicks[0].link_id.toHexString(),
+          timestamp: sinon.match.date,
+        },
+        undefined,
+      );
     });
 
     it('should not save a link click event when member is not found', async function () {
       memberStub.findOne.resolves(null);
       await linkClickRepository.save(linkClicks[0]);
       sinon.assert.notCalled(memberLinkClickEventModelStub.add);
-      sinon.assert.notCalled(memberLinkClickEventStub.create);
-      sinon.assert.notCalled(domainEventsStub.dispatch);
+      sinon.assert.notCalled(eventBusStub.emit);
     });
 
-    it('should preserve the click timestamp when dispatching the member link click event', async function () {
+    it('should preserve the click timestamp when emitting the member link click event', async function () {
       const timestamp = new Date('2026-07-29T12:34:56.000Z');
       const linkClick = new LinkClick({
         link_id: linkClicks[0].link_id,
@@ -95,7 +99,7 @@ describe('LinkClickRepository class', function () {
 
       await linkClickRepository.save(linkClick);
 
-      assert.equal(memberLinkClickEventStub.create.firstCall.args[1], timestamp);
+      assert.equal(eventBusStub.emit.firstCall.args[1].timestamp, timestamp);
     });
 
     it('should use the supplied transaction and return the member ID', async function () {
@@ -117,6 +121,15 @@ describe('LinkClickRepository class', function () {
           redirect_id: linkClicks[0].link_id.toHexString(),
           member_id: 'member-id',
         },
+        { transacting },
+      );
+      sinon.assert.calledOnceWithExactly(
+        eventBusStub.emit,
+        MemberLinkClickEvent,
+        sinon.match({
+          memberId: 'member-id',
+          linkId: linkClicks[0].link_id.toHexString(),
+        }),
         { transacting },
       );
     });
@@ -162,8 +175,8 @@ describe('LinkClickRepository class', function () {
         const repository = new LinkClickRepository({
           MemberLinkClickEventModel: memberLinkClickEventModelStub,
           Member,
-          MemberLinkClickEvent: memberLinkClickEventStub,
-          DomainEvents: domainEventsStub,
+          MemberLinkClickEvent,
+          eventBus: eventBusStub,
         });
 
         await database.transaction(async (transacting) => {
@@ -174,61 +187,130 @@ describe('LinkClickRepository class', function () {
       }
     });
 
-    it('should dispatch a member click event after its transaction commits', async function () {
+    it('should deliver a member click event after its transaction commits', async function () {
+      const logger = createLoggingFake();
+      const eventBus = new EventBus({
+        logger,
+        afterCommit,
+        testHelpers: true,
+      });
+      eventBus.forTests().setThrowOnValidationError(true);
+      const handler = sinon.stub();
+      eventBus.register(MemberLinkClickEvent, { afterCommit: [handler] });
+
+      const repository = new LinkClickRepository({
+        MemberLinkClickEventModel: memberLinkClickEventModelStub,
+        Member: memberStub,
+        MemberLinkClickEvent,
+        eventBus,
+      });
+
       const execution = Promise.withResolvers();
       const transacting = { executionPromise: execution.promise };
 
-      await linkClickRepository.save(linkClicks[0], { transacting });
+      await repository.save(linkClicks[0], { transacting });
 
-      sinon.assert.notCalled(domainEventsStub.dispatch);
+      sinon.assert.notCalled(handler);
 
       execution.resolve();
-      await execution.promise;
+      await eventBus.forTests().allSettled();
 
-      sinon.assert.calledOnceWithExactly(domainEventsStub.dispatch, event);
+      sinon.assert.calledOnceWithExactly(handler, {
+        memberId: 'member-id',
+        memberLastSeenAt: 'last-seen-at',
+        linkId: linkClicks[0].link_id.toHexString(),
+        timestamp: sinon.match.date,
+      });
+      sinon.assert.notCalled(logger.error);
     });
 
-    it('should report dispatch failures after its transaction commits', async function () {
-      const error = new Error('dispatch failed');
+    it('should catch and log handler failures after its transaction commits', async function () {
+      const error = new Error('handler failed');
+      const logger = createLoggingFake();
+      const eventBus = new EventBus({
+        logger,
+        afterCommit,
+        testHelpers: true,
+      });
+      eventBus.forTests().setThrowOnValidationError(true);
+      eventBus.register(MemberLinkClickEvent, {
+        afterCommit: [
+          () => {
+            throw error;
+          },
+        ],
+      });
+
+      const repository = new LinkClickRepository({
+        MemberLinkClickEventModel: memberLinkClickEventModelStub,
+        Member: memberStub,
+        MemberLinkClickEvent,
+        eventBus,
+      });
+
       const execution = Promise.withResolvers();
       const transacting = { executionPromise: execution.promise };
-      const captureException = sinon.stub(sentry, 'captureException');
-      domainEventsStub.dispatch.throws(error);
 
-      await linkClickRepository.save(linkClicks[0], { transacting });
+      await repository.save(linkClicks[0], { transacting });
       execution.resolve();
-      await execution.promise;
+      await eventBus.forTests().allSettled();
 
-      sinon.assert.calledOnceWithExactly(captureException, error);
+      sinon.assert.calledOnceWithExactly(
+        logger.error,
+        'Unhandled error in event handler for event "member.link_clicked"',
+        error,
+      );
     });
 
-    it('should not dispatch a member click event when its transaction rolls back', async function () {
+    it('should not deliver a member click event and should log when its transaction rolls back', async function () {
       const error = new Error('transaction rolled back');
+      const logger = createLoggingFake();
+      const eventBus = new EventBus({
+        logger,
+        afterCommit,
+        testHelpers: true,
+      });
+      eventBus.forTests().setThrowOnValidationError(true);
+      const handler = sinon.stub();
+      eventBus.register(MemberLinkClickEvent, { afterCommit: [handler] });
+
+      const repository = new LinkClickRepository({
+        MemberLinkClickEventModel: memberLinkClickEventModelStub,
+        Member: memberStub,
+        MemberLinkClickEvent,
+        eventBus,
+      });
+
       const execution = Promise.withResolvers();
       const transacting = { executionPromise: execution.promise };
 
-      await linkClickRepository.save(linkClicks[0], { transacting });
+      await repository.save(linkClicks[0], { transacting });
       execution.reject(error);
       await assert.rejects(execution.promise, (thrown) => thrown === error);
+      await eventBus.forTests().allSettled();
 
-      sinon.assert.notCalled(domainEventsStub.dispatch);
+      sinon.assert.notCalled(handler);
+      sinon.assert.calledOnceWithExactly(
+        logger.error,
+        'Skipped event "member.link_clicked" after transaction failure',
+        error,
+      );
     });
 
-    it('should propagate dispatch failures without a transaction', async function () {
-      const error = new Error('dispatch failed');
-      domainEventsStub.dispatch.throws(error);
+    it('should propagate emit failures without a transaction', async function () {
+      const error = new Error('emit failed');
+      eventBusStub.emit.throws(error);
 
       await assert.rejects(linkClickRepository.save(linkClicks[0]), (thrown) => thrown === error);
     });
 
-    it('should not dispatch when saving the click fails', async function () {
+    it('should not emit when saving the click fails', async function () {
       const error = new Error('insert failed');
 
       memberLinkClickEventModelStub.add.rejects(error);
 
       await assert.rejects(linkClickRepository.save(linkClicks[0]), (thrown) => thrown === error);
-      sinon.assert.notCalled(memberLinkClickEventStub.create);
-      sinon.assert.notCalled(domainEventsStub.dispatch);
+      sinon.assert.notCalled(eventBusStub.emit);
     });
 
     it('should always call findOne when cacheMemberUuidLinkClick is false', async function () {

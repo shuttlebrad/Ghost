@@ -712,11 +712,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/members-events/last-seen-at-updater.js",
-    "to": "ghost/core/shared/events/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/members-events/last-seen-at-updater.js",
     "to": "moment-timezone"
   },
   {

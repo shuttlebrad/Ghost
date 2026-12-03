@@ -149,14 +149,25 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      if (updater.shouldUpdateForClickTracking()) {
+        testBus.register(MemberLinkClickEvent, {
+          afterCommit: [(event) => updater.handleMemberLinkClick(event)],
+        });
+      }
       sinon.stub(updater, 'updateLastSeenAt');
-      DomainEvents.dispatch(
-        MemberLinkClickEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
-      );
+      testBus.emit(MemberLinkClickEvent, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        linkId: 'link-1',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
       assert(updater.updateLastSeenAt.calledOnceWithExactly('1', previousLastSeen, now.toDate()));
     });
 
@@ -181,14 +192,26 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      if (updater.shouldUpdateForClickTracking()) {
+        testBus.register(MemberLinkClickEvent, {
+          afterCommit: [(event) => updater.handleMemberLinkClick(event)],
+        });
+      }
       sinon.stub(updater, 'updateLastSeenAt').throws('Error');
-      DomainEvents.dispatch(
-        MemberLinkClickEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
-      );
+      testBus.emit(MemberLinkClickEvent, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        linkId: 'link-1',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
+      sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastSeenAt');
     });
 
@@ -404,14 +427,25 @@ describe('LastSeenAtUpdater', function () {
           eventBus,
           MemberEditedEvent,
         });
-        updater.subscribe(DomainEvents);
+        const testBus = new EventBus({
+          logger: createLoggingFake(),
+          afterCommit: (_tx, fn) => fn(),
+          testHelpers: true,
+        });
+        testBus.forTests().setThrowOnValidationError(true);
+        if (updater.shouldUpdateForClickTracking()) {
+          testBus.register(MemberLinkClickEvent, {
+            afterCommit: [(event) => updater.handleMemberLinkClick(event)],
+          });
+        }
         sinon.stub(updater, 'updateLastSeenAt');
-        DomainEvents.dispatch(
-          MemberLinkClickEvent.create(
-            { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-            now.toDate(),
-          ),
-        );
+        testBus.emit(MemberLinkClickEvent, {
+          memberId: '1',
+          memberLastSeenAt: previousLastSeen,
+          linkId: 'link-1',
+          timestamp: now.toDate(),
+        });
+        await testBus.forTests().allSettled();
         assert(
           updater.updateLastSeenAt.notCalled,
           'The LastSeenAtUpdater should not attempt a member update when disabled',
@@ -449,14 +483,25 @@ describe('LastSeenAtUpdater', function () {
           eventBus,
           MemberEditedEvent,
         });
-        updater.subscribe(DomainEvents);
+        const testBus = new EventBus({
+          logger: createLoggingFake(),
+          afterCommit: (_tx, fn) => fn(),
+          testHelpers: true,
+        });
+        testBus.forTests().setThrowOnValidationError(true);
+        if (updater.shouldUpdateForClickTracking()) {
+          testBus.register(MemberLinkClickEvent, {
+            afterCommit: [(event) => updater.handleMemberLinkClick(event)],
+          });
+        }
         sinon.stub(updater, 'updateLastSeenAt');
-        DomainEvents.dispatch(
-          MemberLinkClickEvent.create(
-            { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-            now.toDate(),
-          ),
-        );
+        testBus.emit(MemberLinkClickEvent, {
+          memberId: '1',
+          memberLastSeenAt: previousLastSeen,
+          linkId: 'link-1',
+          timestamp: now.toDate(),
+        });
+        await testBus.forTests().allSettled();
         assert(
           updater.updateLastSeenAt.calledOnce,
           'The LastSeenAtUpdater should attempt a member update when not disabled',

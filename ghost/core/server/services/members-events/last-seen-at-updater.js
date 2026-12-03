@@ -1,4 +1,3 @@
-const { MemberLinkClickEvent } = require('../../../shared/events');
 const moment = require('moment-timezone');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const { EmailOpenedEvent } = require('../email-service/events/email-opened-event');
@@ -47,26 +46,6 @@ class LastSeenAtUpdater {
    * @param {any} domainEvents The DomainEvents service
    */
   subscribe(domainEvents) {
-    // Only disable if explicitly set to false in config
-    const shouldUpdateForClickTracking =
-      !this._config || this._config.get('backgroundJobs:clickTrackingLastSeenAtUpdater') !== false;
-    if (shouldUpdateForClickTracking) {
-      domainEvents.subscribe(MemberLinkClickEvent, async (event) => {
-        try {
-          await this.cachedUpdateLastSeenAt(
-            event.data.memberId,
-            event.data.memberLastSeenAt,
-            event.timestamp,
-          );
-        } catch (err) {
-          logging.error(
-            `Error in LastSeenAtUpdater.MemberLinkClickEvent listener for member ${event.data.memberId}`,
-          );
-          logging.error(err);
-        }
-      });
-    }
-
     domainEvents.subscribe(EmailOpenedEvent, async (event) => {
       try {
         await this.updateLastSeenAtWithoutKnownLastSeen(event.memberId, event.timestamp);
@@ -77,6 +56,32 @@ class LastSeenAtUpdater {
         logging.error(err);
       }
     });
+  }
+
+  /**
+   * Whether `member.link_clicked` events should update `last_seen_at`.
+   * Only disabled if explicitly set to false in config.
+   * @returns {boolean}
+   */
+  shouldUpdateForClickTracking() {
+    return (
+      !this._config || this._config.get('backgroundJobs:clickTrackingLastSeenAtUpdater') !== false
+    );
+  }
+
+  /**
+   * Handles `member.link_clicked` events by updating `last_seen_at`.
+   * @param {import('../../../shared/events/member-link-click-event').MemberLinkClickEventPayload} event
+   */
+  async handleMemberLinkClick(event) {
+    try {
+      await this.cachedUpdateLastSeenAt(event.memberId, event.memberLastSeenAt, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.MemberLinkClickEvent listener for member ${event.memberId}`,
+      );
+      logging.error(err);
+    }
   }
 
   /**

@@ -6,10 +6,29 @@ const models = require('../../../../../core/server/models');
 const linkRedirection = require('../../../../../core/server/services/link-redirection').default;
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const LinkClickTrackingService = require('../../../../../core/server/services/link-tracking/link-click-tracking-service');
+const { MemberLinkClickEvent } = require('../../../../../core/shared/events');
+const eventBusPath = require.resolve('../../../../../core/shared/event-bus');
 
 describe('LinkTrackingServiceWrapper', function () {
+  let savedEventBusModule: NodeModule | undefined;
+  let emit: sinon.SinonSpy;
+
+  beforeEach(function () {
+    savedEventBusModule = require.cache[eventBusPath];
+    delete require.cache[eventBusPath];
+    const eventBus = require(eventBusPath).init({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx: unknown, fn: () => unknown) => fn(),
+    });
+    emit = sinon.spy(eventBus, 'emit');
+  });
+
   afterEach(function () {
     sinon.restore();
+    delete require.cache[eventBusPath];
+    if (savedEventBusModule) {
+      require.cache[eventBusPath] = savedEventBusModule;
+    }
   });
 
   function stubLinkRedirection() {
@@ -119,6 +138,17 @@ describe('LinkTrackingServiceWrapper', function () {
         automationRunStepId: 'run-step-id',
         memberId: 'member-id',
         clickedAt,
+      },
+      { transacting },
+    );
+    sinon.assert.calledOnceWithExactly(
+      emit,
+      MemberLinkClickEvent,
+      {
+        memberId: 'member-id',
+        memberLastSeenAt: null,
+        linkId: linkId.toHexString(),
+        timestamp: clickedAt,
       },
       { transacting },
     );

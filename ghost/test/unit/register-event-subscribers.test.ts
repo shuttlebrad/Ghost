@@ -121,6 +121,10 @@ import {
   type SubscriptionCancelledEventPayload,
 } from '../../core/shared/events/subscription-cancelled-event';
 import {
+  MemberLinkClickEvent,
+  type MemberLinkClickEventPayload,
+} from '../../core/shared/events/member-link-click-event';
+import {
   MemberPageViewEvent,
   type MemberPageViewEventPayload,
 } from '../../core/shared/events/member-page-view-event';
@@ -194,7 +198,9 @@ function createInitServicesDeps<
     },
     lastSeenAtUpdater: {
       handleMemberComment: sinon.stub().resolves(),
+      handleMemberLinkClick: sinon.stub().resolves(),
       handleMemberPageView: sinon.stub().resolves(),
+      shouldUpdateForClickTracking: sinon.stub().returns(true),
     },
     membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
     recordSegmentChanges: sinon.stub().resolves(),
@@ -1319,6 +1325,60 @@ describe('register-event-subscribers', function () {
     );
     assert.equal(deps.linkClickTracking.handleRedirect.firstCall.args[0].url, url);
     assert.equal(deps.linkClickTracking.handleRedirect.firstCall.args[0].link, link);
+  });
+
+  it('registers MemberLinkClickEvent when click tracking last_seen_at updates are enabled', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: MemberLinkClickEventPayload = {
+      memberId: 'member-1',
+      memberLastSeenAt: null,
+      linkId: 'link-1',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(MemberLinkClickEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.lastSeenAtUpdater.handleMemberLinkClick,
+      sinon.match.same(payload),
+    );
+  });
+
+  it('skips MemberLinkClickEvent registration when click tracking last_seen_at updates are disabled', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const lastSeenAtUpdater = {
+      handleMemberComment: sinon.stub().resolves(),
+      handleMemberLinkClick: sinon.stub().resolves(),
+      handleMemberPageView: sinon.stub().resolves(),
+      shouldUpdateForClickTracking: sinon.stub().returns(false),
+    };
+
+    registerInInitServices({
+      eventBus,
+      ...createInitServicesDeps({ lastSeenAtUpdater }),
+    });
+
+    eventBus.emit(MemberLinkClickEvent, {
+      memberId: 'member-1',
+      memberLastSeenAt: null,
+      linkId: 'link-1',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.notCalled(lastSeenAtUpdater.handleMemberLinkClick);
   });
 
   it(

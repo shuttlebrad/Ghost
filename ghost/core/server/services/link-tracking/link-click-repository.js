@@ -14,21 +14,21 @@ module.exports = class LinkClickRepository {
   /** @type {object} */
   #Member;
 
-  /** @type {object} */
-  #DomainEvents;
+  /** @type {import('#support/events').EventBus} */
+  #eventBus;
 
   /**
    * @param {object} deps
    * @param {object} deps.MemberLinkClickEventModel Bookshelf Model
    * @param {object} deps.Member Bookshelf Model
-   * @param {object} deps.MemberLinkClickEvent Event
-   * @param {object} deps.DomainEvents
+   * @param {typeof import('../../../shared/events/member-link-click-event').MemberLinkClickEvent} deps.MemberLinkClickEvent Event
+   * @param {import('#support/events').EventBus} deps.eventBus
    */
   constructor(deps) {
     this.#MemberLinkClickEventModel = deps.MemberLinkClickEventModel;
     this.#Member = deps.Member;
     this.#MemberLinkClickEvent = deps.MemberLinkClickEvent;
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
 
     // Memoize the findOne function
     this.memoizedFindOne = _.memoize(async (uuid, options) => {
@@ -98,29 +98,16 @@ module.exports = class LinkClickRepository {
     linkClick.event_id = ObjectID.createFromHexString(model.id);
     const timestamp = linkClick.timestamp ?? new Date();
 
-    const event = this.#MemberLinkClickEvent.create(
+    this.#eventBus.emit(
+      this.#MemberLinkClickEvent,
       {
         memberId: member.id,
         memberLastSeenAt: member.get('last_seen_at'),
         linkId: linkClick.link_id.toHexString(),
+        timestamp,
       },
-      timestamp,
+      options.transacting ? { transacting: options.transacting } : undefined,
     );
-
-    if (options.transacting) {
-      options.transacting.executionPromise.then(
-        () => {
-          try {
-            this.#DomainEvents.dispatch(event);
-          } catch (error) {
-            sentry.captureException(error);
-          }
-        },
-        () => undefined,
-      );
-    } else {
-      this.#DomainEvents.dispatch(event);
-    }
 
     return member.id;
   }

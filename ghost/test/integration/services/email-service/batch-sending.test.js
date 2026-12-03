@@ -7,7 +7,6 @@ const assert = require('node:assert/strict');
 const _ = require('lodash');
 const configUtils = require('../../../utils/config-utils');
 const { settingsCache } = require('../../../../core/server/services/settings-helpers');
-const DomainEvents = require('@tryghost/domain-events');
 const { getEventBusForTests } = require('../../../utils/event-bus');
 const emailService = require('../../../../core/server/services/email-service');
 const { mockSetting, stripeMocker } = require('../../../utils/e2e-framework-mock-manager');
@@ -883,7 +882,6 @@ describe('Batch sending tests', function () {
 
         // Wait for the link clicks to be processed
         await getEventBusForTests().allSettled();
-        await DomainEvents.allSettled();
 
         const clickEvent = await linkClickRepository.getAll({
           member_id: member.id,

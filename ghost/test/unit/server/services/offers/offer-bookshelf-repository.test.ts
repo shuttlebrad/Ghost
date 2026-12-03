@@ -3,7 +3,6 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import { EventBus } from '#support/events';
 
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const sentry = require('../../../../../core/shared/sentry');
 const { afterCommit } = require('../../../../../core/server/lib/after-commit');
@@ -12,7 +11,9 @@ const Offer = require('../../../../../core/server/services/offers/domain/models/
 const {
   OfferCreatedEvent,
 } = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
-const OfferCodeChangeEvent = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
+const {
+  OfferCodeChangeEvent,
+} = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
 const OfferCode = require('../../../../../core/server/services/offers/domain/models/offer-code');
 
 const TIER_ID = '0000000000000000000000b1';
@@ -61,12 +62,10 @@ function fakeOfferRedemptionModel() {
 }
 
 describe('OfferBookshelfRepository', function () {
-  let dispatch: sinon.SinonStub;
   let busLogger: { error: sinon.SinonStub; warn: sinon.SinonStub };
   let eventBus: EventBus;
 
   beforeEach(function () {
-    dispatch = sinon.stub(DomainEvents, 'dispatch');
     busLogger = {
       error: sinon.stub(),
       warn: sinon.stub(),
@@ -111,16 +110,23 @@ describe('OfferBookshelfRepository', function () {
       assert.equal(data.active, true);
       assert.equal(received.length, 1);
       assert.equal(received[0].offer, offer);
-      sinon.assert.notCalled(dispatch);
     });
 
-    it('edits an existing offer by id and dispatches each pending event', async function () {
+    it('edits an existing offer by id and emits each pending event', async function () {
       const OfferModel = fakeOfferModel();
       const repository = new OfferBookshelfRepository(
         OfferModel,
         fakeOfferRedemptionModel(),
         eventBus,
       );
+      const received: Array<{
+        offerId: string;
+        previousCode?: { value: string } | null;
+        currentCode: { value: string };
+      }> = [];
+      eventBus.forTests().subscribe(OfferCodeChangeEvent, (payload) => {
+        received.push(payload);
+      });
       const offer = await Offer.create(
         {
           id: OFFER_ID,
@@ -141,14 +147,17 @@ describe('OfferBookshelfRepository', function () {
       await offer.updateCode(OfferCode.create('summer'), uniqueChecker);
 
       await repository.save(offer, {});
+      await eventBus.forTests().allSettled();
 
       sinon.assert.notCalled(OfferModel.add);
       sinon.assert.calledOnce(OfferModel.edit);
       const [data, editOptions] = OfferModel.edit.firstCall.args;
       assert.equal(data.code, 'summer');
       assert.equal(editOptions.id, OFFER_ID);
-      sinon.assert.calledOnce(dispatch);
-      assert.ok(dispatch.firstCall.args[0] instanceof OfferCodeChangeEvent);
+      assert.equal(received.length, 1);
+      assert.equal(received[0].offerId, OFFER_ID);
+      assert.equal(received[0].previousCode?.value, 'spring');
+      assert.equal(received[0].currentCode.value, 'summer');
     });
 
     it('emits events only once the supplied transaction completes', async function () {

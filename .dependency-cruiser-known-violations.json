@@ -807,11 +807,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
-    "to": "packages/domain-events/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
     "to": "@tryghost/logging"
   },
   {
@@ -823,11 +818,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
     "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/offers/offers-module.js",
-    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",

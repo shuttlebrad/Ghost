@@ -11,6 +11,10 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  OfferCodeChangeEvent,
+  type OfferCodeChangeEventPayload,
+} from './server/services/offers/domain/events/offer-code-change-event';
+import {
   OfferCreatedEvent,
   type OfferCreatedEventPayload,
 } from './server/services/offers/domain/events/offer-created-event';
@@ -173,6 +177,7 @@ export interface MembersApiEventHandlers {
 }
 
 export interface OffersEventHandlers {
+  handleOfferCodeChange(event: OfferCodeChangeEventPayload): void;
   handleOfferCreated(event: OfferCreatedEventPayload): void;
 }
 
@@ -323,6 +328,9 @@ export function registerInInitServicesForFrontend({
   linkRedirectRepository,
   offersModule,
 }: RegisterInInitServicesForFrontendDependencies): void {
+  eventBus.register(OfferCodeChangeEvent, {
+    afterCommit: [(event) => offersModule.handleOfferCodeChange(event)],
+  });
   eventBus.register(OfferCreatedEvent, {
     afterCommit: [(event) => offersModule.handleOfferCreated(event)],
   });

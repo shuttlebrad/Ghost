@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { setImmediate } from 'node:timers/promises';
 import express from 'express';
 import request from 'supertest';
 import sinon from 'sinon';
 import configUtils from '../../../../utils/config-utils';
 
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const sentry = require('../../../../../core/shared/sentry');
@@ -15,7 +12,9 @@ const OffersAPI = require('../../../../../core/server/services/offers/applicatio
 const {
   OfferCreatedEvent,
 } = require('../../../../../core/server/services/offers/domain/events/offer-created-event');
-const OfferCodeChangeEvent = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
+const {
+  OfferCodeChangeEvent,
+} = require('../../../../../core/server/services/offers/domain/events/offer-code-change-event');
 
 const rootPath = require.resolve('../../../../../core/server/services/offers');
 const servicePath = require.resolve('../../../../../core/server/services/offers/service');
@@ -77,10 +76,7 @@ function fakeOfferRedemptionModel() {
 describe('Offers service root', function () {
   const sandbox = sinon.createSandbox();
   const cached = new Map<string, NodeJS.Module | undefined>();
-  // Stands in for the process-wide event bus so listeners from these cases do not outlive them.
-  let bus: EventEmitter;
   let typedBus: ReturnType<typeof import('../../../../../core/shared/event-bus').init>;
-  let subscribe: sinon.SinonStub;
   let OfferModel: ReturnType<typeof fakeOfferModel>;
 
   function forget(path: string) {
@@ -113,13 +109,6 @@ describe('Offers service root', function () {
       afterCommit,
       testHelpers: true,
     });
-    bus = new EventEmitter();
-    subscribe = sandbox.stub(DomainEvents, 'subscribe').callsFake((Event, handler) => {
-      bus.on((Event as { name: string }).name, handler as (event: unknown) => void);
-    });
-    sandbox.stub(DomainEvents, 'dispatch').callsFake((event) => {
-      bus.emit((event as object).constructor.name, event);
-    });
     OfferModel = fakeOfferModel([activeRow, archivedRow, brokenRow]);
     sandbox.stub(models, 'Offer').value(OfferModel);
     sandbox.stub(models, 'OfferRedemption').value(fakeOfferRedemptionModel());
@@ -139,15 +128,15 @@ describe('Offers service root', function () {
     cached.clear();
   });
 
-  it('exposes init, a null API and a middleware getter that throws before init', function () {
+  it('exposes init, a null API, a null offersModule, and a middleware getter that throws before init', function () {
     const offers = loadRoot();
 
     assert.equal(typeof offers.init, 'function');
     assert.equal(offers.api, null);
+    assert.equal(offers.offersModule, null);
     // There is no redirect manager to read until init builds one.
     assert.throws(() => offers.middleware, TypeError);
     sinon.assert.notCalled(OfferModel.findAll);
-    sinon.assert.notCalled(subscribe);
   });
 
   it('publishes the API before the initial offers load and serves redirects once it settles', async function () {
@@ -162,7 +151,7 @@ describe('Offers service root', function () {
     const initializing = offers.init();
 
     assert.ok(offers.api instanceof OffersAPI);
-    sinon.assert.calledOnce(subscribe);
+    assert.ok(offers.offersModule);
     const app = siteFor(offers.middleware);
     await request(app).get('/active-code').expect(404);
 
@@ -235,6 +224,9 @@ describe('Offers service root', function () {
     typedBus
       .forTests()
       .subscribe(OfferCreatedEvent, (event) => offers.offersModule.handleOfferCreated(event));
+    typedBus
+      .forTests()
+      .subscribe(OfferCodeChangeEvent, (event) => offers.offersModule.handleOfferCodeChange(event));
     const app = siteFor(offers.middleware);
 
     const created = await offers.api.createOffer({
@@ -260,13 +252,12 @@ describe('Offers service root', function () {
       .expect(302)
       .expect('Location', `/#/portal/offers/${created.id}`);
 
-    DomainEvents.dispatch(
-      OfferCodeChangeEvent.create({
-        offerId: created.id,
-        previousCode: { value: 'spring' },
-        currentCode: { value: 'summer' },
-      }),
-    );
+    typedBus.emit(OfferCodeChangeEvent, {
+      offerId: created.id,
+      previousCode: { value: 'spring' },
+      currentCode: { value: 'summer' },
+    });
+    await typedBus.forTests().allSettled();
 
     await request(app).get('/spring').expect(404);
     await request(app)
@@ -274,13 +265,12 @@ describe('Offers service root', function () {
       .expect(302)
       .expect('Location', `/#/portal/offers/${created.id}`);
 
-    DomainEvents.dispatch(
-      OfferCodeChangeEvent.create({
-        offerId: ACTIVE_ID,
-        previousCode: null,
-        currentCode: { value: 'extra-code' },
-      }),
-    );
+    typedBus.emit(OfferCodeChangeEvent, {
+      offerId: ACTIVE_ID,
+      previousCode: null,
+      currentCode: { value: 'extra-code' },
+    });
+    await typedBus.forTests().allSettled();
 
     await request(app).get('/active-code').expect(302);
     await request(app)
@@ -289,7 +279,7 @@ describe('Offers service root', function () {
       .expect('Location', `/#/portal/offers/${ACTIVE_ID}`);
   });
 
-  it('rejects when the initial load fails, leaving the API published and its listeners subscribed', async function () {
+  it('rejects when the initial load fails, leaving the API published', async function () {
     const failure = new Error('offers load failed');
     OfferModel.findAll.rejects(failure);
     const offers = loadRoot();
@@ -297,7 +287,6 @@ describe('Offers service root', function () {
     await assert.rejects(offers.init(), (error) => error === failure);
 
     assert.ok(offers.api instanceof OffersAPI);
-    sinon.assert.calledOnce(subscribe);
     await request(siteFor(offers.middleware)).get('/active-code').expect(404);
   });
 
@@ -310,32 +299,25 @@ describe('Offers service root', function () {
 
     await offers.init();
 
-    // Incidental today: each init builds a new graph and subscribes its legacy listener alongside the old one.
-    // Boot runs init once per process; the e2e lane reboots in one process and accumulates them.
     assert.notEqual(offers.api, firstApi);
     assert.notEqual(offers.offersModule, firstOffersModule);
     assert.notEqual(offers.middleware, firstMiddleware);
     sinon.assert.calledTwice(OfferModel.findAll);
-    assert.equal(subscribe.callCount, 2);
-    assert.deepEqual(
-      subscribe.getCalls().map((call) => call.args[0]),
-      [OfferCodeChangeEvent, OfferCodeChangeEvent],
-    );
 
-    // A middleware captured before the second init still follows legacy OfferCodeChangeEvent.
-    DomainEvents.dispatch(
-      OfferCodeChangeEvent.create({
-        offerId: 'later-id',
-        previousCode: null,
-        currentCode: { value: 'later' },
-      }),
-    );
+    // Boot clears typed bus subscribers on re-init so only the current module stays registered;
+    // registering both here exercises that each module owns its own redirect router.
+    firstOffersModule.handleOfferCreated({ offer: { id: 'first-id', code: { value: 'first' } } });
+    offers.offersModule.handleOfferCreated({ offer: { id: 'later-id', code: { value: 'later' } } });
 
-    for (const middleware of [firstMiddleware, offers.middleware]) {
-      await request(siteFor(middleware))
-        .get('/later')
-        .expect(302)
-        .expect('Location', '/#/portal/offers/later-id');
-    }
+    await request(siteFor(firstMiddleware))
+      .get('/first')
+      .expect(302)
+      .expect('Location', '/#/portal/offers/first-id');
+    await request(siteFor(firstMiddleware)).get('/later').expect(404);
+    await request(siteFor(offers.middleware))
+      .get('/later')
+      .expect(302)
+      .expect('Location', '/#/portal/offers/later-id');
+    await request(siteFor(offers.middleware)).get('/first').expect(404);
   });
 });

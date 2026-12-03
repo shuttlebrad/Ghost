@@ -13,6 +13,10 @@ import {
   type RegisterInInitServicesDependencies,
 } from '../../core/register-event-subscribers';
 import {
+  OfferCodeChangeEvent,
+  type OfferCodeChangeEventPayload,
+} from '../../core/server/services/offers/domain/events/offer-code-change-event';
+import {
   OfferCreatedEvent,
   type OfferCreatedEventPayload,
 } from '../../core/server/services/offers/domain/events/offer-created-event';
@@ -717,6 +721,7 @@ describe('register-event-subscribers', function () {
       testHelpers: true,
     });
     const offersModule = {
+      handleOfferCodeChange: sinon.stub(),
       handleOfferCreated: sinon.stub(),
     };
     const deps = createInitServicesDeps();
@@ -1140,7 +1145,10 @@ describe('register-event-subscribers', function () {
     registerInInitServicesForFrontend({
       eventBus,
       linkRedirectRepository,
-      offersModule: { handleOfferCreated: sinon.stub() },
+      offersModule: {
+        handleOfferCodeChange: sinon.stub(),
+        handleOfferCreated: sinon.stub(),
+      },
     });
     registerInInitExpressApps({ eventBus, sitemap });
     registerInInitServices({
@@ -1215,6 +1223,37 @@ describe('register-event-subscribers', function () {
     sinon.assert.notCalled(slack.handlePostEvent);
   });
 
+  it('registers OfferCodeChangeEvent in initServicesForFrontend and forwards the original payload to offersModule', async function () {
+    const eventBus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const offersModule = {
+      handleOfferCodeChange: sinon.stub(),
+      handleOfferCreated: sinon.stub(),
+    };
+
+    registerInInitServicesForFrontend({
+      eventBus,
+      linkRedirectRepository: { handleSiteChanged: sinon.stub() },
+      offersModule,
+    });
+
+    const payload: OfferCodeChangeEventPayload = {
+      offerId: 'offer-1',
+      previousCode: { value: 'spring' },
+      currentCode: { value: 'summer' },
+    };
+    eventBus.emit(OfferCodeChangeEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      offersModule.handleOfferCodeChange,
+      sinon.match.same(payload),
+    );
+  });
+
   it(
     'accounts for every defined typed event in registration or the explicit no-subscriber list',
     { timeout: 15000 },
@@ -1251,6 +1290,7 @@ describe('register-event-subscribers', function () {
       };
       const activitypub = { configureActivityPub: sinon.stub() };
       const offersModule = {
+        handleOfferCodeChange: sinon.stub(),
         handleOfferCreated: sinon.stub(),
       };
       const deps = createInitServicesDeps();

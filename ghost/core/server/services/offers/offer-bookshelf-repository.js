@@ -1,6 +1,5 @@
 const { flowRight } = require('lodash');
 const { mapKeyValues, mapQuery } = require('@tryghost/mongo-utils');
-const DomainEvents = require('@tryghost/domain-events');
 const Offer = require('./domain/models/offer');
 const sentry = require('../../../shared/sentry');
 const logger = require('@tryghost/logging');
@@ -294,25 +293,9 @@ class OfferBookshelfRepository {
     }
 
     for (const pending of offer.events) {
-      if ('event' in pending && 'payload' in pending) {
-        this.eventBus.emit(pending.event, pending.payload, {
-          transacting: options?.transacting,
-        });
-      } else if (options?.transacting) {
-        // Only dispatch the event after the transaction has finished
-        // Because else the offer won't be committed to the database yet
-        options.transacting.executionPromise.then(
-          () => {
-            DomainEvents.dispatch(pending);
-          },
-          () => {
-            // Rolled back: the offer was never stored, so there is nothing to announce.
-            // The transaction's caller already receives the error.
-          },
-        );
-      } else {
-        DomainEvents.dispatch(pending);
-      }
+      this.eventBus.emit(pending.event, pending.payload, {
+        transacting: options?.transacting,
+      });
     }
   }
 }

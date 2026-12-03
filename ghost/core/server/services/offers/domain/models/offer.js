@@ -13,7 +13,7 @@ const OfferCurrency = require('./offer-currency');
 const OfferStatus = require('./offer-status');
 const OfferRedemptionType = require('./offer-redemption-type');
 const { OfferCreatedEvent } = require('../events/offer-created-event');
-const OfferCodeChangeEvent = require('../events/offer-code-change-event');
+const { OfferCodeChangeEvent } = require('../events/offer-code-change-event');
 const OfferCreatedAt = require('./offer-created-at');
 const StripeCoupon = require('./stripe-coupon');
 
@@ -226,13 +226,14 @@ class Offer {
       });
     }
 
-    this.events.push(
-      OfferCodeChangeEvent.create({
+    this.events.push({
+      event: OfferCodeChangeEvent,
+      payload: {
         offerId: this.id,
         previousCode: this.props.code,
         currentCode: code,
-      }),
-    );
+      },
+    });
 
     this.changed.code = this.props.code;
     this.props.code = code;

@@ -68,12 +68,6 @@ domainEvents:
     imports: 1
   server/services/milestones/slack-notifications/slack-notifications-service.js:
     subscribe: 1
-  server/services/offers/offer-bookshelf-repository.js:
-    imports: 1
-    dispatch: 2
-  server/services/offers/offers-module.js:
-    imports: 1
-    subscribe: 1
   server/services/recommendations/index.ts:
     imports: 1
     subscribe: 1
@@ -114,6 +108,8 @@ opaqueFields:
   server/models/events/settings-events.ts:
     opaque: 2
   server/models/events/tag-events.ts:
+    opaque: 2
+  server/services/offers/domain/events/offer-code-change-event.ts:
     opaque: 2
   server/services/offers/domain/events/offer-created-event.ts:
     opaque: 1

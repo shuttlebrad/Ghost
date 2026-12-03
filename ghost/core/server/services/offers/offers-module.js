@@ -1,10 +1,9 @@
 // @TODO: Reduce file length and remove the line above
 
-const DomainEvents = require('@tryghost/domain-events');
-const OfferCodeChangeEvent = require('./domain/events/offer-code-change-event');
 const Offer = require('./domain/models/offer');
 const OffersAPI = require('./application/offers-api');
 
+/** @import { OfferCodeChangeEventPayload } from './domain/events/offer-code-change-event' */
 /** @import { OfferCreatedEventPayload } from './domain/events/offer-created-event' */
 
 class OffersModule {
@@ -23,17 +22,6 @@ class OffersModule {
    * @returns {Promise<void>}
    */
   async init() {
-    DomainEvents.subscribe(OfferCodeChangeEvent, (event) => {
-      if (event.data.previousCode) {
-        this.redirectManager.removeRedirect(`/${event.data.previousCode.value}`);
-      }
-      this.redirectManager.addRedirect(
-        `/${event.data.currentCode.value}`,
-        `/#/portal/offers/${event.data.offerId}`,
-        { permanent: false },
-      );
-    });
-
     const offers = await this.repository.getAll();
 
     for (const offer of offers) {
@@ -41,6 +29,20 @@ class OffersModule {
         permanent: false,
       });
     }
+  }
+
+  /**
+   * @param {OfferCodeChangeEventPayload} event
+   */
+  handleOfferCodeChange(event) {
+    if (event.previousCode) {
+      this.redirectManager.removeRedirect(`/${event.previousCode.value}`);
+    }
+    this.redirectManager.addRedirect(
+      `/${event.currentCode.value}`,
+      `/#/portal/offers/${event.offerId}`,
+      { permanent: false },
+    );
   }
 
   /**
@@ -65,10 +67,6 @@ class OffersModule {
     const offersAPI = new OffersAPI(deps.repository);
     return new OffersModule(offersAPI, deps.redirectManager, deps.repository);
   }
-
-  static events = {
-    OfferCodeChangeEvent,
-  };
 
   static Offer = Offer;
 

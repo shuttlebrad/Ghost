@@ -1112,10 +1112,6 @@ describe('Importer', function () {
     });
 
     it('can import default_locale and active_timezone', function () {
-      // Prevent events from being fired to avoid side-effects
-      const EventRegistry = require('../../../core/server/lib/common/events');
-      sinon.stub(EventRegistry, 'emit').callsFake(() => {});
-
       const exportData = exportedBodyV2().db[0];
 
       exportData.data.settings[0] = testUtils.DataGenerator.forKnex.createSetting({
@@ -1146,10 +1142,6 @@ describe('Importer', function () {
     });
 
     it('can import lang', function () {
-      // Prevent events from being fired to avoid side-effects
-      const EventRegistry = require('../../../core/server/lib/common/events');
-      sinon.stub(EventRegistry, 'emit').callsFake(() => {});
-
       const exportData = exportedBodyV2().db[0];
 
       exportData.data.settings[0] = testUtils.DataGenerator.forKnex.createSetting({

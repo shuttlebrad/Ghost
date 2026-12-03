@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const { assertExists } = require('../../../../utils/assertions');
 const sinon = require('sinon');
 const express = require('../../../../../core/shared/express')._express;
-const events = require('../../../../../core/server/lib/common/events');
 const controllers = require('../../../../../core/frontend/services/routing/controllers');
 const CollectionRouter = require('../../../../../core/frontend/services/routing/collection-router');
 const RESOURCE_CONFIG = { QUERY: { post: { controller: 'postsPublic', resource: 'posts' } } };
@@ -16,8 +15,6 @@ describe('services/routing/CollectionRouter', function () {
   let mountRouterSpy;
 
   beforeEach(function () {
-    sinon.stub(events, 'emit');
-    sinon.stub(events, 'on');
     routerCreatedSpy = sinon.spy();
 
     mountRouteSpy = sinon.spy(CollectionRouter.prototype, 'mountRoute');

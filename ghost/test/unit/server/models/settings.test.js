@@ -10,14 +10,12 @@ const {
 } = require('../../../../core/server/models/events/settings-events');
 const config = require('../../../../core/shared/config');
 const { knex } = require('../../../../core/server/data/db');
-const events = require('../../../../core/server/lib/common/events');
 const { getEventBusForTests, initTestEventBus } = require('../../../utils/event-bus');
 const errors = require('@tryghost/errors');
 
 describe('Unit: models/settings', function () {
   describe('events', function () {
     let tracker;
-    let eventSpy;
     let unsubscribe;
 
     beforeEach(function () {
@@ -25,7 +23,6 @@ describe('Unit: models/settings', function () {
       mockDb.mock(knex);
       tracker = mockDb.getTracker();
       tracker.install();
-      eventSpy = sinon.spy(events, 'emit');
     });
 
     afterEach(function () {
@@ -38,7 +35,7 @@ describe('Unit: models/settings', function () {
       sinon.restore();
     });
 
-    it('emits SettingsAddedEvent without emitting per-key legacy events', function () {
+    it('emits SettingsAddedEvent', function () {
       const received = [];
       unsubscribe = getEventBusForTests().subscribe(SettingsAddedEvent, (payload) => {
         received.push(payload);
@@ -70,12 +67,10 @@ describe('Unit: models/settings', function () {
         assert.equal(received[0].model.get('key'), 'description');
         assert.equal(received[0].model.get('value'), 'added value');
         assert.ok(received[0].options);
-        assert.equal(eventSpy.calledWith('settings.added'), false);
-        assert.equal(eventSpy.calledWith('settings.description.added'), false);
       });
     });
 
-    it('emits SettingsEditedEvent without emitting per-key legacy events', function () {
+    it('emits SettingsEditedEvent', function () {
       const received = [];
       unsubscribe = getEventBusForTests().subscribe(SettingsEditedEvent, (payload) => {
         received.push(payload);
@@ -104,12 +99,10 @@ describe('Unit: models/settings', function () {
         assert.equal(received[0].model.get('key'), 'description');
         assert.equal(received[0].model.get('value'), 'edited value');
         assert.ok(received[0].options);
-        assert.equal(eventSpy.calledWith('settings.edited'), false);
-        assert.equal(eventSpy.calledWith('settings.description.edited'), false);
       });
     });
 
-    it('emits SettingsDeletedEvent using _previousAttributes.key without emitting per-key legacy events', function () {
+    it('emits SettingsDeletedEvent using _previousAttributes.key', function () {
       const received = [];
       unsubscribe = getEventBusForTests().subscribe(SettingsDeletedEvent, (payload) => {
         received.push(payload);
@@ -133,8 +126,6 @@ describe('Unit: models/settings', function () {
         assert.equal(received.length, 1);
         assert.equal(received[0].key, 'description');
         assert.ok(received[0].options);
-        assert.equal(eventSpy.calledWith('settings.deleted'), false);
-        assert.equal(eventSpy.calledWith('settings.description.deleted'), false);
       });
     });
   });

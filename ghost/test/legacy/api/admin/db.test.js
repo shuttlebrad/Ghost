@@ -7,13 +7,11 @@ const crypto = require('crypto');
 const supertest = require('supertest');
 const sinon = require('sinon');
 const config = require('../../../../core/shared/config');
-const events = require('../../../../core/server/lib/common/events');
 const testUtils = require('../../../utils');
 const localUtils = require('./utils');
 const models = require('../../../../core/server/models');
 
 let request;
-let eventsTriggered;
 
 const TABLE_ALLOWLIST_LENGTH = 26;
 const LEGACY_HARDCODED_USER_ID = '1';
@@ -23,18 +21,6 @@ describe('DB API', function () {
     await localUtils.startGhost();
     request = supertest.agent(config.get('url'));
     await localUtils.doAuth(request);
-  });
-
-  beforeEach(function () {
-    eventsTriggered = {};
-
-    sinon.stub(events, 'emit').callsFake((eventName, eventObj) => {
-      if (!eventsTriggered[eventName]) {
-        eventsTriggered[eventName] = [];
-      }
-
-      eventsTriggered[eventName].push(eventObj);
-    });
   });
 
   afterEach(function () {

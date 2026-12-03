@@ -18,7 +18,6 @@ const ObjectID = require('bson-objectid').default;
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
-const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const settingsCache = require('../../../../../core/shared/settings-cache');
@@ -76,7 +75,6 @@ describe('Mentions service root', function () {
     useNullAsDefault: true,
   });
   let savedModules: (NodeJS.Module | undefined)[];
-  let eventsOnSpy: sinon.SinonSpy;
   let root: ReturnType<typeof loadRoot>;
   let backend: InstanceType<typeof InMemoryJobsBackend>;
   let dispatch: sinon.SinonStub;
@@ -114,7 +112,6 @@ describe('Mentions service root', function () {
     for (const modulePath of [rootPath, jobsServicePath]) {
       delete require.cache[modulePath];
     }
-    eventsOnSpy = sandbox.spy(events, 'on');
     busLogger = createLoggingFake();
     sandbox.stub(logging);
     backend = new InMemoryJobsBackend();
@@ -205,9 +202,8 @@ describe('Mentions service root', function () {
     await bus.forTests().allSettled();
   }
 
-  it('publishes nothing and does not subscribe to legacy events before init', function () {
+  it('publishes nothing before init', function () {
     assert.throws(() => root.service, /Mentions used before init\(\)/);
-    sinon.assert.notCalled(eventsOnSpy);
   });
 
   it('publishes the api, repository, controller, metadata and sending service once init resolves', async function () {
@@ -221,7 +217,6 @@ describe('Mentions service root', function () {
     assert.ok(root.service.controller instanceof MentionController);
     assert.ok(root.service.metadata instanceof WebmentionMetadata);
     assert.ok(root.service.sendingService instanceof MentionSendingService);
-    sinon.assert.notCalled(eventsOnSpy);
   });
 
   it('routes all six typed post and page lifecycle events to sendForPost via handlePostEvent', async function () {
@@ -266,7 +261,6 @@ describe('Mentions service root', function () {
     assert.equal(root.service.sendingService, sendingService);
     assert.equal(root.service.controller, controller);
     assert.equal(root.service.metadata, metadata);
-    sinon.assert.notCalled(eventsOnSpy);
   });
 
   it('resolves browse resources through the Post model', async function () {
@@ -402,7 +396,6 @@ describe('Mentions service root', function () {
       );
 
       assert.throws(() => root.service, IncorrectUsageError);
-      sinon.assert.notCalled(eventsOnSpy);
 
       await require(OEMBED_PATH).default.init();
       await root.init();
@@ -422,13 +415,11 @@ describe('Mentions service root', function () {
     await assert.rejects(root.init(), TypeError);
 
     assert.throws(() => root.service, /Mentions used before init\(\)/);
-    sinon.assert.notCalled(eventsOnSpy);
 
     getSiteUrl.returns('https://publication.example/');
     await root.init();
 
     assert.ok(root.service.sendingService instanceof MentionSendingService);
-    sinon.assert.notCalled(eventsOnSpy);
   });
 
   function fakeMentionModel({ resource_id }: { resource_id: string | null }) {

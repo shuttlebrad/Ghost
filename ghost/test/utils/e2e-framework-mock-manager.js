@@ -25,7 +25,6 @@ const MailgunClient = require('../../core/server/lib/mailgun/mailgun-client');
 const mailService = require('../../core/server/lib/mail/index');
 const originalMailServiceSendMail = mailService.GhostMailer.prototype.sendMail;
 const labs = require('../../core/shared/labs');
-const events = require('../../core/server/lib/common/events');
 const eventBus = require('../../core/shared/event-bus');
 const settingsCache = require('../../core/shared/settings-cache');
 const { limitService } = require('../../core/server/services/limits');
@@ -402,17 +401,16 @@ const sentEmailCount = (expectedCount) => {
  */
 
 const mockEvents = () => {
-  mocks.events = sinon.stub(events, 'emit');
   if (eventBus.isInitialized()) {
     mocks.eventBus = sinon.stub(eventBus.getInstance(), 'emit');
   }
 };
 
 const emittedEvent = (name) => {
-  if (mocks.eventBus?.getCalls().some((call) => call.args[0]?.name === name)) {
-    return;
-  }
-  sinon.assert.calledWith(mocks.events, name);
+  assert.ok(
+    mocks.eventBus?.getCalls().some((call) => call.args[0]?.name === name),
+    `Expected event "${name}" to be emitted`,
+  );
 };
 
 /**

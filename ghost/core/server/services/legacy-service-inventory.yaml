@@ -147,7 +147,7 @@ services:
           - core/server/services/activitypub/activity-pub-service-wrapper.js
           - core/server/services/activitypub/activity-pub-service.ts
           - core/server/data/schema/fixtures/fixtures.json
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/boot.js
           - core/server/ghost-server.ts
         tests:
@@ -164,7 +164,7 @@ services:
         sources:
           - core/server/services/activitypub/activity-pub-service.ts
           - core/server/services/activitypub/activity-pub-service-wrapper.js
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/boot.js
         tests:
           - test/unit/server/services/activitypub/activity-pub-service.test.ts
@@ -5707,7 +5707,7 @@ services:
           - core/server/adapters/scheduling/error-capture.ts
           - core/server/adapters/scheduling/scheduling-default.ts
           - core/support/adapter-manager/adapter-manager.ts
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/boot.js
           - core/server/ghost-server.ts
         tests:
@@ -7038,7 +7038,7 @@ services:
         sources:
           - core/server/services/settings-helpers/settings-helpers.js
           - core/shared/settings-cache/cache-manager.js
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/server/services/settings/settings-service.js
         tests:
           - test/unit/server/services/settings-helpers/settings-helpers.test.js
@@ -9313,7 +9313,7 @@ services:
           - core/register-event-subscribers.ts
           - core/server/services/webhooks/webhook-trigger.js
           - core/server/services/webhooks/serialize.js
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/server/models/base/plugins/events.js
           - core/server/models/base/bookshelf.js
         tests:
@@ -9363,7 +9363,7 @@ services:
           - core/server/services/webhooks/index.js
           - core/register-event-subscribers.ts
           - core/server/services/webhooks/webhook-trigger.js
-          - core/server/lib/common/events.js
+          - core/shared/event-bus.ts
           - core/server/lib/request-external.js
           - core/server/models/base/plugins/events.js
           - core/server/data/schema/schema.ts

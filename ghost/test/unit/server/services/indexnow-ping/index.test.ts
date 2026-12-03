@@ -12,7 +12,6 @@ import type { IndexNowPingServiceDeps } from '../../../../../core/server/service
 const {
   IndexNowPingService,
 } = require('../../../../../core/server/services/indexnow-ping/indexnow-ping-service');
-const events = require('../../../../../core/server/lib/common/events');
 const config: IndexNowPingServiceDeps['config'] = require('../../../../../core/shared/config');
 const settingsCache: IndexNowPingServiceDeps['settingsCache'] = require('../../../../../core/shared/settings-cache');
 const urlService: IndexNowPingServiceDeps['urlService'] = require('../../../../../core/server/services/url');
@@ -100,18 +99,15 @@ describe('IndexNow service root', function () {
     }
   });
 
-  it('exposes the service only at init, leaves legacy events untouched, and delivers each typed event once', async function () {
-    const legacySubscribe = sandbox.spy(events, 'on');
+  it('exposes the service only at init and delivers each typed event once', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
     assert.throws(() => root!.service, IncorrectUsageError);
-    sinon.assert.notCalled(legacySubscribe);
 
     await root.init();
     const service = root.service;
     assert.ok(service);
     await root.init();
     assert.equal(root.service, service);
-    sinon.assert.notCalled(legacySubscribe);
 
     const bus = registerIndexNowOnBus(service);
     const ping = sandbox.stub(service, 'ping').resolves();

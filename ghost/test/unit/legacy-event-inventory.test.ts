@@ -32,20 +32,6 @@ const domainEventsEntrySchema = nonEmptyEntry(
   }),
 );
 
-const commonEventsEntrySchema = nonEmptyEntry(
-  z.object({
-    imports: positiveCount.optional(),
-    typeImports: positiveCount.optional(),
-    emit: positiveCount.optional(),
-    on: positiveCount.optional(),
-    once: positiveCount.optional(),
-    addListener: positiveCount.optional(),
-    removeListener: positiveCount.optional(),
-    off: positiveCount.optional(),
-    hasRegisteredListener: positiveCount.optional(),
-  }),
-);
-
 const routingEventsEntrySchema = nonEmptyEntry(
   z.object({
     imports: positiveCount.optional(),
@@ -75,7 +61,6 @@ const opaqueFieldEntrySchema = z
 const inventorySchema = z
   .object({
     domainEvents: z.record(filePathKey, domainEventsEntrySchema).optional(),
-    commonEvents: z.record(filePathKey, commonEventsEntrySchema).optional(),
     routingEvents: z.record(filePathKey, routingEventsEntrySchema).optional(),
     eventBusAccessors: z.record(filePathKey, eventBusAccessorEntrySchema),
     opaqueFields: z.record(filePathKey, opaqueFieldEntrySchema),
@@ -98,7 +83,7 @@ describe('legacy event inventory', function () {
   const scanned = scanGhostCore(coreRoot);
 
   it('validates schema, non-empty legacy bus sections, sorted paths, and existing files', function () {
-    const legacySections = ['domainEvents', 'commonEvents', 'routingEvents'] as const;
+    const legacySections = ['domainEvents', 'routingEvents'] as const;
     for (const sectionName of legacySections) {
       const section = inventory[sectionName];
       if (section !== undefined) {
@@ -111,7 +96,6 @@ describe('legacy event inventory', function () {
 
     const allSections = [
       ['domainEvents', inventory.domainEvents],
-      ['commonEvents', inventory.commonEvents],
       ['routingEvents', inventory.routingEvents],
       ['eventBusAccessors', inventory.eventBusAccessors],
       ['opaqueFields', inventory.opaqueFields],
@@ -138,14 +122,6 @@ describe('legacy event inventory', function () {
       scanned.domainEvents,
       inventory.domainEvents ?? {},
       'Update ghost/core/legacy-event-inventory.yaml only when removing ported DomainEvents sites; do not add new legacy sites',
-    );
-  });
-
-  it('matches every common/events site in ghost/core', function () {
-    assert.deepEqual(
-      scanned.commonEvents,
-      inventory.commonEvents ?? {},
-      'Update ghost/core/legacy-event-inventory.yaml only when removing ported common/events sites; do not add new legacy sites',
     );
   });
 
@@ -290,19 +266,19 @@ describe('legacy event inventory scanner', function () {
       'server/services/example/service.ts',
       `
       // DomainEvents.dispatch(Fake.create());
-      // events.on('fake', () => {});
-      const s = "events.emit('fake'); DomainEvents.subscribe(X, fn);";
+      // routingEvents.on('fake', () => {});
+      const s = "routingEvents.emit('fake'); DomainEvents.subscribe(X, fn);";
       join.on('a.id', 'b.id');
       res.on('finish', () => {});
       jobsService.dispatch(new Job());
-      const events = require('../../lib/common/events');
-      function register(eventEmitter = events) {
-        eventEmitter.removeListener('post.published', fn).on('post.published', fn);
+      const { routingEvents } = require('../../../frontend/services/routing/events');
+      function register(emitter = routingEvents) {
+        emitter.removeListener('RouteRegistered', fn).on('RouteRegistered', fn);
       }
       `,
     );
     assert.deepEqual(result.domainEvents, {});
-    assert.deepEqual(result.commonEvents, {
+    assert.deepEqual(result.routingEvents, {
       'server/services/example/service.ts': {
         imports: 1,
         on: 1,

@@ -4,7 +4,6 @@ import sinon from 'sinon';
 const logging = require('@tryghost/logging');
 const i18nLib = require('@tryghost/i18n').default;
 const settingsCache = require('../../../../../core/shared/settings-cache');
-const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
@@ -120,13 +119,8 @@ describe('Member welcome emails root', function () {
   });
 
   async function initRoot() {
-    const on = sinon.stub(events, 'on');
     sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
-    try {
-      await root.init();
-    } finally {
-      on.restore();
-    }
+    await root.init();
   }
 
   describe('initialization', function () {
@@ -139,23 +133,18 @@ describe('Member welcome emails root', function () {
       });
     });
 
-    it('rejects init while link tracking is not ready and leaves no locale listener behind', async function () {
-      const on = sinon.stub(events, 'on');
-
+    it('rejects init while link tracking is not ready', async function () {
       await assert.rejects(root.init(), /Link tracking must be initialized/);
 
-      sinon.assert.notCalled(on);
       assert.throws(() => root.service, { errorType: 'IncorrectUsageError' });
     });
 
-    it('builds the service for the configured locale without subscribing to legacy events', async function () {
+    it('builds the service for the configured locale', async function () {
       settings.locale = 'fr';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
-      const on = sinon.stub(events, 'on');
 
       await root.init();
 
-      sinon.assert.notCalled(on);
       assert.ok(root.service instanceof MemberWelcomeEmailService);
     });
 

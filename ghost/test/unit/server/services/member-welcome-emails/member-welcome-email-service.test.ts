@@ -4,7 +4,6 @@ import sinon from 'sinon';
 const logging = require('@tryghost/logging');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
-const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
@@ -126,13 +125,8 @@ describe('MemberWelcomeEmailService', function () {
   });
 
   async function initRoot() {
-    const on = sinon.stub(events, 'on');
     sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
-    try {
-      await root.init();
-    } finally {
-      on.restore();
-    }
+    await root.init();
   }
 
   it('has no welcome content to send until loadMemberWelcomeEmails runs', async function () {

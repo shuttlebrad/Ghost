@@ -16,9 +16,7 @@ const RouterController = require('./controllers/router-controller');
 const MemberController = require('./controllers/member-controller');
 const WellKnownController = require('./controllers/well-known-controller');
 
-const { EmailSuppressedEvent } = require('../../email-suppression-list/email-suppression-list');
 const MagicLink = require('../../../lib/magic-link/magic-link');
-const DomainEvents = require('@tryghost/domain-events');
 const automationsApi = require('../../automations/automations-api');
 
 // The geolocation stored on a member: country and region of the IP they signed up from
@@ -510,16 +508,21 @@ module.exports = function MembersAPI({
     });
   };
 
-  DomainEvents.subscribe(EmailSuppressedEvent, async function (event) {
-    const member = await memberRepository.get({ email: event.data.emailAddress });
+  /**
+   * Handles `email.suppressed` events by disabling email for the matching member.
+   * @param {import('../../../../shared/events/email-suppressed-event').EmailSuppressedEventPayload} event
+   */
+  async function handleEmailSuppressed(event) {
+    const member = await memberRepository.get({ email: event.emailAddress });
     if (!member) {
       return;
     }
     await memberRepository.update({ email_disabled: true }, { id: member.id });
-  });
+  }
 
   return {
     middleware,
+    handleEmailSuppressed,
     getMemberDataFromMagicLinkToken,
     getMemberIdentityToken,
     getMemberEntitlementToken,

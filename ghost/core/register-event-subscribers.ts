@@ -6,6 +6,10 @@ import {
   SegmentEditedEvent,
 } from './server/services/segments/events';
 import {
+  EmailSuppressedEvent,
+  type EmailSuppressedEventPayload,
+} from './shared/events/email-suppressed-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
@@ -14,9 +18,14 @@ export interface LastSeenAtUpdaterEventHandlers {
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
 }
 
+export interface MembersApiEventHandlers {
+  handleEmailSuppressed(event: EmailSuppressedEventPayload): Promise<void>;
+}
+
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
+  membersApi: MembersApiEventHandlers;
   recordSegmentChanges: OnSegmentUpdated;
 }
 
@@ -26,15 +35,20 @@ export interface RegisterInInitServicesDependencies {
  * `boot.js` calls this at the end of `initServices`, after every service's `init()`
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
- * before this call. This does not affect `member.commented` or `segment.*`; each
- * migration slice must check its events for emits during boot and either state the
- * exception or move the registration call.
+ * before this call. This does not affect `email.suppressed`, `member.commented`, or
+ * `segment.*`; each migration slice must check its events for emits during boot and
+ * either state the exception or move the registration call.
  */
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
+  membersApi,
   recordSegmentChanges,
 }: RegisterInInitServicesDependencies): void {
+  eventBus.register(EmailSuppressedEvent, {
+    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
+  });
+
   eventBus.register(MemberCommentEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
   });

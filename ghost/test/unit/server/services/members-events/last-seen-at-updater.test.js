@@ -290,6 +290,7 @@ describe('LastSeenAtUpdater', function () {
       registerInInitServices({
         eventBus,
         lastSeenAtUpdater: updater,
+        membersApi: { handleEmailSuppressed: sinon.stub() },
         recordSegmentChanges: sinon.stub(),
       });
       sinon.stub(updater, 'updateLastCommentedAt');
@@ -331,6 +332,7 @@ describe('LastSeenAtUpdater', function () {
       registerInInitServices({
         eventBus,
         lastSeenAtUpdater: updater,
+        membersApi: { handleEmailSuppressed: sinon.stub() },
         recordSegmentChanges: sinon.stub(),
       });
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');

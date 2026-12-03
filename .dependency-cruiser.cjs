@@ -79,6 +79,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
   '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
   '^#support/events$|^framework/support/(src|build)/events/index\\.(ts|js)$', // Support's typed event bus primitives: defineEvent, opaque and EventBus.
+  '^ghost/core/shared/events/(?!index\\.(?:js|ts)$)[^/]+\\.ts$', // Typed event definitions (pure schemas; no application instances).
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.

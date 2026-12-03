@@ -13,6 +13,10 @@ import {
 } from '../../core/server/services/segments/events';
 import { SegmentId, SegmentSlug } from '../../core/server/services/segments/models';
 import {
+  EmailSuppressedEvent,
+  type EmailSuppressedEventPayload,
+} from '../../core/shared/events/email-suppressed-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -39,10 +43,14 @@ describe('register-event-subscribers', function () {
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
     };
+    const membersApi = {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    };
 
     registerInInitServices({
       eventBus,
       lastSeenAtUpdater,
+      membersApi,
       recordSegmentChanges: sinon.stub().resolves(),
     });
 
@@ -61,6 +69,38 @@ describe('register-event-subscribers', function () {
     );
   });
 
+  it('registers EmailSuppressedEvent and forwards the original payload to membersApi', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const lastSeenAtUpdater = {
+      handleMemberComment: sinon.stub().resolves(),
+    };
+    const membersApi = {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    };
+
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater,
+      membersApi,
+      recordSegmentChanges: sinon.stub().resolves(),
+    });
+
+    const payload: EmailSuppressedEventPayload = {
+      emailAddress: 'member@example.com',
+      emailId: 'email-1',
+      reason: 'bounce',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(EmailSuppressedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(membersApi.handleEmailSuppressed, sinon.match.same(payload));
+  });
+
   it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {
     const eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: () => {}, warn: () => {} },
@@ -70,9 +110,12 @@ describe('register-event-subscribers', function () {
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
     };
+    const membersApi = {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    };
     const recordSegmentChanges = sinon.stub().resolves();
 
-    registerInInitServices({ eventBus, lastSeenAtUpdater, recordSegmentChanges });
+    registerInInitServices({ eventBus, lastSeenAtUpdater, membersApi, recordSegmentChanges });
 
     const baseSegment = {
       id: SegmentId.parse('segment-1'),
@@ -144,9 +187,12 @@ describe('register-event-subscribers', function () {
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
     };
+    const membersApi = {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    };
     const recordSegmentChanges = sinon.stub().rejects(failure);
 
-    registerInInitServices({ eventBus, lastSeenAtUpdater, recordSegmentChanges });
+    registerInInitServices({ eventBus, lastSeenAtUpdater, membersApi, recordSegmentChanges });
 
     const afterCommitSpy = sinon.stub();
     eventBus.register(SegmentAddedEvent, { afterCommit: [afterCommitSpy] });
@@ -178,6 +224,7 @@ describe('register-event-subscribers', function () {
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
     assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
+    assert.ok(definedNames.includes('email.suppressed'));
     assert.ok(definedNames.includes('member.commented'));
     assert.ok(definedNames.includes('segment.added'));
     assert.ok(definedNames.includes('segment.edited'));
@@ -191,6 +238,9 @@ describe('register-event-subscribers', function () {
     const lastSeenAtUpdater = {
       handleMemberComment: sinon.stub().resolves(),
     };
+    const membersApi = {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    };
 
     // Call every boot registration phase here as slices add them (e.g.
     // registerInInitCore / registerInInitBackgroundServices), or the
@@ -198,6 +248,7 @@ describe('register-event-subscribers', function () {
     registerInInitServices({
       eventBus,
       lastSeenAtUpdater,
+      membersApi,
       recordSegmentChanges: sinon.stub().resolves(),
     });
 

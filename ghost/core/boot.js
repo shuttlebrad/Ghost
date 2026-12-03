@@ -473,7 +473,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     webhooks.listen(),
     comments.init(),
     linkTracking.init(),
-    emailSuppressionList.init(),
+    emailSuppressionList.init({ eventBus }),
     mediaInliner.init(),
     contentImport.init(),
     donationService.init(),
@@ -504,10 +504,12 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { ActionLog } = require('./server/lib/action-log/action-log');
   const { recordSegmentChanges } = require('./server/lib/action-log/segments');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  assert(members.api, 'Members service should be initialized');
   const recordSegmentHistory = recordSegmentChanges(new ActionLog());
   registerInInitServices({
     eventBus,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+    membersApi: members.api,
     recordSegmentChanges: recordSegmentHistory,
   });
   debug('End: Register event subscribers');

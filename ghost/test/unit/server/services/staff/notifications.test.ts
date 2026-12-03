@@ -3,7 +3,6 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import * as configUtils from '../../../../utils/config-utils';
 
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
@@ -14,7 +13,6 @@ const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
 const STAFF_PATH = require.resolve('../../../../../core/server/services/staff');
 
-type Handler = (event: unknown) => Promise<void>;
 type Recipient = { email: string; slug: string };
 type Emails = {
   mailer: unknown;
@@ -65,7 +63,6 @@ function row(json: unknown) {
 
 describe('Staff notifications', function () {
   const sandbox = sinon.createSandbox();
-  let subscribe: sinon.SinonStub;
   let send: sinon.SinonStub;
   let warn: sinon.SinonStub;
   let error: sinon.SinonStub;
@@ -89,7 +86,6 @@ describe('Staff notifications', function () {
 
   beforeEach(async function () {
     configUtils.set('mail', { transport: 'direct' });
-    subscribe = sandbox.stub(DomainEvents, 'subscribe');
     send = sandbox.stub(mail.GhostMailer.prototype, 'send').resolves({});
     warn = sandbox.stub(logging, 'warn');
     error = sandbox.stub(logging, 'error');
@@ -138,12 +134,6 @@ describe('Staff notifications', function () {
     sandbox.restore();
     await configUtils.restore();
   });
-
-  function handlerFor(Event: unknown): Handler {
-    const call = subscribe.getCalls().find((candidate) => candidate.args[0] === Event);
-    assert.ok(call, `no handler subscribed for ${String(Event)}`);
-    return call.args[1];
-  }
 
   // Holds the first delivery open and reports when it has started.
   function holdFirstSend() {

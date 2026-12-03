@@ -9,10 +9,8 @@ class StaffService {
     settingsHelpers,
     urlUtils,
     blogIcon,
-    DomainEvents,
     labs,
     memberAttributionService,
-    events,
     templateFiles,
   }) {
     this.logging = logging;
@@ -20,10 +18,7 @@ class StaffService {
     /** @private */
     this.settingsCache = settingsCache;
     this.models = models;
-    this.DomainEvents = DomainEvents;
     this.memberAttributionService = memberAttributionService;
-    /** @private */
-    this.events = events;
 
     const Emails = require('./staff-service-emails');
 
@@ -219,8 +214,6 @@ class StaffService {
       this.logging.error(e, `Failed to notify milestone`);
     }
   }
-
-  subscribeEvents() {}
 }
 
 module.exports = StaffService;

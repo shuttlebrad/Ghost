@@ -13,9 +13,6 @@ describe('TierRepository', function () {
   });
 
   it('Can do basic functionality', async function () {
-    const DomainEvents = {
-      dispatch: sinon.stub(),
-    };
     const eventBus = {
       emit: sinon.stub(),
     };
@@ -25,7 +22,6 @@ describe('TierRepository', function () {
     sinon.stub(ProductModel, 'add').resolves();
 
     const repository = new TierRepository({
-      DomainEvents,
       eventBus,
       ProductModel,
     });
@@ -46,7 +42,6 @@ describe('TierRepository', function () {
 
     sinon.assert.calledOnce(ProductModel.add);
     sinon.assert.calledOnceWithExactly(eventBus.emit, TierCreatedEvent, { tier });
-    sinon.assert.notCalled(DomainEvents.dispatch);
 
     const result = await repository.getById(tier.id);
 

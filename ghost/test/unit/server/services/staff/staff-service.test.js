@@ -106,7 +106,6 @@ describe('StaffService', function () {
   describe('email notifications:', function () {
     let mailStub;
     let loggingWarningStub;
-    let subscribeStub;
     let getEmailAlertUsersStub;
     let service;
     const options = {
@@ -159,7 +158,6 @@ describe('StaffService', function () {
     beforeEach(function () {
       loggingWarningStub = sinon.stub().resolves();
       mailStub = sinon.stub().resolves();
-      subscribeStub = sinon.stub().resolves();
       getEmailAlertUsersStub = sinon.stub().resolves([
         {
           email: 'owner@ghost.org',
@@ -180,9 +178,6 @@ describe('StaffService', function () {
         mailer: {
           send: mailStub,
         },
-        DomainEvents: {
-          subscribe: subscribeStub,
-        },
         settingsCache,
         urlUtils,
         blogIcon,
@@ -193,13 +188,6 @@ describe('StaffService', function () {
     });
     afterEach(function () {
       sinon.restore();
-    });
-
-    describe('subscribeEvents', function () {
-      it('subscribes to events', async function () {
-        service.subscribeEvents();
-        sinon.assert.notCalled(subscribeStub);
-      });
     });
 
     describe('handleEvent', function () {
@@ -278,9 +266,6 @@ describe('StaffService', function () {
           models: models,
           mailer: {
             send: mailStub,
-          },
-          DomainEvents: {
-            subscribe: subscribeStub,
           },
           settingsCache,
           urlUtils,

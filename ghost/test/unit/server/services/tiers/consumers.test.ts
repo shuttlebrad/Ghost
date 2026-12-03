@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
-const DomainEvents = require('@tryghost/domain-events');
 // Load the real model registry before substituting the database connection.
 require('../../../../../core/server/models');
 const db = require('../../../../../core/server/data/db');
@@ -180,7 +179,6 @@ describe('Tiers consumers', function () {
 
   describe('gifts', function () {
     it('builds gift services over the tiers root, reading its API at each use', function () {
-      sandbox.stub(DomainEvents, 'subscribe');
       initTestEventBus();
       forget(giftsPath);
       const gifts = require(giftsPath);

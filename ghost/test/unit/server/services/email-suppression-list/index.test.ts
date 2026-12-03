@@ -4,7 +4,6 @@ import sinon from 'sinon';
 const ROOT_PATH = require.resolve('../../../../../core/server/services/email-suppression-list');
 const SERVICE_PATH =
   require.resolve('../../../../../core/server/services/email-suppression-list/service');
-const DomainEvents = require(require.resolve('@tryghost/domain-events', { paths: [ROOT_PATH] }));
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const models = require('../../../../../core/server/models');
@@ -72,13 +71,10 @@ describe('Email suppression list service root', function () {
       require.cache[SERVICE_PATH] = originalService;
     });
 
-    it('subscribes to nothing until init', function () {
-      const subscribe = sandbox.stub(DomainEvents, 'subscribe');
-
+    it('initializes root export without throwing on require', function () {
       const root = require(ROOT_PATH);
 
       assert.notEqual(root, originalRoot?.exports);
-      sinon.assert.notCalled(subscribe);
     });
 
     it('serves reads and removals before init through the injected model and client', async function () {

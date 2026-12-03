@@ -35,8 +35,6 @@ vi.mock('../../../../../core/server/services/member-welcome-emails', () => ({
 }));
 
 type InitOptions = Parameters<AutomationsService['init']>[0];
-type DomainEvents = InitOptions['domainEvents'];
-type DomainEventsStub = sinon.SinonStubbedInstance<DomainEvents>;
 type EventBus = InitOptions['eventBus'];
 type EventBusStub = sinon.SinonStubbedInstance<EventBus>;
 type SchedulerAdapter = InitOptions['schedulerAdapter'];
@@ -44,7 +42,6 @@ type SchedulerAdapterStub = sinon.SinonStubbedInstance<SchedulerAdapter>;
 
 describe('automations service', function () {
   let automations: AutomationsService;
-  let domainEvents: DomainEventsStub;
   let eventBus: EventBusStub;
   let schedulerAdapter: SchedulerAdapterStub;
   let initOptions: InitOptions;
@@ -56,9 +53,6 @@ describe('automations service', function () {
     internalKeys.set('ghost-scheduler', Promise.resolve({ id: 'k1', secret: 'aaaa' }));
 
     automations = new AutomationsService();
-    domainEvents = {
-      subscribe: sinon.stub(),
-    };
     eventBus = {
       emit: sinon.stub(),
     };
@@ -67,7 +61,6 @@ describe('automations service', function () {
       register: sinon.stub(),
     };
     initOptions = {
-      domainEvents,
       eventBus,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
@@ -86,15 +79,6 @@ describe('automations service', function () {
       automations.init(initOptions);
       await flushEventLoop();
       sinon.assert.calledOnceWithExactly(eventBus.emit, StartAutomationsPollEvent, {});
-    });
-
-    it('does not call domainEvents.subscribe across repeated init calls', function () {
-      automations.init(initOptions);
-      automations.init(initOptions);
-      automations.init(initOptions);
-      automations.init(initOptions);
-      automations.init(initOptions);
-      sinon.assert.notCalled(domainEvents.subscribe);
     });
   });
 

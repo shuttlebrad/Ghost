@@ -428,7 +428,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const memberWelcomeEmails = require('./server/services/member-welcome-emails').default;
   const editorPresence = require('./server/services/editor-presence').default;
   const segments = require('./server/services/segments').default;
-  const domainEvents = require('@tryghost/domain-events');
   const { automationsService } = require('./server/services/automations');
   const automationsApi = require('./server/services/automations/automations-api');
   const adapterManager = require('./server/services/adapter-manager').default;
@@ -491,7 +490,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       automationsApi,
       config,
       db,
-      domainEvents,
       eventBus,
       emailSuppressionList,
       giftDeliveryService,
@@ -609,7 +607,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   debug('End: Register job handlers');
 
   automationsService.init({
-    domainEvents,
     eventBus,
     apiUrl,
     schedulerAdapter,

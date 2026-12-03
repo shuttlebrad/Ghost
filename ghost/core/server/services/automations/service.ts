@@ -2,7 +2,6 @@ import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
 import type { EventBus } from '#support/events';
 import type { InternalKeys } from '../internal-keys';
-import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 import { oneAtATime } from '../../../shared/one-at-a-time';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
@@ -21,7 +20,6 @@ import memberWelcomeEmails from '../member-welcome-emails';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
-  domainEvents: Pick<typeof DomainEvents, 'subscribe'>;
   eventBus: Pick<EventBus, 'emit'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
@@ -37,7 +35,6 @@ export class AutomationsService {
   #welcomeEmailPoll: undefined | (() => Promise<void>);
 
   init({
-    domainEvents: _domainEvents,
     eventBus,
     apiUrl,
     schedulerAdapter,

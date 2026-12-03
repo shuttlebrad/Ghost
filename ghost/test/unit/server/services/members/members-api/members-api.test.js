@@ -4,7 +4,6 @@ const MembersAPI = require('../../../../../../core/server/services/members/membe
 const MagicLink = require('../../../../../../core/server/lib/magic-link/magic-link');
 const MemberRepository = require('../../../../../../core/server/services/members/members-api/repositories/member-repository');
 const MemberBREADService = require('../../../../../../core/server/services/members/members-api/services/member-bread-service');
-const DomainEvents = require('@tryghost/domain-events');
 const { staticSigningKeys } = require('../../../../../utils/signing-keys');
 
 describe('MembersAPI', function () {
@@ -97,7 +96,6 @@ describe('MembersAPI', function () {
   };
 
   beforeEach(function () {
-    sinon.stub(DomainEvents, 'subscribe');
     sinon
       .stub(MagicLink.prototype, 'getDataFromToken')
       .callsFake(async (token, otcVerification) => {

@@ -10,7 +10,6 @@ describe('Email Event Processor', function () {
   let eventProcessor;
   let eventStorage;
   let db;
-  let domainEvents;
   let eventBus;
   let prometheusClient;
   beforeEach(function () {
@@ -22,9 +21,6 @@ describe('Email Event Processor', function () {
       },
     });
     prometheusClient = createPrometheusClient();
-    domainEvents = {
-      dispatch: sinon.stub(),
-    };
     eventBus = {
       emit: sinon.stub(),
     };
@@ -40,7 +36,6 @@ describe('Email Event Processor', function () {
 
     eventProcessor = new EmailEventProcessor({
       db,
-      domainEvents,
       eventBus,
       eventStorage,
       prometheusClient,
@@ -236,7 +231,6 @@ describe('Email Event Processor', function () {
       prometheusClient = createPrometheusClient({ incStub });
       eventProcessor = new EmailEventProcessor({
         db,
-        domainEvents,
         eventBus,
         eventStorage,
         prometheusClient,
@@ -249,7 +243,6 @@ describe('Email Event Processor', function () {
       prometheusClient = createPrometheusClient({ incStub: sinon.stub().throws() });
       eventProcessor = new EmailEventProcessor({
         db,
-        domainEvents,
         eventBus,
         eventStorage,
         prometheusClient,

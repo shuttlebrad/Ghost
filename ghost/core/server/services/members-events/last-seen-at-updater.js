@@ -40,10 +40,6 @@ class LastSeenAtUpdater {
     this._lastSeenAtCache = lastSeenAtCache || new LastSeenAtCache({ services: { settingsCache } });
     this._config = config;
   }
-  /**
-   * Subscribe to events of this domainEvents service
-   */
-  subscribe() {}
 
   /**
    * Handles `email.opened` events by updating `last_seen_at`.

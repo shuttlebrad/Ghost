@@ -17,9 +17,6 @@ module.exports = class TierRepository {
   /** @type {Object} */
   #ProductModel;
 
-  /** @type {import('@tryghost/domain-events')} */
-  #DomainEvents;
-
   /** @type {import('#support/events').EventBus} */
   #eventBus;
 
@@ -29,13 +26,11 @@ module.exports = class TierRepository {
   /**
    * @param {object} deps
    * @param {object} deps.ProductModel Bookshelf Model
-   * @param {import('@tryghost/domain-events')} deps.DomainEvents
    * @param {import('#support/events').EventBus} deps.eventBus
    * @param {import('./requirements').TierRequirements} deps.requirements
    */
   constructor(deps) {
     this.#ProductModel = deps.ProductModel;
-    this.#DomainEvents = deps.DomainEvents;
     this.#eventBus = deps.eventBus;
     this.#requirements = deps.requirements;
   }
@@ -187,11 +182,7 @@ module.exports = class TierRepository {
     }
 
     for (const pending of tier.events) {
-      if ('event' in pending && 'payload' in pending) {
-        this.#eventBus.emit(pending.event, pending.payload);
-      } else {
-        this.#DomainEvents.dispatch(pending);
-      }
+      this.#eventBus.emit(pending.event, pending.payload);
     }
   }
 };

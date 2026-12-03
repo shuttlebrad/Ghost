@@ -2,7 +2,6 @@ const _ = require('lodash');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
-const DomainEvents = require('@tryghost/domain-events');
 const {
   SubscriptionActivatedEvent,
   MemberCreatedEvent,
@@ -221,30 +220,6 @@ module.exports = class MemberRepository {
         created_at: createdAt ?? new Date(),
       },
       transacting,
-    );
-  }
-
-  /**
-   * @param {Parameters<typeof DomainEvents.dispatch>[0]} event
-   * @param {object} options
-   * @param {object} options.transacting
-   * @param {Promise<unknown>} options.transacting.executionPromise
-   * @returns {void}
-   */
-  dispatchEvent(event, options) {
-    afterCommit(
-      options?.transacting,
-      () => DomainEvents.dispatch(event),
-      (err) => {
-        let memberMessageFragment = '';
-        if (event.data && typeof event.data === 'object' && 'memberId' in event.data) {
-          memberMessageFragment = `for member ${event.data.memberId} `;
-        }
-        logging.error({
-          err,
-          message: `Error dispatching event ${event.constructor.name} ${memberMessageFragment}after transaction finished`,
-        });
-      },
     );
   }
 

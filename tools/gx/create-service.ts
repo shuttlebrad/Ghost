@@ -34,11 +34,11 @@ export default defineService('${className}', () => {
   // const models = require('../../models');
   // const settingsCache = require('../../../shared/settings-cache');
   // const config = require('../../../shared/config');
-  // const DomainEvents = require('@tryghost/domain-events');
+  // const eventBus = require('../../../shared/event-bus').getInstance();
   // const tiers: typeof import('../tiers').default = require('../tiers').default;
   const service = new ${className}({
     logging: require('@tryghost/logging'),
-    // models, DomainEvents, tiers: tiers.service,
+    // models, eventBus, tiers: tiers.service,
     // Keep settings live when they can change: getTitle: () => settingsCache.get('title'),
   });
 

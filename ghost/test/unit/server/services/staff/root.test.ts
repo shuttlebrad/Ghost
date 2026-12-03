@@ -4,7 +4,6 @@ import { Attribution } from '../../../../../core/server/lib/db-types/attribution
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
-const DomainEvents = require('@tryghost/domain-events');
 const handlebars = require('handlebars');
 const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
@@ -29,17 +28,13 @@ const STRIPE_PATHS = [
   require.resolve('../../../../../core/server/services/stripe/service'),
 ];
 
-type Handler = (event: unknown) => Promise<void>;
 type Root = { init(): Promise<void>; readonly service: StaffApi };
 type StaffApi = {
   emails: { mailer: unknown };
   memberAttributionService: unknown;
-  DomainEvents: unknown;
   handleMemberCreated: (event: unknown) => Promise<void>;
   handleMilestoneCreated(event: unknown): Promise<void>;
 };
-
-const SUBSCRIBED_EVENTS: unknown[] = [];
 
 // A freshly loaded root, so these cases never depend on, or change, the root
 // other files in this worker have initialized.
@@ -60,14 +55,11 @@ const BEFORE_INIT = { name: 'IncorrectUsageError', message: /^Staff used before 
 
 describe('Staff service root', function () {
   const sandbox = sinon.createSandbox();
-  let subscribe: sinon.SinonStub;
   let send: sinon.SinonStub;
   let attribution: Record<string, sinon.SinonStub>;
   let getAttribution: sinon.SinonStub;
 
   beforeEach(function () {
-    // Capture the handlers instead of installing them on the shared event bus.
-    subscribe = sandbox.stub(DomainEvents, 'subscribe');
     send = sandbox.stub(mail.GhostMailer.prototype, 'send').resolves({});
     attribution = {
       getMemberCreatedAttribution: sandbox.stub().resolves(null),
@@ -95,12 +87,6 @@ describe('Staff service root', function () {
     sandbox.restore();
   });
 
-  function handlerFor(Event: unknown): Handler {
-    const call = subscribe.getCalls().find((candidate) => candidate.args[0] === Event);
-    assert.ok(call, `no handler subscribed for ${String(Event)}`);
-    return call.args[1];
-  }
-
   describe('exports and initialization', function () {
     it('default-exports a root with only init, stop and a service getter that throws until init resolves', async function () {
       assert.deepEqual(Object.keys(require(STAFF_PATH)), ['default']);
@@ -120,12 +106,11 @@ describe('Staff service root', function () {
 
       const api = root.service;
       assert.equal(api.memberAttributionService, attribution);
-      assert.equal(api.DomainEvents, DomainEvents);
       assert.ok(api.emails instanceof StaffServiceEmails);
       assert.ok(api.emails.mailer instanceof mail.GhostMailer);
     });
 
-    it('does not subscribe legacy DomainEvents handlers across repeated init', async function () {
+    it('reuses the initialized service and emails instance across repeated init', async function () {
       const root = createRoot();
       await root.init();
       const api = root.service;
@@ -135,16 +120,9 @@ describe('Staff service root', function () {
 
       assert.equal(root.service, api);
       assert.equal(root.service.emails, emails);
-      assert.deepEqual(
-        subscribe.getCalls().map((call) => call.args[0]),
-        SUBSCRIBED_EVENTS,
-      );
-      for (const call of subscribe.getCalls()) {
-        assert.equal(typeof call.args[1], 'function');
-      }
     });
 
-    it('fails without subscribing while member attribution is unavailable, and a later init succeeds', async function () {
+    it('fails while member attribution is unavailable, and a later init succeeds', async function () {
       const failure = new Error('Member attribution used before init()');
       getAttribution.get(() => {
         throw failure;
@@ -153,49 +131,25 @@ describe('Staff service root', function () {
 
       await assert.rejects(root.init(), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.notCalled(subscribe);
 
       getAttribution.get(() => attribution);
       await root.init();
 
       assert.equal(root.service.memberAttributionService, attribution);
-      sinon.assert.notCalled(subscribe);
     });
 
-    it('fails without subscribing when the renderer cannot be built, and a later init succeeds', async function () {
+    it('fails when the renderer cannot be built, and a later init succeeds', async function () {
       const failure = new Error('renderer unavailable');
       const create = sandbox.stub(handlebars, 'create').throws(failure);
       const root = createRoot();
 
       await assert.rejects(root.init(), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.notCalled(subscribe);
 
       create.restore();
       await root.init();
 
       assert.ok(root.service instanceof StaffService);
-      sinon.assert.notCalled(subscribe);
-    });
-
-    it('keeps partial subscriptions and blocks re-subscription after a subscription failure', async function () {
-      // A failed subscription leaves earlier handlers registered because the event
-      // bus has no unsubscribe, so the root refuses later init calls rather than
-      // registering those handlers twice.
-      const failure = new Error('subscription failed');
-      sandbox.stub(StaffService.prototype, 'subscribeEvents').throws(failure);
-      const root = createRoot();
-
-      await assert.rejects(root.init(), (error) => error === failure);
-      assert.throws(() => root.service, BEFORE_INIT);
-
-      await assert.rejects(root.init(), {
-        name: 'IncorrectUsageError',
-        message: /partly subscribed by an earlier failed init/,
-      });
-
-      assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.notCalled(subscribe);
     });
 
     it('keeps using the attribution instance captured at init after the attribution root changes', async function () {

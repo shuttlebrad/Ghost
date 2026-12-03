@@ -1,4 +1,3 @@
-const DomainEvents = require('@tryghost/domain-events');
 const eventBus = require('../../../shared/event-bus');
 const { MemberEditedEvent } = require('../../models/events/member-events');
 const settingsCache = require('../../../shared/settings-cache');
@@ -8,7 +7,7 @@ const config = require('../../../shared/config');
 class MembersEventsServiceWrapper {
   init() {
     if (this.lastSeenAtUpdater) {
-      // Prevent creating duplicate DomainEvents subscribers
+      // Prevent reinitializing the updater on repeated init() calls
       return;
     }
 
@@ -39,9 +38,6 @@ class MembersEventsServiceWrapper {
       lastSeenAtCache: this.lastSeenAtCache,
       config,
     });
-
-    // Subscribe to domain events
-    this.lastSeenAtUpdater.subscribe(DomainEvents);
   }
 
   // Clear the last seen at cache

@@ -7,7 +7,6 @@ import { TierRequirements } from './requirements';
 // services first, as tier requirements read which ports are bound to a custom field, and which
 // field each names.
 export default defineService('Tiers', async () => {
-  const DomainEvents = require('@tryghost/domain-events');
   const eventBus = require('../../../shared/event-bus').getInstance();
   const { knex } = require('../../data/db');
   const models = require('../../models');
@@ -27,7 +26,6 @@ export default defineService('Tiers', async () => {
 
   const repository = new TierRepository({
     ProductModel: models.Product,
-    DomainEvents,
     eventBus,
     requirements,
   });

@@ -41,13 +41,11 @@ async function waitForEvent() {
  * WARNING: this class is used in a separate thread (an offloaded job). Be careful when working with settings and models.
  */
 class EmailEventProcessor {
-  #domainEvents;
   #eventBus;
   #db;
   #eventStorage;
   #prometheusClient;
-  constructor({ domainEvents, eventBus, db, eventStorage, prometheusClient }) {
-    this.#domainEvents = domainEvents;
+  constructor({ eventBus, db, eventStorage, prometheusClient }) {
     this.#eventBus = eventBus;
     this.#db = db;
     this.#eventStorage = eventStorage;

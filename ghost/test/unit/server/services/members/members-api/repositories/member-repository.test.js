@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const errors = require('@tryghost/errors');
-const DomainEvents = require('@tryghost/domain-events');
 const {
   LabelAddedToMembersEvent,
 } = require('../../../../../../../core/shared/events/label-added-to-members-event');
@@ -297,11 +296,6 @@ describe('MemberRepository', function () {
 
   afterEach(function () {
     sinon.restore();
-    // MemberRepository's constructor subscribes to DomainEvents on every build.
-    // These tests construct the repository many times over a shared static
-    // EventEmitter, so clear listeners between tests to avoid a leak warning
-    // and to stop this file's listeners leaking into other files (isolate:false).
-    DomainEvents.ee.removeAllListeners();
   });
 
   describe('#resolveContextSource', function () {

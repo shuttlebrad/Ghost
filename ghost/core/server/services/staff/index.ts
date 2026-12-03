@@ -1,25 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { IncorrectUsageError } from '@tryghost/errors';
 import { defineService } from '../../../support/define-service';
 import { createStaffEmailTemplateFiles } from './email-template-files';
 
 const TEMPLATE_DIRECTORY = path.join(__dirname, 'email-templates');
 
-// The event bus cannot remove a handler, so a failed subscribeEvents() leaves the
-// handlers it already registered. Refuse a retry instead of registering them twice.
-let partiallySubscribed = false;
-
 export default defineService('Staff', () => {
-  if (partiallySubscribed) {
-    throw new IncorrectUsageError({
-      message:
-        'Staff notifications were partly subscribed by an earlier failed init(). Restart Ghost.',
-    });
-  }
-
   const StaffService = require('./staff-service');
-  const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
   const labs = require('../../../shared/labs');
   const models = require('../../models');
@@ -38,11 +25,9 @@ export default defineService('Staff', () => {
     settingsCache,
     urlUtils,
     blogIcon,
-    DomainEvents,
     // Boot awaits member attribution first; Staff keeps this instance.
     memberAttributionService: memberAttribution.service,
     labs,
-    events: {},
     // Reads are confined to the fixed staff template files in this directory.
     templateFiles: createStaffEmailTemplateFiles({
       readFile: (file) => fs.promises.readFile(path.join(TEMPLATE_DIRECTORY, file), 'utf8'),
@@ -50,11 +35,5 @@ export default defineService('Staff', () => {
     }),
   });
 
-  try {
-    service.subscribeEvents();
-  } catch (error) {
-    partiallySubscribed = true;
-    throw error;
-  }
   return service;
 });

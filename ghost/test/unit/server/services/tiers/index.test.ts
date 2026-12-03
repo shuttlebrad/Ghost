@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 
-const DomainEvents = require('@tryghost/domain-events');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const models = require('../../../../../core/server/models');
 const TierRepository = require('../../../../../core/server/services/tiers/tier-repository');
@@ -84,7 +83,6 @@ describe('Tiers root', function () {
   const sandbox = sinon.createSandbox();
   const cached = new Map<string, NodeJS.Module | undefined>();
   let Product: ReturnType<typeof fakeProductModel>;
-  let dispatch: sinon.SinonStub;
   let emit: sinon.SinonSpy;
   let metafields: { booted: () => unknown };
 
@@ -105,7 +103,6 @@ describe('Tiers root', function () {
     emit = sandbox.spy(eventBus, 'emit');
     Product = fakeProductModel();
     sandbox.replace(models, 'Product', Product);
-    dispatch = sandbox.stub(DomainEvents, 'dispatch');
     // Boot sets up the custom fields services before tiers.
     metafields = { booted: () => ({ bindings: {} }) };
     require(metafieldsPath);
@@ -295,7 +292,6 @@ describe('Tiers root', function () {
     assert.equal(tier.slug, 'generated-slug');
     sinon.assert.calledOnce(Product.add);
     assert.equal(Product.add.firstCall.args[0].slug, 'generated-slug');
-    sinon.assert.notCalled(dispatch);
     sinon.assert.calledOnce(emit);
     assert.equal(emit.firstCall.args[0], TierCreatedEvent);
     assert.equal(emit.firstCall.args[1].tier.id.toHexString(), tier.id.toHexString());

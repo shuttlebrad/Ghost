@@ -13,7 +13,7 @@ describe('LinkClickTrackingService', function () {
   });
 
   describe('init', function () {
-    it('initialises idempotently without registering on DomainEvents', async function () {
+    it('initialises idempotently', async function () {
       const service = new LinkClickTrackingService({});
       await service.init();
       await service.init();

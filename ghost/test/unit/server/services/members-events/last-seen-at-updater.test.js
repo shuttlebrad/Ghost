@@ -3,7 +3,6 @@ const sinon = require('sinon');
 const { EventBus } = require('#support/events');
 const LastSeenAtUpdater = require('../../../../../core/server/services/members-events/last-seen-at-updater');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
-const DomainEvents = require('@tryghost/domain-events');
 const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../../../core/shared/events');
 const moment = require('moment');
 const { EmailOpenedEvent } = require('../../../../../core/shared/events/email-opened-event');
@@ -16,7 +15,6 @@ describe('LastSeenAtUpdater', function () {
   beforeEach(function () {
     sinon.stub(logging, 'error');
     eventBus = { emit: sinon.stub() };
-    DomainEvents.ee.removeAllListeners();
   });
 
   afterEach(function () {
@@ -376,31 +374,6 @@ describe('LastSeenAtUpdater', function () {
       });
       sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastCommentedAt');
-    });
-
-    it("Doesn't fire on other events", async function () {
-      const spy = sinon.spy();
-      const updater = new LastSeenAtUpdater({
-        services: {
-          settingsCache: {
-            get: () => 'Etc/UTC',
-          },
-        },
-        getMembersApi() {
-          return {
-            members: {
-              update: spy,
-            },
-          };
-        },
-        eventBus,
-        MemberEditedEvent,
-      });
-      updater.subscribe(DomainEvents);
-      class OtherDomainEvent {}
-      DomainEvents.dispatch(new OtherDomainEvent());
-      await DomainEvents.allSettled();
-      assert(spy.notCalled, 'The LastSeenAtUpdater should never fire on unrelated events.');
     });
 
     describe('Disable via config', function () {

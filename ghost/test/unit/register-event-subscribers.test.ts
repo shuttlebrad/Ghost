@@ -114,6 +114,7 @@ const EVENTS_WITHOUT_SUBSCRIBERS = new Set<string>([
   'comment.added',
   'comment_like.added',
   'comment_report.added',
+  'theme.uploaded',
 ]);
 
 function makeSettingPayload(key: SettingKey, value: unknown = 'value'): SettingsEditedEventPayload {

@@ -3,7 +3,8 @@ const { limitService } = require('../../services/limits');
 const models = require('../../models');
 
 // Used to emit theme.uploaded which is used in core/server/analytics-events
-const events = require('../../lib/common/events');
+const eventBus = require('../../../shared/event-bus');
+const { ThemeUploadedEvent } = require('../../../shared/events/theme-uploaded-event');
 const { settingsCache } = require('../../services/settings-helpers');
 
 /** @type {import('@tryghost/api-framework').Controller} */
@@ -94,7 +95,7 @@ const controller = {
           frame.setHeader('X-Cache-Invalidate', '/*');
         }
 
-        events.emit('theme.uploaded', { name: theme.name });
+        eventBus.getInstance().emit(ThemeUploadedEvent, { name: theme.name });
 
         return theme;
       }
@@ -129,7 +130,7 @@ const controller = {
       if (themeOverridden) {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
-      events.emit('theme.uploaded', { name: theme.name });
+      eventBus.getInstance().emit(ThemeUploadedEvent, { name: theme.name });
       return theme;
     },
   },

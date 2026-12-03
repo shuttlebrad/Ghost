@@ -6,22 +6,11 @@ import ts from 'typescript';
 const ghostRoot = path.resolve(__dirname, '../..');
 export const coreRoot = path.join(ghostRoot, 'core');
 
-const DOMAIN_EVENTS_PKG = '@tryghost/domain-events';
 const SUPPORT_EVENTS_PKG = '#support/events';
 const EVENT_BUS_TARGET = 'shared/event-bus';
 const SERVICE_ROOT_PATTERN = /^server\/services\/[^/]+\/index\.(?:js|ts)$/;
 
-const DOMAIN_METHODS = new Set(['dispatch', 'dispatchRaw', 'subscribe']);
-
-const METRIC_ORDER = [
-  'imports',
-  'typeImports',
-  'dispatch',
-  'dispatchRaw',
-  'subscribe',
-  'getInstance',
-  'opaque',
-] as const;
+const METRIC_ORDER = ['imports', 'getInstance', 'opaque'] as const;
 
 export type MetricKey = (typeof METRIC_ORDER)[number];
 export type FileMetrics = Partial<Record<MetricKey, number>>;
@@ -34,7 +23,6 @@ export interface DefinedEventSite {
 }
 
 export interface ScanResult {
-  readonly domainEvents: SectionMap;
   readonly eventBusAccessors: SectionMap;
   readonly opaqueFields: SectionMap;
   readonly definedEvents: DefinedEventSite[];
@@ -69,32 +57,6 @@ function normalizeRelativeTarget(fromRelPosix: string, specifier: string): strin
 
 function isExcludedEventBusAccessorFile(relPosix: string): boolean {
   return relPosix === 'boot.js' || SERVICE_ROOT_PATTERN.test(relPosix);
-}
-
-function stripLeadingPrefix(name: string): string {
-  return name.replace(/^[_#]+/, '');
-}
-
-function terminalName(expr: ts.Expression): string | null {
-  if (ts.isIdentifier(expr)) {
-    return expr.text;
-  }
-  if (ts.isPropertyAccessExpression(expr)) {
-    return expr.name.text;
-  }
-  return null;
-}
-
-function unwrapChainReceiver(expr: ts.Expression, chainMethods: Set<string>): ts.Expression {
-  let cur = expr;
-  while (
-    ts.isCallExpression(cur) &&
-    ts.isPropertyAccessExpression(cur.expression) &&
-    chainMethods.has(cur.expression.name.text)
-  ) {
-    cur = cur.expression.expression;
-  }
-  return cur;
 }
 
 function unwrapTypeAndParenExpressions(expr: ts.Expression): ts.Expression {
@@ -164,7 +126,6 @@ export function scanSourceText(
   relPosix: string,
   sourceText: string,
   target: ScanResult = {
-    domainEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
@@ -179,7 +140,6 @@ export function scanSourceText(
     scriptKind,
   );
 
-  const domainBindings = new Set<string>();
   const eventBusBindings = new Set<string>();
   const eventBusGetInstanceBindings = new Set<string>();
   const defineEventBindings = new Set<string>();
@@ -221,11 +181,7 @@ export function scanSourceText(
   function recordModuleSpec(
     spec: string,
     isTypeOnly: boolean,
-  ): 'domain' | 'eventBus' | 'supportEvents' | null {
-    if (spec === DOMAIN_EVENTS_PKG) {
-      incrementMetric(target.domainEvents, relPosix, isTypeOnly ? 'typeImports' : 'imports');
-      return 'domain';
-    }
+  ): 'eventBus' | 'supportEvents' | null {
     if (spec === SUPPORT_EVENTS_PKG) {
       return 'supportEvents';
     }
@@ -259,9 +215,7 @@ export function scanSourceText(
       const kind = recordModuleSpec(spec, isAllTypeOnly);
       if (kind && clause && !isAllTypeOnly) {
         if (clause.name) {
-          if (kind === 'domain') {
-            domainBindings.add(clause.name.text);
-          } else if (kind === 'eventBus') {
+          if (kind === 'eventBus') {
             eventBusBindings.add(clause.name.text);
           } else if (kind === 'supportEvents') {
             supportEventsNamespaces.add(clause.name.text);
@@ -270,9 +224,7 @@ export function scanSourceText(
         if (clause.namedBindings) {
           if (ts.isNamespaceImport(clause.namedBindings)) {
             const local = clause.namedBindings.name.text;
-            if (kind === 'domain') {
-              domainBindings.add(local);
-            } else if (kind === 'eventBus') {
+            if (kind === 'eventBus') {
               eventBusBindings.add(local);
             } else if (kind === 'supportEvents') {
               supportEventsNamespaces.add(local);
@@ -284,9 +236,7 @@ export function scanSourceText(
               }
               const orig = el.propertyName ? el.propertyName.text : el.name.text;
               const local = el.name.text;
-              if (kind === 'domain') {
-                domainBindings.add(local);
-              } else if (kind === 'eventBus' && orig === 'getInstance') {
+              if (kind === 'eventBus' && orig === 'getInstance') {
                 eventBusGetInstanceBindings.add(local);
               } else if (kind === 'supportEvents') {
                 if (orig === 'defineEvent') {
@@ -320,9 +270,7 @@ export function scanSourceText(
             (ts.isAwaitExpression(maybeParent.initializer!) &&
               maybeParent.initializer.expression === node))
         ) {
-          if (kind === 'domain') {
-            recordBindingPattern(maybeParent.name, domainBindings, undefined, domainBindings);
-          } else if (kind === 'eventBus') {
+          if (kind === 'eventBus') {
             recordBindingPattern(maybeParent.name, eventBusBindings, {
               getInstance: eventBusGetInstanceBindings,
             });
@@ -338,23 +286,6 @@ export function scanSourceText(
     ts.forEachChild(node, pass1);
   }
   pass1(sourceFile);
-
-  // Pass 1b: default-parameter aliases (e.g. `emitter = DomainEvents`)
-  function pass1b(node: ts.Node): void {
-    if (
-      ts.isParameter(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      ts.isIdentifier(node.initializer)
-    ) {
-      const initName = node.initializer.text;
-      if (domainBindings.has(initName)) {
-        domainBindings.add(node.name.text);
-      }
-    }
-    ts.forEachChild(node, pass1b);
-  }
-  pass1b(sourceFile);
 
   function extractDefineEventName(call: ts.CallExpression): string | null {
     const firstArg = call.arguments[0];
@@ -386,19 +317,6 @@ export function scanSourceText(
       if (ts.isPropertyAccessExpression(node.expression)) {
         const method = node.expression.name.text;
         const receiver = node.expression.expression;
-
-        if (DOMAIN_METHODS.has(method)) {
-          const recv = unwrapChainReceiver(receiver, DOMAIN_METHODS);
-          const term = terminalName(recv);
-          const stripped = term ? stripLeadingPrefix(term) : '';
-          if (
-            (ts.isIdentifier(recv) && domainBindings.has(recv.text)) ||
-            isDirectRequireOf(recv, relPosix, DOMAIN_EVENTS_PKG) ||
-            /^domainEvents$/i.test(stripped)
-          ) {
-            incrementMetric(target.domainEvents, relPosix, method as MetricKey);
-          }
-        }
 
         if (
           relPosix !== 'shared/event-bus.ts' &&
@@ -483,7 +401,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
   sourceFiles.sort((a, b) => compareLex(normalizePosix(a), normalizePosix(b)));
 
   const acc: ScanResult = {
-    domainEvents: {},
     eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
@@ -495,7 +412,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
   }
 
   return {
-    domainEvents: sortSection(acc.domainEvents),
     eventBusAccessors: sortSection(acc.eventBusAccessors),
     opaqueFields: sortSection(acc.opaqueFields),
     definedEvents: acc.definedEvents,

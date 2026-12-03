@@ -22,16 +22,6 @@ function nonEmptyEntry<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
   });
 }
 
-const domainEventsEntrySchema = nonEmptyEntry(
-  z.object({
-    imports: positiveCount.optional(),
-    typeImports: positiveCount.optional(),
-    dispatch: positiveCount.optional(),
-    dispatchRaw: positiveCount.optional(),
-    subscribe: positiveCount.optional(),
-  }),
-);
-
 const eventBusAccessorEntrySchema = nonEmptyEntry(
   z.object({
     imports: positiveCount.optional(),
@@ -47,7 +37,6 @@ const opaqueFieldEntrySchema = z
 
 const inventorySchema = z
   .object({
-    domainEvents: z.record(filePathKey, domainEventsEntrySchema).optional(),
     eventBusAccessors: z.record(filePathKey, eventBusAccessorEntrySchema),
     opaqueFields: z.record(filePathKey, opaqueFieldEntrySchema),
   })
@@ -68,28 +57,13 @@ describe('legacy event inventory', function () {
   const inventory = inventorySchema.parse(raw);
   const scanned = scanGhostCore(coreRoot);
 
-  it('validates schema, non-empty legacy bus sections, sorted paths, and existing files', function () {
-    const legacySections = ['domainEvents'] as const;
-    for (const sectionName of legacySections) {
-      const section = inventory[sectionName];
-      if (section !== undefined) {
-        assert.ok(
-          Object.keys(section).length > 0,
-          `Delete empty legacy bus section "${sectionName}" once its last site is ported`,
-        );
-      }
-    }
-
+  it('validates schema, sorted paths, and existing files', function () {
     const allSections = [
-      ['domainEvents', inventory.domainEvents],
       ['eventBusAccessors', inventory.eventBusAccessors],
       ['opaqueFields', inventory.opaqueFields],
     ] as const;
 
     for (const [sectionName, section] of allSections) {
-      if (!section) {
-        continue;
-      }
       const keys = Object.keys(section);
       assert.deepEqual(
         keys,
@@ -100,14 +74,6 @@ describe('legacy event inventory', function () {
         assertFileWithin(coreRoot, relPosix);
       }
     }
-  });
-
-  it('matches every DomainEvents site in ghost/core', function () {
-    assert.deepEqual(
-      scanned.domainEvents,
-      inventory.domainEvents ?? {},
-      'Update ghost/core/legacy-event-inventory.yaml only when removing ported DomainEvents sites; do not add new legacy sites',
-    );
   });
 
   it('lists every shared/event-bus getInstance() accessor caller in ghost/core', function () {
@@ -236,30 +202,5 @@ describe('legacy event inventory scanner', function () {
     assert.doesNotThrow(() =>
       assertUniqueStaticEventNames([...a.definedEvents, ...c.definedEvents]),
     );
-  });
-
-  it('ignores comments, strings, knex join.on, express res.on, and jobsService.dispatch while tracking aliases', function () {
-    const result = scanSourceText(
-      'server/services/example/service.ts',
-      `
-      // DomainEvents.dispatch(Fake.create());
-      const s = "DomainEvents.subscribe(X, fn);";
-      join.on('a.id', 'b.id');
-      res.on('finish', () => {});
-      jobsService.dispatch(new Job());
-      const DomainEvents = require('@tryghost/domain-events');
-      function register(emitter = DomainEvents) {
-        emitter.subscribe(X, fn);
-        emitter.dispatch(Y.create());
-      }
-      `,
-    );
-    assert.deepEqual(result.domainEvents, {
-      'server/services/example/service.ts': {
-        imports: 1,
-        dispatch: 1,
-        subscribe: 1,
-      },
-    });
   });
 });

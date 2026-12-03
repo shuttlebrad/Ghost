@@ -207,27 +207,20 @@ class StaffService {
     }
   }
 
-  /** @private */
-  async handleEvent(type, event) {
-    const { MilestoneCreatedEvent } = this.events;
-
-    if (type === MilestoneCreatedEvent && event.data.milestone) {
-      await this.emails.notifyMilestoneReceived(event.data);
+  /**
+   * @param {import('../milestones/milestone-created-event').MilestoneCreatedEventPayload} event
+   */
+  async handleMilestoneCreated(event) {
+    try {
+      if (event.milestone) {
+        await this.emails.notifyMilestoneReceived(event);
+      }
+    } catch (e) {
+      this.logging.error(e, `Failed to notify milestone`);
     }
   }
 
-  subscribeEvents() {
-    const { MilestoneCreatedEvent } = this.events;
-
-    // Trigger email when a new milestone is reached
-    this.DomainEvents.subscribe(MilestoneCreatedEvent, async (event) => {
-      try {
-        await this.handleEvent(MilestoneCreatedEvent, event);
-      } catch (e) {
-        this.logging.error(e, `Failed to notify milestone`);
-      }
-    });
-  }
+  subscribeEvents() {}
 }
 
 module.exports = StaffService;

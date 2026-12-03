@@ -13,7 +13,9 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
-const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
+const {
+  MilestoneCreatedEvent,
+} = require('../../../../../core/server/services/milestones/milestone-created-event');
 const Milestone = require('../../../../../core/server/services/milestones/milestone');
 const MilestonesService = require('../../../../../core/server/services/milestones/milestones-service');
 const InMemoryMilestoneRepository = require('../../../../../core/server/services/milestones/in-memory-milestone-repository');
@@ -33,9 +35,10 @@ type StaffApi = {
   memberAttributionService: unknown;
   DomainEvents: unknown;
   handleMemberCreated: (event: unknown) => Promise<void>;
+  handleMilestoneCreated(event: unknown): Promise<void>;
 };
 
-const SUBSCRIBED_EVENTS = [MilestoneCreatedEvent];
+const SUBSCRIBED_EVENTS: unknown[] = [];
 
 // A freshly loaded root, so these cases never depend on, or change, the root
 // other files in this worker have initialized.
@@ -121,7 +124,7 @@ describe('Staff service root', function () {
       assert.ok(api.emails.mailer instanceof mail.GhostMailer);
     });
 
-    it('subscribes the remaining legacy notification handler once across repeated init', async function () {
+    it('does not subscribe legacy DomainEvents handlers across repeated init', async function () {
       const root = createRoot();
       await root.init();
       const api = root.service;
@@ -155,7 +158,7 @@ describe('Staff service root', function () {
       await root.init();
 
       assert.equal(root.service.memberAttributionService, attribution);
-      sinon.assert.callCount(subscribe, 1);
+      sinon.assert.notCalled(subscribe);
     });
 
     it('fails without subscribing when the renderer cannot be built, and a later init succeeds', async function () {
@@ -171,7 +174,7 @@ describe('Staff service root', function () {
       await root.init();
 
       assert.ok(root.service instanceof StaffService);
-      sinon.assert.callCount(subscribe, 1);
+      sinon.assert.notCalled(subscribe);
     });
 
     it('keeps partial subscriptions and blocks re-subscription after a subscription failure', async function () {
@@ -179,12 +182,11 @@ describe('Staff service root', function () {
       // bus has no unsubscribe, so the root refuses later init calls rather than
       // registering those handlers twice.
       const failure = new Error('subscription failed');
-      subscribe.onFirstCall().throws(failure);
+      sandbox.stub(StaffService.prototype, 'subscribeEvents').throws(failure);
       const root = createRoot();
 
       await assert.rejects(root.init(), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.callCount(subscribe, 1);
 
       await assert.rejects(root.init(), {
         name: 'IncorrectUsageError',
@@ -192,7 +194,7 @@ describe('Staff service root', function () {
       });
 
       assert.throws(() => root.service, BEFORE_INIT);
-      sinon.assert.callCount(subscribe, 1);
+      sinon.assert.notCalled(subscribe);
     });
 
     it('keeps using the attribution instance captured at init after the attribution root changes', async function () {
@@ -296,17 +298,19 @@ describe('Staff service root', function () {
 
   describe('milestone persistence to mail', function () {
     const day = 24 * 60 * 60 * 1000;
-    let dispatched: unknown[];
+    let emitted: Array<{ event: unknown; payload: unknown }>;
     let hasImportedMembers: boolean;
 
     beforeEach(function () {
-      dispatched = [];
+      emitted = [];
       hasImportedMembers = false;
     });
 
     async function reachMembersMilestone() {
       const repository = new InMemoryMilestoneRepository({
-        DomainEvents: { dispatch: (event: unknown) => dispatched.push(event) },
+        eventBus: {
+          emit: (event: unknown, payload: unknown) => emitted.push({ event, payload }),
+        },
       });
       // An earlier milestone, emailed long enough ago, so this is not the initial run
       // and the last-email interval allows another email.
@@ -318,7 +322,7 @@ describe('Staff service root', function () {
           emailSentAt: new Date(Date.now() - 60 * day),
         }),
       );
-      dispatched = [];
+      emitted = [];
       const service = new MilestonesService({
         repository,
         milestonesConfig: { members: [100, 1000], minDaysSinceLastEmail: 14 },
@@ -329,18 +333,21 @@ describe('Staff service root', function () {
         },
       });
       await service.checkMilestones('members');
-      assert.equal(dispatched.length, 1);
-      return dispatched[0] as { data: { milestone: unknown; meta: Record<string, unknown> } };
+      assert.equal(emitted.length, 1);
+      return emitted[0] as {
+        event: unknown;
+        payload: { milestone: unknown; meta: Record<string, unknown> };
+      };
     }
 
     it('mails a saved milestone whose email was scheduled', async function () {
       const root = createRoot();
       await root.init();
-      const event = await reachMembersMilestone();
-      assert.ok(event instanceof MilestoneCreatedEvent);
-      assert.ok(event.data.milestone instanceof Milestone);
+      const { event, payload } = await reachMembersMilestone();
+      assert.equal(event, MilestoneCreatedEvent);
+      assert.ok(payload.milestone instanceof Milestone);
 
-      await handlerFor(MilestoneCreatedEvent)(event);
+      await root.service.handleMilestoneCreated(payload);
 
       sinon.assert.calledOnce(send);
       assert.equal(send.firstCall.args[0].to, 'owner@site.example');
@@ -351,12 +358,12 @@ describe('Staff service root', function () {
       hasImportedMembers = true;
       const root = createRoot();
       await root.init();
-      const event = await reachMembersMilestone();
+      const { payload } = await reachMembersMilestone();
       // The production entity carries the reason beside the milestone, not on it.
-      assert.equal(event.data.meta.reason, 'import');
-      assert.equal((event.data.milestone as { meta?: unknown }).meta, undefined);
+      assert.equal(payload.meta.reason, 'import');
+      assert.equal((payload.milestone as { meta?: unknown }).meta, undefined);
 
-      await handlerFor(MilestoneCreatedEvent)(event);
+      await root.service.handleMilestoneCreated(payload);
 
       sinon.assert.notCalled(send);
     });
@@ -373,10 +380,11 @@ describe('Staff service root', function () {
         emailSentAt: new Date(),
         meta: { reason: 'import' },
       });
-      const [event] = milestone.events;
-      assert.equal(event.data.meta.reason, 'import');
+      const [pending] = milestone.events;
+      assert.equal(pending.event, MilestoneCreatedEvent);
+      assert.equal(pending.payload.meta.reason, 'import');
 
-      await handlerFor(MilestoneCreatedEvent)(event);
+      await root.service.handleMilestoneCreated(pending.payload);
 
       sinon.assert.calledOnce(send);
     });

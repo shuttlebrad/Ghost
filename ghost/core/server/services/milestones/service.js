@@ -1,4 +1,3 @@
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../models');
 const BookshelfMilestoneRepository = require('./bookshelf-milestone-repository');
@@ -22,100 +21,110 @@ const getStripeLiveEnabled = () => {
   return false;
 };
 
-module.exports = {
-  /** @type {import('./milestones-service')} */
-  api: null,
+/**
+ * @param {object} deps
+ * @param {() => import('#support/events').EventBus} deps.getEventBus
+ */
+function createMilestonesService({ getEventBus }) {
+  return {
+    /** @type {import('./milestones-service')} */
+    api: null,
 
-  /**
-   * @returns {Promise<void>}
-   */
-  async init() {
-    if (!this.api) {
-      // Slack notifications only handle events from milestone checks, so they start here.
-      require('./slack-notifications').init();
+    /**
+     * @param {object} [options]
+     * @param {import('#support/events').EventBus} [options.eventBus]
+     * @returns {Promise<void>}
+     */
+    async init({ eventBus } = {}) {
+      if (!this.api) {
+        // Slack notifications only handle events from milestone checks, so they start here.
+        require('./slack-notifications').init();
 
-      const db = require('../../data/db');
-      const MilestoneQueries = require('./milestone-queries');
+        const db = require('../../data/db');
+        const MilestoneQueries = require('./milestone-queries');
 
-      const MilestonesService = require('./milestones-service');
-      const config = require('../../../shared/config');
-      const milestonesConfig = config.get('milestones');
+        const MilestonesService = require('./milestones-service');
+        const config = require('../../../shared/config');
+        const milestonesConfig = config.get('milestones');
 
-      const repository = new BookshelfMilestoneRepository({
-        DomainEvents,
-        MilestoneModel: models.Milestone,
+        const repository = new BookshelfMilestoneRepository({
+          eventBus: eventBus || getEventBus(),
+          MilestoneModel: models.Milestone,
+        });
+
+        const queries = new MilestoneQueries({
+          db,
+          minDaysSinceImported: milestonesConfig?.minDaysSinceImported || 7,
+        });
+
+        this.api = new MilestonesService({
+          repository,
+          milestonesConfig,
+          queries,
+        });
+      }
+    },
+
+    /**
+     * @returns {Promise<object>}
+     */
+    async run() {
+      const members = await this.api.checkMilestones('members');
+      let arr;
+      const stripeLiveEnabled = getStripeLiveEnabled();
+
+      if (stripeLiveEnabled) {
+        arr = await this.api.checkMilestones('arr');
+      }
+
+      return {
+        members,
+        arr,
+      };
+    },
+
+    /**
+     *
+     * @param {number} [customTimeout]
+     *
+     *  @returns {Promise<object>}
+     */
+    async scheduleRun(customTimeout) {
+      if (process.env.NODE_ENV === 'development') {
+        // Run the job within 5sec after boot when in local development mode
+        customTimeout = 5000;
+      }
+
+      const timeOut = customTimeout || JOB_TIMEOUT;
+
+      const today = new Date();
+      const msNow = today.getMilliseconds();
+      const newMs = msNow + timeOut;
+      const jobDate = today.setMilliseconds(newMs);
+
+      logging.info(`Running milestone emails job on ${new Date(jobDate).toString()}`);
+
+      return new Promise((resolve) => {
+        setTimeout(async () => {
+          const result = await this.run();
+          return resolve(result);
+        }, timeOut);
       });
+    },
 
-      const queries = new MilestoneQueries({
-        db,
-        minDaysSinceImported: milestonesConfig?.minDaysSinceImported || 7,
-      });
+    /**
+     * @param {number} [customTimeout]
+     * Only used temporary for testing purposes.
+     * Will be removed, after job scheduling implementation.
+     *
+     * @returns {Promise<object>}
+     */
+    async initAndRun(customTimeout) {
+      await this.init();
 
-      this.api = new MilestonesService({
-        repository,
-        milestonesConfig,
-        queries,
-      });
-    }
-  },
+      return this.scheduleRun(customTimeout);
+    },
+  };
+}
 
-  /**
-   * @returns {Promise<object>}
-   */
-  async run() {
-    const members = await this.api.checkMilestones('members');
-    let arr;
-    const stripeLiveEnabled = getStripeLiveEnabled();
-
-    if (stripeLiveEnabled) {
-      arr = await this.api.checkMilestones('arr');
-    }
-
-    return {
-      members,
-      arr,
-    };
-  },
-
-  /**
-   *
-   * @param {number} [customTimeout]
-   *
-   *  @returns {Promise<object>}
-   */
-  async scheduleRun(customTimeout) {
-    if (process.env.NODE_ENV === 'development') {
-      // Run the job within 5sec after boot when in local development mode
-      customTimeout = 5000;
-    }
-
-    const timeOut = customTimeout || JOB_TIMEOUT;
-
-    const today = new Date();
-    const msNow = today.getMilliseconds();
-    const newMs = msNow + timeOut;
-    const jobDate = today.setMilliseconds(newMs);
-
-    logging.info(`Running milestone emails job on ${new Date(jobDate).toString()}`);
-
-    return new Promise((resolve) => {
-      setTimeout(async () => {
-        const result = await this.run();
-        return resolve(result);
-      }, timeOut);
-    });
-  },
-
-  /**
-   * @param {number} [customTimeout]
-   * Only used temporary for testing purposes.
-   * Will be removed, after job scheduling implementation.
-   *
-   * @returns {Promise<object>}
-   */
-  async initAndRun(customTimeout) {
-    await this.init();
-
-    return this.scheduleRun(customTimeout);
-  },
-};
+module.exports = { createMilestonesService };

@@ -2,17 +2,21 @@ const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const InMemoryMilestoneRepository = require('../../../../../core/server/services/milestones/in-memory-milestone-repository');
 const Milestone = require('../../../../../core/server/services/milestones/milestone');
-const DomainEvents = require('@tryghost/domain-events');
+const {
+  MilestoneCreatedEvent,
+} = require('../../../../../core/server/services/milestones/milestone-created-event');
 const sinon = require('sinon');
 
 describe('InMemoryMilestoneRepository', function () {
   let repository;
-  let domainEventsSpy;
+  let emitSpy;
 
   beforeAll(async function () {
     const resourceId = new ObjectID();
-    domainEventsSpy = sinon.spy(DomainEvents, 'dispatch');
-    repository = new InMemoryMilestoneRepository({ DomainEvents });
+    emitSpy = sinon.spy();
+    repository = new InMemoryMilestoneRepository({
+      eventBus: { emit: emitSpy },
+    });
     const milestoneCreatePromises = [];
 
     const validInputs = [
@@ -83,7 +87,10 @@ describe('InMemoryMilestoneRepository', function () {
   });
 
   it('Can dispatch events when saving a new Milestone', async function () {
-    assert(domainEventsSpy.callCount === 6);
+    assert(emitSpy.callCount === 6);
+    for (const call of emitSpy.getCalls()) {
+      assert.equal(call.args[0], MilestoneCreatedEvent);
+    }
   });
 
   it('Can return the latest milestone for members', async function () {

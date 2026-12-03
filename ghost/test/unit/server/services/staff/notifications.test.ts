@@ -12,7 +12,6 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
-const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 const STAFF_PATH = require.resolve('../../../../../core/server/services/staff');
 
 type Handler = (event: unknown) => Promise<void>;
@@ -81,6 +80,7 @@ describe('Staff notifications', function () {
     readonly service: {
       emails: Emails;
       handleMemberCreated: (event: unknown) => Promise<void>;
+      handleMilestoneCreated(event: unknown): Promise<void>;
       handleSubscriptionActivated: (event: unknown) => Promise<void>;
       handleSubscriptionCancelled: (event: unknown) => Promise<void>;
     };
@@ -310,10 +310,6 @@ describe('Staff notifications', function () {
       expiryAt: new Date('2024-08-01T12:00:00.000Z'),
       canceledAt: new Date('2024-07-01T12:00:00.000Z'),
     });
-    const milestone = () =>
-      MilestoneCreatedEvent.create({
-        milestone: { type: 'members', value: 1000, emailSentAt: new Date() },
-      });
 
     it('logs a failed MemberCreatedEvent notification without rejecting', async function () {
       const failure = new Error('SMTP down');
@@ -358,7 +354,9 @@ describe('Staff notifications', function () {
       const failure = new Error('SMTP down');
       send.rejects(failure);
 
-      await handlerFor(MilestoneCreatedEvent)(milestone());
+      await root.service.handleMilestoneCreated({
+        milestone: { type: 'members', value: 1000, emailSentAt: new Date() },
+      });
 
       sinon.assert.calledOnceWithExactly(error, failure, 'Failed to notify milestone');
     });

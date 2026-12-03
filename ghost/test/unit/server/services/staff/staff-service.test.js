@@ -2,19 +2,14 @@
 const assert = require('node:assert/strict');
 // const testUtils = require('./utils');
 const sinon = require('sinon');
-const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 
 // Stuff we are testing
-const DomainEvents = require('@tryghost/domain-events');
-
 const StaffService = require('../../../../../core/server/services/staff/staff-service');
 const { staffEmailTemplateFiles } = require('../../../../utils/staff-email-template-files');
 
 // The collaborators the root injects.
 const collaborators = {
-  events: {
-    MilestoneCreatedEvent,
-  },
+  events: {},
   templateFiles: staffEmailTemplateFiles,
 };
 
@@ -203,45 +198,7 @@ describe('StaffService', function () {
     describe('subscribeEvents', function () {
       it('subscribes to events', async function () {
         service.subscribeEvents();
-        sinon.assert.callCount(subscribeStub, 1);
-        sinon.assert.calledWith(subscribeStub, MilestoneCreatedEvent);
-      });
-
-      it('listens to events', async function () {
-        service = new StaffService({
-          ...collaborators,
-          logging: {
-            warn: () => {},
-            error: () => {},
-          },
-          models: {
-            User: {
-              getEmailAlertUsers: getEmailAlertUsersStub,
-            },
-          },
-          mailer: {
-            send: mailStub,
-          },
-          DomainEvents,
-          settingsCache,
-          urlUtils,
-          blogIcon,
-          settingsHelpers,
-        });
-        service.subscribeEvents();
-        sinon.spy(service, 'handleEvent');
-
-        DomainEvents.dispatch(
-          MilestoneCreatedEvent.create({
-            milestone: {
-              type: 'arr',
-              value: '100',
-              currency: 'usd',
-            },
-          }),
-        );
-        await DomainEvents.allSettled();
-        sinon.assert.calledWith(service.handleEvent, MilestoneCreatedEvent);
+        sinon.assert.notCalled(subscribeStub);
       });
     });
 
@@ -438,14 +395,12 @@ describe('StaffService', function () {
       });
 
       it('handles milestone created event', async function () {
-        await service.handleEvent(MilestoneCreatedEvent, {
-          data: {
-            milestone: {
-              type: 'arr',
-              value: '1000',
-              currency: 'usd',
-              emailSentAt: Date.now(),
-            },
+        await service.handleMilestoneCreated({
+          milestone: {
+            type: 'arr',
+            value: '1000',
+            currency: 'usd',
+            emailSentAt: Date.now(),
           },
         });
         sinon.assert.calledWith(mailStub, sinon.match({ subject: `Ghost Site hit $1,000 ARR` }));

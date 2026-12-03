@@ -12,17 +12,17 @@ module.exports = class BookshelfMilestoneRepository {
   /** @type {Object} */
   #MilestoneModel;
 
-  /** @type {import('@tryghost/domain-events')} */
-  #DomainEvents;
+  /** @type {import('#support/events').EventBus} */
+  #eventBus;
 
   /**
    * @param {object} deps
    * @param {object} deps.MilestoneModel Bookshelf Model
-   * @param {import('@tryghost/domain-events')} deps.DomainEvents
+   * @param {import('#support/events').EventBus} deps.eventBus
    */
   constructor(deps) {
     this.#MilestoneModel = deps.MilestoneModel;
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
   }
 
   #modelToMilestone(model) {
@@ -59,8 +59,8 @@ module.exports = class BookshelfMilestoneRepository {
         id: data.id,
       });
     }
-    for (const event of milestone.events) {
-      this.#DomainEvents.dispatch(event);
+    for (const pending of milestone.events) {
+      this.#eventBus.emit(pending.event, pending.payload);
     }
   }
 

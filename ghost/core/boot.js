@@ -539,6 +539,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   assert(members.api, 'Members service should be initialized');
   assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');
   assert(recommendationsService.service, 'Recommendations service should be initialized');
+  assert(staffService.service, 'Staff service should be initialized');
   assert(members.verificationTrigger, 'Members verification trigger should be initialized');
   assert(members.api?.paymentsService, 'Members payments service should be initialized');
   assert(linkTracking.service, 'Link tracking service should be initialized');
@@ -704,7 +705,10 @@ async function initBackgroundServices({ config, eventBus }) {
   // Isolated like the jobs around it: a failed start is logged and the work below still starts.
   await runIsolated(() => require('./server/services/activitypub').init());
 
-  const { registerInInitBackgroundServices } = require('./register-event-subscribers');
+  const {
+    registerInInitBackgroundServices,
+    registerInInitBackgroundServicesMilestones,
+  } = require('./register-event-subscribers');
   registerInInitBackgroundServices({
     eventBus,
     activitypub: require('./server/services/activitypub'),
@@ -724,6 +728,14 @@ async function initBackgroundServices({ config, eventBus }) {
 
   const milestonesService = require('./server/services/milestones');
   milestonesService.initAndRun();
+
+  debug('Begin: Register background event subscribers');
+  const milestoneSlackNotifications = require('./server/services/milestones/slack-notifications');
+  registerInInitBackgroundServicesMilestones({
+    eventBus,
+    milestoneSlackNotifications: milestoneSlackNotifications.api,
+  });
+  debug('End: Register background event subscribers');
 
   debug('End: initBackgroundServices');
 }

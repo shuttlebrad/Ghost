@@ -55,6 +55,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   };
   const staffService = {
     handleMemberCreated: sinon.stub(),
+    handleMilestoneCreated: sinon.stub(),
     handleSubscriptionActivated: sinon.stub(),
     handleSubscriptionCancelled: sinon.stub(),
   };

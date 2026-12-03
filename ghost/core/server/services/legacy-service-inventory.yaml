@@ -4817,7 +4817,7 @@ services:
           - core/server/services/milestones/index.js
           - core/server/services/milestones/service.js
           - core/server/services/milestones/milestones-service.js
-          - core/server/services/milestones/milestone-created-event.js
+          - core/server/services/milestones/milestone-created-event.ts
         tests:
           - test/unit/server/services/milestones/index.test.ts
       construction:

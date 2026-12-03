@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import { EventBus } from '#support/events';
 import {
   registerInInitBackgroundServices,
+  registerInInitBackgroundServicesMilestones,
   registerInInitCore,
   registerInInitCoreSettings,
   registerInInitDynamicRouting,
@@ -115,6 +116,10 @@ import {
   MentionCreatedEvent,
   type MentionCreatedEventPayload,
 } from '../../core/server/services/mentions/mention-created-event';
+import {
+  MilestoneCreatedEvent,
+  type MilestoneCreatedEventPayload,
+} from '../../core/server/services/milestones/milestone-created-event';
 import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
@@ -239,6 +244,7 @@ function createInitServicesDeps<
     },
     staffService: {
       handleMemberCreated: sinon.stub().resolves(),
+      handleMilestoneCreated: sinon.stub().resolves(),
       handleSubscriptionActivated: sinon.stub().resolves(),
       handleSubscriptionCancelled: sinon.stub().resolves(),
     },
@@ -1519,6 +1525,52 @@ describe('register-event-subscribers', function () {
     sinon.assert.notCalled(lastSeenAtUpdater.handleMemberLinkClick);
   });
 
+  it('registers MilestoneCreatedEvent in init and background phases in order and ignores missing Slack notifications', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+    const milestoneSlackNotifications = {
+      handleMilestoneCreated: sinon.stub().resolves(),
+    };
+
+    registerInInitServices({ eventBus, ...deps });
+    registerInInitBackgroundServicesMilestones({
+      eventBus,
+      milestoneSlackNotifications: undefined,
+    });
+    registerInInitBackgroundServicesMilestones({ eventBus, milestoneSlackNotifications });
+
+    const payload: MilestoneCreatedEventPayload = {
+      milestone: {
+        type: 'members',
+        value: 1000,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        emailSentAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+      meta: {
+        currentValue: 1005,
+      },
+    };
+    eventBus.emit(MilestoneCreatedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.staffService.handleMilestoneCreated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.calledOnceWithExactly(
+      milestoneSlackNotifications.handleMilestoneCreated,
+      sinon.match.same(payload),
+    );
+    sinon.assert.callOrder(
+      deps.staffService.handleMilestoneCreated,
+      milestoneSlackNotifications.handleMilestoneCreated,
+    );
+  });
+
   it(
     'accounts for every defined typed event in registration or the explicit no-subscriber list',
     { timeout: 15000 },
@@ -1536,6 +1588,7 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('segment.edited'));
       assert.ok(definedNames.includes('segment.deleted'));
       assert.ok(definedNames.includes('mention.created'));
+      assert.ok(definedNames.includes('milestone.created'));
 
       const eventBus = new EventBus<Knex.Transaction, RequestContext>({
         logger: { error: () => {}, warn: () => {} },
@@ -1558,6 +1611,9 @@ describe('register-event-subscribers', function () {
         handleTimezoneEdited: sinon.stub(),
       };
       const activitypub = { configureActivityPub: sinon.stub() };
+      const milestoneSlackNotifications = {
+        handleMilestoneCreated: sinon.stub().resolves(),
+      };
       const offersModule = {
         handleOfferCodeChange: sinon.stub(),
         handleOfferCreated: sinon.stub(),
@@ -1584,6 +1640,7 @@ describe('register-event-subscribers', function () {
       registerInInitDynamicRouting({ eventBus, bridge });
       registerInInitServices({ eventBus, ...deps });
       registerInInitBackgroundServices({ eventBus, activitypub });
+      registerInInitBackgroundServicesMilestones({ eventBus, milestoneSlackNotifications });
 
       const registeredNames = new Set<string>();
       for (const call of registerSpy.getCalls()) {

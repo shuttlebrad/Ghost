@@ -67,6 +67,7 @@ describe('Boot event bus wiring', function () {
     };
     const staffService = {
       handleMemberCreated: sinon.stub(),
+      handleMilestoneCreated: sinon.stub(),
       handleSubscriptionActivated: sinon.stub(),
       handleSubscriptionCancelled: sinon.stub(),
     };
@@ -100,6 +101,7 @@ describe('Boot event bus wiring', function () {
     const recordSegmentHistory = sinon.stub();
     const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
     const registerInInitBackgroundServices = sinon.stub();
+    const registerInInitBackgroundServicesMilestones = sinon.stub();
 
     const config = {
       get: (key: string) => {
@@ -179,6 +181,7 @@ describe('Boot event bus wiring', function () {
           registerInInitDynamicRouting,
           registerInInitServices,
           registerInInitBackgroundServices,
+          registerInInitBackgroundServicesMilestones,
         },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
@@ -276,6 +279,8 @@ describe('Boot event bus wiring', function () {
       postsPublic: sinon.match.same(postsPublicService),
       webhooks: sinon.match.same(webhooks),
     });
+    sinon.assert.notCalled(registerInInitBackgroundServices);
+    sinon.assert.notCalled(registerInInitBackgroundServicesMilestones);
   });
 
   it('registers frontend sitemap subscribers before initializing the frontend app in initExpressApps', async function () {

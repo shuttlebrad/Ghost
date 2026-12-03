@@ -29,7 +29,6 @@ export default defineService('Staff', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const { blogIcon } = require('../../lib/image');
   const settingsHelpers = require('../settings-helpers');
-  const MilestoneCreatedEvent = require('../milestones/milestone-created-event');
 
   const service = new StaffService({
     logging,
@@ -43,9 +42,7 @@ export default defineService('Staff', () => {
     // Boot awaits member attribution first; Staff keeps this instance.
     memberAttributionService: memberAttribution.service,
     labs,
-    events: {
-      MilestoneCreatedEvent,
-    },
+    events: {},
     // Reads are confined to the fixed staff template files in this directory.
     templateFiles: createStaffEmailTemplateFiles({
       readFile: (file) => fs.promises.readFile(path.join(TEMPLATE_DIRECTORY, file), 'utf8'),

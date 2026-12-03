@@ -1,10 +1,13 @@
-const DomainEvents = require('@tryghost/domain-events');
 const config = require('../../../../shared/config');
 const logging = require('@tryghost/logging');
 
 class SlackNotificationsServiceWrapper {
   /** @type {import('./slack-notifications-service')} */
   #api;
+
+  get api() {
+    return this.#api;
+  }
 
   /**
    *
@@ -27,7 +30,6 @@ class SlackNotificationsServiceWrapper {
     });
 
     return new SlackNotificationsService({
-      DomainEvents,
       logging,
       config: {
         isEnabled,
@@ -40,7 +42,7 @@ class SlackNotificationsServiceWrapper {
 
   init() {
     if (this.#api) {
-      // Prevent creating duplicate DomainEvents subscribers
+      // Prevent creating duplicate service instances
       return;
     }
 
@@ -59,8 +61,6 @@ class SlackNotificationsServiceWrapper {
       webhookUrl,
       minThreshold,
     });
-
-    this.#api.subscribeEvents();
   }
 }
 

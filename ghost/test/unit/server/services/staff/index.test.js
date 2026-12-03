@@ -3,11 +3,8 @@ const staffService = require('../../../../../core/server/services/staff').defaul
 const emailAddressService = require('../../../../../core/server/services/email-address');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
 
-const DomainEvents = require('@tryghost/domain-events');
 const { mockManager } = require('../../../../utils/e2e-framework');
 const models = require('../../../../../core/server/models');
-
-const MilestoneCreatedEvent = require('../../../../../core/server/services/milestones/milestone-created-event');
 
 describe('Staff Service:', function () {
   let emailMockReceiver;
@@ -226,23 +223,18 @@ describe('Staff Service:', function () {
   describe('milestone created event:', function () {
     it('sends email for achieved milestone', async function () {
       await staffService.init();
-      DomainEvents.dispatch(
-        MilestoneCreatedEvent.create({
-          milestone: {
-            type: 'arr',
-            currency: 'usd',
-            value: 1000,
-            createdAt: new Date(),
-            emailSentAt: new Date(),
-          },
-          meta: {
-            currentValue: 105,
-          },
-        }),
-      );
-
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
+      await staffService.service.handleMilestoneCreated({
+        milestone: {
+          type: 'arr',
+          currency: 'usd',
+          value: 1000,
+          createdAt: new Date(),
+          emailSentAt: new Date(),
+        },
+        meta: {
+          currentValue: 105,
+        },
+      });
 
       emailMockReceiver.assertSentEmailCount(1);
 
@@ -253,42 +245,33 @@ describe('Staff Service:', function () {
     });
 
     it('does not send email when no email created at provided or a reason is set', async function () {
-      DomainEvents.dispatch(
-        MilestoneCreatedEvent.create({
-          milestone: {
-            type: 'arr',
-            currency: 'usd',
-            value: 1000,
-            createdAt: new Date(),
-            emailSentAt: null,
-          },
+      await staffService.init();
+      await staffService.service.handleMilestoneCreated({
+        milestone: {
+          type: 'arr',
+          currency: 'usd',
+          value: 1000,
+          createdAt: new Date(),
+          emailSentAt: null,
+        },
+        meta: {
+          currentValue: 105,
+        },
+      });
+
+      await staffService.service.handleMilestoneCreated({
+        milestone: {
+          type: 'arr',
+          currency: 'usd',
+          value: 1000,
+          createdAt: new Date(),
+          emailSentAt: new Date(),
           meta: {
             currentValue: 105,
+            reason: 'import',
           },
-        }),
-      );
-
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
-
-      DomainEvents.dispatch(
-        MilestoneCreatedEvent.create({
-          milestone: {
-            type: 'arr',
-            currency: 'usd',
-            value: 1000,
-            createdAt: new Date(),
-            emailSentAt: new Date(),
-            meta: {
-              currentValue: 105,
-              reason: 'import',
-            },
-          },
-        }),
-      );
-
-      // Wait for the dispatched events (because this happens async)
-      await DomainEvents.allSettled();
+        },
+      });
 
       emailMockReceiver.assertSentEmailCount(0);
     });

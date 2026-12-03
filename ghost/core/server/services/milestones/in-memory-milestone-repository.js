@@ -13,15 +13,15 @@ module.exports = class InMemoryMilestoneRepository {
   /** @type {Object.<string, true>} */
   #ids = {};
 
-  /** @type {import('@tryghost/domain-events')} */
-  #DomainEvents;
+  /** @type {import('#support/events').EventBus} */
+  #eventBus;
 
   /**
    * @param {object} deps
-   * @param {import('@tryghost/domain-events')} deps.DomainEvents
+   * @param {import('#support/events').EventBus} deps.eventBus
    */
   constructor(deps) {
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
   }
 
   /**
@@ -40,8 +40,8 @@ module.exports = class InMemoryMilestoneRepository {
       this.#ids[milestone.id.toHexString()] = true;
     }
 
-    for (const event of milestone.events) {
-      this.#DomainEvents.dispatch(event);
+    for (const pending of milestone.events) {
+      this.#eventBus.emit(pending.event, pending.payload);
     }
   }
 

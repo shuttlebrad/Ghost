@@ -1,6 +1,6 @@
 const ObjectID = require('bson-objectid').default;
 const { ValidationError } = require('@tryghost/errors');
-const MilestoneCreatedEvent = require('./milestone-created-event');
+const { MilestoneCreatedEvent } = require('./milestone-created-event');
 
 module.exports = class Milestone {
   /** @type {Array} */
@@ -131,7 +131,10 @@ module.exports = class Milestone {
     });
 
     if (isNew) {
-      milestone.events.push(MilestoneCreatedEvent.create({ milestone, meta: data?.meta }));
+      milestone.events.push({
+        event: MilestoneCreatedEvent,
+        payload: { milestone, meta: data?.meta },
+      });
     }
 
     return milestone;

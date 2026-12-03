@@ -1,5 +1,3 @@
-const MilestoneCreatedEvent = require('../milestone-created-event');
-
 /**
  * @typedef {import('../milestone')} Milestone
  */
@@ -31,9 +29,6 @@ const MilestoneCreatedEvent = require('../milestone-created-event');
  */
 
 module.exports = class SlackNotificationsService {
-  /** @type {import('@tryghost/domain-events')} */
-  #DomainEvents;
-
   /** @type {import('@tryghost/logging').GhostLogger} */
   #logging;
 
@@ -46,13 +41,11 @@ module.exports = class SlackNotificationsService {
   /**
    *
    * @param {object} deps
-   * @param {import('@tryghost/domain-events')} deps.DomainEvents
    * @param {config} deps.config
    * @param {import('@tryghost/logging').GhostLogger} deps.logging
    * @param {ISlackNotifications} deps.slackNotifications
    */
   constructor(deps) {
-    this.#DomainEvents = deps.DomainEvents;
     this.#logging = deps.logging;
     this.#config = deps.config;
     this.#slackNotifications = deps.slackNotifications;
@@ -60,31 +53,22 @@ module.exports = class SlackNotificationsService {
 
   /**
    *
-   * @param {MilestoneCreatedEvent} type
-   * @param {object} event
-   * @param {object} event.data
+   * @param {import('../milestone-created-event').MilestoneCreatedEventPayload} event
    *
    * @returns {Promise<void>}
    */
-  async #handleEvent(type, event) {
+  async handleMilestoneCreated(event) {
     if (
-      type === MilestoneCreatedEvent &&
-      event.data.milestone &&
+      event.milestone &&
       this.#config.isEnabled &&
       this.#config.webhookUrl &&
-      this.#config.minThreshold < event.data.milestone.value
+      this.#config.minThreshold < event.milestone.value
     ) {
       try {
-        await this.#slackNotifications.notifyMilestoneReceived(event.data);
+        await this.#slackNotifications.notifyMilestoneReceived(event);
       } catch (error) {
         this.#logging.error(error);
       }
     }
-  }
-
-  subscribeEvents() {
-    this.#DomainEvents.subscribe(MilestoneCreatedEvent, async (event) => {
-      await this.#handleEvent(MilestoneCreatedEvent, event);
-    });
   }
 };

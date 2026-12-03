@@ -93,6 +93,10 @@ import {
   type MentionCreatedEventPayload,
 } from './server/services/mentions/mention-created-event';
 import {
+  MilestoneCreatedEvent,
+  type MilestoneCreatedEventPayload,
+} from './server/services/milestones/milestone-created-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
@@ -228,6 +232,7 @@ export interface PaymentsEventHandlers {
 
 export interface StaffEventHandlers {
   handleMemberCreated(event: MemberCreatedEventPayload): Promise<void>;
+  handleMilestoneCreated(event: MilestoneCreatedEventPayload): Promise<void>;
   handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
   handleSubscriptionCancelled(event: SubscriptionCancelledEventPayload): Promise<void>;
 }
@@ -312,9 +317,18 @@ export interface ActivityPubEventHandlers {
   configureActivityPub(): Promise<unknown> | void;
 }
 
+export interface MilestoneSlackNotificationsEventHandlers {
+  handleMilestoneCreated(event: MilestoneCreatedEventPayload): Promise<void>;
+}
+
 export interface RegisterInInitBackgroundServicesDependencies {
   eventBus: GhostEventBus;
   activitypub: ActivityPubEventHandlers;
+}
+
+export interface RegisterInInitBackgroundServicesMilestonesDependencies {
+  eventBus: GhostEventBus;
+  milestoneSlackNotifications?: MilestoneSlackNotificationsEventHandlers | null;
 }
 
 const STRIPE_SETTING_KEYS = [
@@ -425,8 +439,9 @@ export function registerInInitDynamicRouting({
  * has finished. Because legacy listeners registered inside their owning service's
  * `init()`, a subscriber wired here misses any event emitted during `initServices`
  * before this call. None of `email.suppressed`, `member.commented`, `member.created`,
- * `mention.created`, `segment.*`, `stripe_*key` edits, `locale` edits, `member.*` events,
- * `tag.*` events, or `site.changed` are emitted during `initServices`.
+ * `mention.created`, `milestone.created` (Staff notifications; milestones initialize in `initBackgroundServices`),
+ * `segment.*`, `stripe_*key` edits, `locale` edits, `member.*` events, `tag.*` events,
+ * or `site.changed` are emitted during `initServices`.
  */
 export function registerInInitServices({
   eventBus,
@@ -487,6 +502,9 @@ export function registerInInitServices({
 
   eventBus.register(MentionCreatedEvent, {
     afterCommit: [(event) => recommendations.handleMentionCreated(event)],
+  });
+  eventBus.register(MilestoneCreatedEvent, {
+    afterCommit: [(event) => staffService.handleMilestoneCreated(event)],
   });
   if (lastSeenAtUpdater.shouldUpdateForClickTracking()) {
     eventBus.register(MemberLinkClickEvent, {
@@ -646,7 +664,11 @@ export function registerInInitServices({
 }
 
 /**
- * Registers typed event subscribers for background services initialized in `initBackgroundServices`.
+ * Registers typed event subscribers for ActivityPub initialized in `initBackgroundServices`.
+ *
+ * `boot.js` calls this immediately after `activitypub.init()` so `SettingsEditedEvent`
+ * updates for `labs`, `social_web`, and `is_private` are handled without missing edits
+ * during the remaining background jobs setup.
  */
 export function registerInInitBackgroundServices({
   eventBus,
@@ -657,4 +679,23 @@ export function registerInInitBackgroundServices({
       forSettingKey(ACTIVITYPUB_SETTING_KEYS, () => activitypub.configureActivityPub()),
     ],
   });
+}
+
+/**
+ * Registers typed event subscribers for milestones initialized at the end of `initBackgroundServices`.
+ *
+ * `boot.js` calls this immediately after `milestonesService.initAndRun()` synchronously
+ * initializes `milestones/slack-notifications` (and before the milestone timer runs).
+ * `initBackgroundServices` returns early under `NODE_ENV=test*`, preserving the legacy
+ * behavior where milestone Slack notifications do not subscribe during test boots.
+ */
+export function registerInInitBackgroundServicesMilestones({
+  eventBus,
+  milestoneSlackNotifications,
+}: RegisterInInitBackgroundServicesMilestonesDependencies): void {
+  if (milestoneSlackNotifications) {
+    eventBus.register(MilestoneCreatedEvent, {
+      afterCommit: [(event) => milestoneSlackNotifications.handleMilestoneCreated(event)],
+    });
+  }
 }

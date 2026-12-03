@@ -14,6 +14,7 @@ function createBackgroundHarness(
   const activitypub = { init: activity, configureActivityPub: sinon.stub() };
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const registerInInitBackgroundServices = sinon.stub();
+  const registerInInitBackgroundServicesMilestones = sinon.stub();
   const themes = { loadInactiveThemes: sinon.stub() };
   const logging = { error: sinon.stub() };
   const updateCheck = { scheduleJobs: sinon.stub().resolves() };
@@ -32,11 +33,16 @@ function createBackgroundHarness(
     runExpiredCompCleanupJob: sinon.stub().resolves(),
   };
   const remoteFlags = { init: sinon.stub() };
+  const milestoneSlackNotifications = { handleMilestoneCreated: sinon.stub() };
   const jobsInstance = { keepsJobsUntilSettled: () => keepsJobsUntilSettled };
   const initBackgroundServices = loadBootFunction(
     'initBackgroundServices',
     {
       '@tryghost/logging': logging,
+      './register-event-subscribers': {
+        registerInInitBackgroundServices,
+        registerInInitBackgroundServicesMilestones,
+      },
       './server/services/email-analytics/jobs': emailAnalyticsJobs,
       './server/services/themes': themes,
       './server/services/email-service': { service: { resumeInterruptedSends: recovery } },
@@ -48,11 +54,11 @@ function createBackgroundHarness(
       './server/services/stripe/jobs': stripeJobs,
       './server/services/jobs-service': { getInstance: () => jobsInstance },
       './server/services/activitypub': activitypub,
-      './register-event-subscribers': { registerInInitBackgroundServices },
       './server/services/tinybird-sync': tinybirdSync,
       './server/services/update-check': updateCheck,
       './server/services/remote-flags': remoteFlags,
       './server/services/milestones': milestones,
+      './server/services/milestones/slack-notifications': { api: milestoneSlackNotifications },
     },
     { globals: { process: { env: { NODE_ENV: environment } } } },
   );
@@ -65,6 +71,7 @@ function createBackgroundHarness(
     activitypub,
     eventBus,
     registerInInitBackgroundServices,
+    registerInInitBackgroundServicesMilestones,
     emailAnalyticsJobs,
     logging,
     updateCheck,
@@ -76,6 +83,7 @@ function createBackgroundHarness(
     giftJobs,
     memberJobs,
     remoteFlags,
+    milestoneSlackNotifications,
     jobsInstance,
   };
 }
@@ -125,6 +133,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.updateCheck.scheduleJobs,
     boot.remoteFlags.init,
     boot.milestones.initAndRun,
+    boot.registerInInitBackgroundServicesMilestones,
   ];
 }
 
@@ -138,6 +147,8 @@ for (const environment of ['test', 'testing', 'testing-mysql']) {
     sinon.assert.notCalled(boot.giftRecovery);
     sinon.assert.notCalled(boot.activity);
     sinon.assert.notCalled(boot.milestones.initAndRun);
+    sinon.assert.notCalled(boot.registerInInitBackgroundServices);
+    sinon.assert.notCalled(boot.registerInInitBackgroundServicesMilestones);
   });
 }
 
@@ -360,5 +371,26 @@ it('logs a failed ActivityPub start and still starts the background work after i
     boot.updateCheck.scheduleJobs,
     boot.remoteFlags.init,
     boot.milestones.initAndRun,
+  );
+});
+
+it('registers ActivityPub immediately after init and milestone subscribers after milestones start', async function () {
+  const boot = createBackgroundHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.registerInInitBackgroundServices, {
+    eventBus: sinon.match.same(boot.eventBus),
+    activitypub: sinon.match.same(boot.activitypub),
+  });
+  sinon.assert.calledOnceWithExactly(boot.registerInInitBackgroundServicesMilestones, {
+    eventBus: sinon.match.same(boot.eventBus),
+    milestoneSlackNotifications: sinon.match.same(boot.milestoneSlackNotifications),
+  });
+  sinon.assert.callOrder(
+    boot.activity,
+    boot.registerInInitBackgroundServices,
+    boot.tinybirdSync.scheduleJob,
+    boot.milestones.initAndRun,
+    boot.registerInInitBackgroundServicesMilestones,
   );
 });

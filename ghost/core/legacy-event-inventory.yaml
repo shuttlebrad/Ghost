@@ -34,20 +34,8 @@ domainEvents:
   server/services/members/members-api/repositories/member-repository.js:
     imports: 1
     dispatch: 1
-  server/services/milestones/bookshelf-milestone-repository.js:
-    dispatch: 1
-  server/services/milestones/in-memory-milestone-repository.js:
-    dispatch: 1
-  server/services/milestones/service.js:
-    imports: 1
-  server/services/milestones/slack-notifications/service.js:
-    imports: 1
-  server/services/milestones/slack-notifications/slack-notifications-service.js:
-    subscribe: 1
   server/services/staff/index.ts:
     imports: 1
-  server/services/staff/staff-service.js:
-    subscribe: 1
   server/services/tiers/index.ts:
     imports: 1
   server/services/tiers/tier-repository.js:
@@ -88,6 +76,8 @@ opaqueFields:
   server/services/link-redirection/redirect-event.ts:
     opaque: 2
   server/services/mentions/mention-created-event.ts:
+    opaque: 1
+  server/services/milestones/milestone-created-event.ts:
     opaque: 1
   server/services/offers/domain/events/offer-code-change-event.ts:
     opaque: 2

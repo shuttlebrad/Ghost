@@ -2,8 +2,6 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const SlackNotificationsService = require('../../../../../../core/server/services/milestones/slack-notifications/slack-notifications-service');
 const ObjectId = require('bson-objectid').default;
-const MilestoneCreatedEvent = require('../../../../../../core/server/services/milestones/milestone-created-event');
-const DomainEvents = require('@tryghost/domain-events');
 
 describe('SlackNotificationsService', function () {
   describe('Constructor', function () {
@@ -32,37 +30,13 @@ describe('SlackNotificationsService', function () {
       sinon.restore();
     });
 
-    describe('subscribeEvents', function () {
-      it('subscribes to events', async function () {
-        const subscribeStub = sinon.stub().resolves();
-
-        service = new SlackNotificationsService({
-          logging: {
-            warn: () => {},
-            error: loggingSpy,
-          },
-          DomainEvents: {
-            subscribe: subscribeStub,
-          },
-          siteUrl: 'https://ghost.example',
-          config,
-          slackNotifications: {
-            notifyMilestoneReceived: slackNotificationStub,
-          },
-        });
-
-        service.subscribeEvents();
-        assert(subscribeStub.callCount === 1);
-        assert(subscribeStub.calledWith(MilestoneCreatedEvent) === true);
-      });
-
+    describe('handleMilestoneCreated', function () {
       it('handles milestone created event', async function () {
         service = new SlackNotificationsService({
           logging: {
             warn: () => {},
             error: loggingSpy,
           },
-          DomainEvents,
           siteUrl: 'https://ghost.example',
           config,
           slackNotifications: {
@@ -70,25 +44,19 @@ describe('SlackNotificationsService', function () {
           },
         });
 
-        service.subscribeEvents();
-
-        DomainEvents.dispatch(
-          MilestoneCreatedEvent.create({
-            milestone: {
-              id: new ObjectId().toHexString(),
-              type: 'arr',
-              value: 10000,
-              currency: 'usd',
-              createdAt: new Date(),
-              emailSentAt: new Date(),
-            },
-            meta: {
-              currentValue: 13980,
-            },
-          }),
-        );
-
-        await DomainEvents.allSettled();
+        await service.handleMilestoneCreated({
+          milestone: {
+            id: new ObjectId().toHexString(),
+            type: 'arr',
+            value: 10000,
+            currency: 'usd',
+            createdAt: new Date(),
+            emailSentAt: new Date(),
+          },
+          meta: {
+            currentValue: 13980,
+          },
+        });
 
         assert(loggingSpy.callCount === 0);
         sinon.assert.calledOnce(slackNotificationStub);
@@ -100,7 +68,6 @@ describe('SlackNotificationsService', function () {
             warn: () => {},
             error: loggingSpy,
           },
-          DomainEvents,
           siteUrl: 'https://ghost.example',
           config: {
             isEnabled: false,
@@ -111,11 +78,7 @@ describe('SlackNotificationsService', function () {
           },
         });
 
-        service.subscribeEvents();
-
-        DomainEvents.dispatch(MilestoneCreatedEvent.create({ milestone: {} }));
-
-        await DomainEvents.allSettled();
+        await service.handleMilestoneCreated({ milestone: {} });
 
         assert(loggingSpy.callCount === 0);
         assert(slackNotificationStub.callCount === 0);
@@ -127,7 +90,6 @@ describe('SlackNotificationsService', function () {
             warn: () => {},
             error: loggingSpy,
           },
-          DomainEvents,
           siteUrl: 'https://ghost.example',
           config: {
             isEnabled: false,
@@ -138,25 +100,19 @@ describe('SlackNotificationsService', function () {
           },
         });
 
-        service.subscribeEvents();
-
-        DomainEvents.dispatch(
-          MilestoneCreatedEvent.create({
-            milestone: {
-              id: new ObjectId().toHexString(),
-              type: 'arr',
-              value: 1000,
-              currency: 'usd',
-              createdAt: new Date(),
-              emailSentAt: new Date(),
-            },
-            meta: {
-              currentValue: 1398,
-            },
-          }),
-        );
-
-        await DomainEvents.allSettled();
+        await service.handleMilestoneCreated({
+          milestone: {
+            id: new ObjectId().toHexString(),
+            type: 'arr',
+            value: 1000,
+            currency: 'usd',
+            createdAt: new Date(),
+            emailSentAt: new Date(),
+          },
+          meta: {
+            currentValue: 1398,
+          },
+        });
 
         assert(loggingSpy.callCount === 0);
         assert(slackNotificationStub.callCount === 0);
@@ -168,7 +124,6 @@ describe('SlackNotificationsService', function () {
             warn: () => {},
             error: loggingSpy,
           },
-          DomainEvents,
           siteUrl: 'https://ghost.example',
           config: {
             isEnabled: true,
@@ -179,11 +134,7 @@ describe('SlackNotificationsService', function () {
           },
         });
 
-        service.subscribeEvents();
-
-        DomainEvents.dispatch(MilestoneCreatedEvent.create({ milestone: {} }));
-
-        await DomainEvents.allSettled();
+        await service.handleMilestoneCreated({ milestone: {} });
 
         assert(loggingSpy.callCount === 0);
         assert(slackNotificationStub.callCount === 0);
@@ -195,7 +146,6 @@ describe('SlackNotificationsService', function () {
             warn: () => {},
             error: loggingSpy,
           },
-          DomainEvents,
           siteUrl: 'https://ghost.example',
           config,
           slackNotifications: {
@@ -205,20 +155,15 @@ describe('SlackNotificationsService', function () {
           },
         });
 
-        service.subscribeEvents();
+        await service.handleMilestoneCreated({
+          milestone: {
+            type: 'members',
+            name: 'members-10000',
+            value: 10000,
+            createdAt: new Date(),
+          },
+        });
 
-        DomainEvents.dispatch(
-          MilestoneCreatedEvent.create({
-            milestone: {
-              type: 'members',
-              name: 'members-10000',
-              value: 10000,
-              createdAt: new Date(),
-            },
-          }),
-        );
-
-        await DomainEvents.allSettled();
         const loggingSpyCall = loggingSpy.getCall(0).args[0];
         sinon.assert.calledOnce(loggingSpy);
         assert(loggingSpyCall instanceof Error);

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
 import {
   PostPublishedEditedEvent,
@@ -7,10 +6,10 @@ import {
 } from '../../core/server/models/events/post-events';
 import type indexNowRoot from '../../core/server/services/indexnow-ping';
 import type slackPingRoot from '../../core/server/services/slack-ping';
+import { SlackTestEvent } from '../../core/shared/events/slack-test-event';
 
 const { agentProvider } = require('../utils/e2e-framework');
 const { getEventBus } = require('../utils/event-bus');
-const events: EventEmitter = require('../../core/server/lib/common/events');
 const indexnow: typeof indexNowRoot = require('../../core/server/services/indexnow-ping').default;
 const slack: typeof slackPingRoot = require('../../core/server/services/slack-ping').default;
 
@@ -26,10 +25,6 @@ describe('Service roots across boots in one process', function () {
     const indexnowPing = sinon.stub(indexnowService, 'ping').resolves();
     const slackPing = sinon.stub(slackService, 'ping');
 
-    const countSlackTest = () =>
-      events
-        .listeners('slack.test')
-        .filter((registered) => registered === slackService.testListener).length;
     const emitPostEventsAndMeasure = () => {
       indexnowPing.resetHistory();
       slackPing.resetHistory();
@@ -42,10 +37,14 @@ describe('Service roots across boots in one process', function () {
       };
       bus.emit(PostPublishedEvent, { model: postModel, options: {} });
       bus.emit(PostPublishedEditedEvent, { model: postModel, options: {} });
+      const indexnowCount = indexnowPing.callCount;
+      const slackPostCount = slackPing.callCount;
+      slackPing.resetHistory();
+      bus.emit(SlackTestEvent, {});
       return {
-        indexnow: indexnowPing.callCount,
-        slackPost: slackPing.callCount,
-        slackTest: countSlackTest(),
+        indexnow: indexnowCount,
+        slackPost: slackPostCount,
+        slackTest: slackPing.callCount,
       };
     };
 

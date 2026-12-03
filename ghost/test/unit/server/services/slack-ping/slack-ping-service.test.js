@@ -42,10 +42,7 @@ function createService() {
 
   const logging = createLoggingFake();
 
-  // Chainable so `events.removeListener(...).on(...)` works.
-  const events = { removeListener: sinon.stub().returnsThis(), on: sinon.stub().returnsThis() };
-
-  const deps = { blogIcon, events, logging, request, settingsCache, urlService, urlUtils };
+  const deps = { blogIcon, logging, request, settingsCache, urlService, urlUtils };
   const service = new SlackPingService(deps);
 
   return { service, deps };
@@ -95,14 +92,23 @@ describe('Slack Ping', function () {
     nock.cleanAll();
   });
 
-  describe('subscribeEvents()', function () {
-    it('registers listener for slack.test and activates post handling', function () {
-      const { service, deps } = createService();
+  describe('subscribeEvents() / unsubscribeEvents()', function () {
+    it('gates post and test event handling with the active flag', function () {
+      const testPost = _.clone(testUtils.DataGenerator.Content.posts[2]);
+      const { service } = createService();
+      const ping = sinon.stub(service, 'ping');
+
+      service.unsubscribeEvents();
+      service.handlePostEvent({ model: createPostModel(testPost), options: {} });
+      service.handleTestEvent();
+      sinon.assert.notCalled(ping);
 
       service.subscribeEvents();
-
-      sinon.assert.calledOnce(deps.events.on);
-      sinon.assert.calledWith(deps.events.on, 'slack.test', service.testListener);
+      service.handleTestEvent();
+      sinon.assert.calledOnceWithExactly(ping, {
+        message:
+          'Heya! This is a test notification from your Ghost blog :smile:. Seems to work fine!',
+      });
     });
   });
 

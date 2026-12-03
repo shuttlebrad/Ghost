@@ -75,6 +75,7 @@ import {
 } from '../../core/shared/events/member-comment-event';
 import type { RequestContext } from '../../core/shared/request-context';
 import { SiteChangedEvent } from '../../core/shared/events/site-changed-event';
+import { SlackTestEvent } from '../../core/shared/events/slack-test-event';
 import {
   assertUniqueStaticEventNames,
   coreRoot,
@@ -226,7 +227,7 @@ describe('register-event-subscribers', function () {
     const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnow = { handlePostEvent: sinon.stub() };
-    const slack = { handlePostEvent: sinon.stub() };
+    const slack = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
     const postScheduling = {
       handleScheduled: sinon.stub(),
       handleRescheduled: sinon.stub(),
@@ -381,7 +382,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -430,7 +431,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -496,7 +497,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -592,7 +593,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -649,6 +650,7 @@ describe('register-event-subscribers', function () {
       handlePostEvent: sinon.stub().callsFake(() => {
         order.push('slack');
       }),
+      handleTestEvent: sinon.stub(),
     };
     const webhooks = {
       handleEvent: sinon.stub().callsFake((eventName: string) => {
@@ -760,7 +762,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling,
       tagsPublic: { handleSiteChanged: sinon.stub() },
       postsPublic: { handleSiteChanged: sinon.stub() },
@@ -824,7 +826,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -918,7 +920,7 @@ describe('register-event-subscribers', function () {
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
-      slack: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() },
       postScheduling: {
         handleScheduled: sinon.stub(),
         handleRescheduled: sinon.stub(),
@@ -944,6 +946,45 @@ describe('register-event-subscribers', function () {
     sinon.assert.calledOnce(tagsPublic.handleSiteChanged);
     sinon.assert.calledOnce(postsPublic.handleSiteChanged);
     sinon.assert.calledOnceWithExactly(webhooks.handleEvent, 'site.changed');
+  });
+
+  it('registers SlackTestEvent for slack.handleTestEvent', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const slack = {
+      handlePostEvent: sinon.stub(),
+      handleTestEvent: sinon.stub(),
+    };
+
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack,
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
+      tagsPublic: { handleSiteChanged: sinon.stub() },
+      postsPublic: { handleSiteChanged: sinon.stub() },
+      webhooks: { handleEvent: sinon.stub() },
+    });
+
+    eventBus.emit(SlackTestEvent, {});
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnce(slack.handleTestEvent);
+    sinon.assert.notCalled(slack.handlePostEvent);
   });
 
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
@@ -988,7 +1029,7 @@ describe('register-event-subscribers', function () {
     const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnow = { handlePostEvent: sinon.stub() };
-    const slack = { handlePostEvent: sinon.stub() };
+    const slack = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
     const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 

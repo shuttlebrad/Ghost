@@ -27,11 +27,6 @@ type BlogIcon = {
 
 type RequestFn = (url: string, options: Record<string, unknown>) => Promise<unknown>;
 
-type ModelEvents = {
-  removeListener(event: 'slack.test', listener: () => void): ModelEvents;
-  on(event: 'slack.test', listener: () => void): ModelEvents;
-};
-
 type SlackAuthor = {
   name?: string;
   profile_image?: string;
@@ -53,7 +48,6 @@ type SlackPingPayload = {
 
 export type SlackPingServiceDeps = {
   blogIcon: BlogIcon;
-  events: ModelEvents;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   request: RequestFn;
   settingsCache: SettingsCache;
@@ -70,18 +64,15 @@ function hasPostProperties(data: Record<string, unknown>): boolean {
 
 export class SlackPingService {
   blogIcon: BlogIcon;
-  events: ModelEvents;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   request: RequestFn;
   settingsCache: SettingsCache;
   urlService: UrlService;
   urlUtils: UrlUtils;
-  testListener: () => void;
   #active = true;
 
   constructor({
     blogIcon,
-    events,
     logging,
     request,
     settingsCache,
@@ -89,15 +80,11 @@ export class SlackPingService {
     urlUtils,
   }: SlackPingServiceDeps) {
     this.blogIcon = blogIcon;
-    this.events = events;
     this.logging = logging;
     this.request = request;
     this.settingsCache = settingsCache;
     this.urlService = urlService;
     this.urlUtils = urlUtils;
-
-    // Stable reference lets this instance remove its own test listener.
-    this.testListener = this.handleTestEvent.bind(this);
   }
 
   getSlackSettings(): { username: string | undefined; url: string | undefined } {
@@ -277,6 +264,10 @@ export class SlackPingService {
    * verify the webhook configuration.
    */
   handleTestEvent(): void {
+    if (!this.#active) {
+      return;
+    }
+
     this.ping({
       message:
         'Heya! This is a test notification from your Ghost blog :smile:. Seems to work fine!',
@@ -284,18 +275,16 @@ export class SlackPingService {
   }
 
   /**
-   * Register event listeners for the Slack ping integration.
+   * Activate Slack ping event handling for the current boot.
    *
    * The slack.test event comes from the API rather than a direct call,
    * which was done long ago to avoid circular dependencies.
    */
   subscribeEvents(): void {
     this.#active = true;
-    this.events.removeListener('slack.test', this.testListener).on('slack.test', this.testListener);
   }
 
   unsubscribeEvents(): void {
     this.#active = false;
-    this.events.removeListener('slack.test', this.testListener);
   }
 }

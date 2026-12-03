@@ -31,7 +31,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const indexnowService = { handlePostEvent: sinon.stub() };
   const slack = sinon.stub().resolves();
   const slackStop = sinon.stub().resolves();
-  const slackService = { handlePostEvent: sinon.stub() };
+  const slackService = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
   const mentionsSendingService = { handlePostEvent: sinon.stub() };
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
   const webhooksListen = sinon.stub();

@@ -1,5 +1,6 @@
 // Used to call the slack ping service, iirc this was done to avoid circular deps a long time ago
-const events = require('../../lib/common/events');
+const eventBus = require('../../../shared/event-bus');
+const { SlackTestEvent } = require('../../../shared/events/slack-test-event');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -10,7 +11,7 @@ const controller = {
     },
     permissions: false,
     query() {
-      events.emit('slack.test');
+      eventBus.getInstance().emit(SlackTestEvent, {});
     },
   },
 };

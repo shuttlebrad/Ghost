@@ -56,6 +56,7 @@ import {
   type MemberCommentEventPayload,
 } from './shared/events/member-comment-event';
 import { SiteChangedEvent } from './shared/events/site-changed-event';
+import { SlackTestEvent } from './shared/events/slack-test-event';
 
 export interface SettingsCacheEventHandlers {
   handleSettingAdded(event: SettingsAddedEventPayload): void;
@@ -143,8 +144,9 @@ export interface IndexNowEventHandlers {
   handlePostEvent(event: PostEventPayload): Promise<void> | void;
 }
 
-export interface SlackPostEventHandlers {
+export interface SlackEventHandlers {
   handlePostEvent(event: PostEventPayload): Promise<void> | void;
+  handleTestEvent(): Promise<void> | void;
 }
 
 export interface WebhooksEventHandlers {
@@ -174,7 +176,7 @@ export interface RegisterInInitServicesDependencies {
   memberWelcomeEmails: MemberWelcomeEmailLocaleEventHandlers;
   mentionsSendingService: MentionsSendingEventHandlers;
   indexnow: IndexNowEventHandlers;
-  slack: SlackPostEventHandlers;
+  slack: SlackEventHandlers;
   postScheduling: PostSchedulingEventHandlers;
   tagsPublic: PublicCacheEventHandlers;
   postsPublic: PublicCacheEventHandlers;
@@ -435,6 +437,9 @@ export function registerInInitServices({
       () => postsPublic.handleSiteChanged(),
       () => webhooks.handleEvent(SiteChangedEvent.name),
     ],
+  });
+  eventBus.register(SlackTestEvent, {
+    afterCommit: [() => slack.handleTestEvent()],
   });
 }
 

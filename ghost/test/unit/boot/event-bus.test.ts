@@ -54,7 +54,7 @@ describe('Boot event bus wiring', function () {
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnowService = { handlePostEvent: sinon.stub() };
-    const slackService = { handlePostEvent: sinon.stub() };
+    const slackService = { handlePostEvent: sinon.stub(), handleTestEvent: sinon.stub() };
     const postScheduling = {
       handleScheduled: sinon.stub(),
       handleRescheduled: sinon.stub(),

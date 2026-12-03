@@ -5,7 +5,6 @@ export default defineService('Slack ping', {
   create: () =>
     new SlackPingService({
       blogIcon: require('../../lib/image').blogIcon,
-      events: require('../../lib/common/events'),
       logging: require('@tryghost/logging'),
       request: require('../../lib/request-external'),
       settingsCache: require('../../../shared/settings-cache'),
@@ -13,6 +12,6 @@ export default defineService('Slack ping', {
       urlUtils: require('../../../shared/url-utils').default,
     }),
   start: (service) => service.subscribeEvents(),
-  // Also removes the listeners of a partial subscription when start fails.
+  // Deactivates event handling on stop.
   stop: (service) => service.unsubscribeEvents(),
 });

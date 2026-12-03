@@ -52,6 +52,10 @@ describe('Boot event bus wiring', function () {
     const memberWelcomeEmailsService = { handleLocaleEdited: sinon.stub() };
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
+    const mentionsSendingService = { handlePostEvent: sinon.stub() };
+    const indexnowService = { handlePostEvent: sinon.stub() };
+    const slackService = { handlePostEvent: sinon.stub() };
+    const webhooks = { listen: sinon.stub(), handleEvent: sinon.stub() };
     const registerInInitCoreSettings = sinon.stub();
     const registerInInitCore = sinon.stub();
     const registerInInitDynamicRouting = sinon.stub();
@@ -99,6 +103,19 @@ describe('Boot event bus wiring', function () {
         './server/services/member-welcome-emails': {
           default: { init: sinon.stub().resolves(), service: memberWelcomeEmailsService },
         },
+        './server/services/mentions': {
+          default: {
+            init: sinon.stub().resolves(),
+            service: { controller: {}, sendingService: mentionsSendingService },
+          },
+        },
+        './server/services/indexnow-ping': {
+          default: { init: sinon.stub().resolves(), stop: sinon.stub(), service: indexnowService },
+        },
+        './server/services/slack-ping': {
+          default: { init: sinon.stub().resolves(), stop: sinon.stub(), service: slackService },
+        },
+        './server/services/webhooks': webhooks,
         './register-event-subscribers': {
           registerInInitCoreSettings,
           registerInInitCore,
@@ -170,6 +187,10 @@ describe('Boot event bus wiring', function () {
       stripe: sinon.match.same(stripe),
       emailService: sinon.match.same(emailService),
       memberWelcomeEmails: sinon.match.same(memberWelcomeEmailsService),
+      mentionsSendingService: sinon.match.same(mentionsSendingService),
+      indexnow: sinon.match.same(indexnowService),
+      slack: sinon.match.same(slackService),
+      webhooks: sinon.match.same(webhooks),
     });
   });
 });

@@ -3,10 +3,20 @@ import crypto from 'node:crypto';
 import nock from 'nock';
 import sinon from 'sinon';
 import ghostVersion from '@tryghost/version';
+import { EventBus } from '#support/events';
+import {
+  PagePublishedEditedEvent,
+  PagePublishedEvent,
+  PageUnpublishedEvent,
+  PostPublishedEditedEvent,
+  PostPublishedEvent,
+  PostUnpublishedEvent,
+} from '../../../../../core/server/models/events/post-events';
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads.
 const logging = require('@tryghost/logging');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const { limitService } = require('../../../../../core/server/services/limits');
@@ -18,23 +28,17 @@ const { Member } = require('../../../../../core/server/models/member');
 const configUtils = require('../../../../utils/config-utils');
 const { fixtureManager } = require('../../../../utils/e2e-framework');
 
-const WEBHOOKS = [
+const LEGACY_WEBHOOKS = [
   'site.changed',
   'post.added',
   'post.deleted',
   'post.edited',
-  'post.published',
-  'post.published.edited',
-  'post.unpublished',
   'post.scheduled',
   'post.unscheduled',
   'post.rescheduled',
   'page.added',
   'page.deleted',
   'page.edited',
-  'page.published',
-  'page.published.edited',
-  'page.unpublished',
   'page.scheduled',
   'page.unscheduled',
   'page.rescheduled',
@@ -48,6 +52,15 @@ const WEBHOOKS = [
   'post.tag.detached',
   'page.tag.attached',
   'page.tag.detached',
+];
+
+const PORTED_WEBHOOK_EVENTS = [
+  PostPublishedEvent,
+  PostPublishedEditedEvent,
+  PostUnpublishedEvent,
+  PagePublishedEvent,
+  PagePublishedEditedEvent,
+  PageUnpublishedEvent,
 ];
 
 const LISTENER_NAME = 'processWebhookTrigger';
@@ -95,6 +108,23 @@ describe('Webhooks service root', function () {
     return require(rootPath);
   }
 
+  function registerWebhooksOnBus(
+    webhooksRoot: ReturnType<typeof loadRoot>,
+    logger = createLoggingFake(),
+  ) {
+    const bus = new EventBus({
+      logger,
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    for (const eventDef of PORTED_WEBHOOK_EVENTS) {
+      bus.register(eventDef, {
+        afterCommit: [(event) => webhooksRoot.handleEvent(eventDef.name, event)],
+      });
+    }
+    return bus;
+  }
+
   // Resolves with the arguments of the first last-triggered write, which the trigger
   // launches after a delivery settles without awaiting it. Delivering tests wait for it so
   // a late write cannot land on the next test's Webhook model.
@@ -129,7 +159,7 @@ describe('Webhooks service root', function () {
     delete require.cache[rootPath];
     savedListeners = events
       .eventNames()
-      .filter((eventName: string | symbol) => WEBHOOKS.includes(String(eventName)))
+      .filter((eventName: string | symbol) => LEGACY_WEBHOOKS.includes(String(eventName)))
       .map((eventName: string | symbol) => [eventName, events.listeners(eventName)]);
     for (const [eventName, listeners] of savedListeners) {
       for (const listener of listeners) {
@@ -182,38 +212,53 @@ describe('Webhooks service root', function () {
     }
   });
 
-  it('exports only a synchronous listen that returns nothing', function () {
+  it('exports listen and handleEvent and returns nothing from listen', function () {
     const root = loadRoot();
 
-    assert.deepEqual(Object.keys(root), ['listen']);
+    assert.deepEqual(Object.keys(root), ['listen', 'handleEvent']);
     assert.equal(root.listen(), undefined);
   });
 
   it('registers no event listeners until listen is called', function () {
-    loadRoot();
+    const root = loadRoot();
 
     assert.deepEqual(registeredEvents(), []);
+    root.handleEvent('post.published', {
+      model: { attributes: {}, _previousAttributes: {} },
+      options: {},
+    });
+    sinon.assert.notCalled(Webhook.findAllByEvent);
   });
 
-  it('registers one named listener for each webhook event and nothing else', function () {
+  it('registers one named listener for each legacy webhook event and nothing else', function () {
     loadRoot().listen();
 
-    assert.deepEqual(registeredEvents().sort(), [...WEBHOOKS].sort());
-    for (const eventName of WEBHOOKS) {
+    assert.deepEqual(registeredEvents().sort(), [...LEGACY_WEBHOOKS].sort());
+    for (const eventName of LEGACY_WEBHOOKS) {
       assert.equal(ownListeners(eventName).length, 1, eventName);
     }
   });
 
   it('looks up the webhooks for the event that was emitted', function () {
-    loadRoot().listen();
+    const root = loadRoot();
+    root.listen();
+    const bus = registerWebhooksOnBus(root);
 
-    for (const eventName of WEBHOOKS) {
+    for (const eventName of LEGACY_WEBHOOKS) {
       events.emit(eventName, { attributes: {}, _previousAttributes: {} }, {});
+    }
+    const stubModel = {
+      get: () => undefined,
+      previous: () => undefined,
+      toJSON: () => ({}),
+    };
+    for (const eventDef of PORTED_WEBHOOK_EVENTS) {
+      bus.emit(eventDef, { model: stubModel, options: {} });
     }
 
     assert.deepEqual(
       Webhook.findAllByEvent.args.map((args) => args[0]),
-      WEBHOOKS,
+      [...LEGACY_WEBHOOKS, ...PORTED_WEBHOOK_EVENTS.map((eventDef) => eventDef.name)],
     );
     for (const args of Webhook.findAllByEvent.args) {
       assert.deepEqual(args[1], { context: { internal: true } });
@@ -221,14 +266,23 @@ describe('Webhooks service root', function () {
   });
 
   it('ignores events emitted while importing', function () {
-    loadRoot().listen();
+    const root = loadRoot();
+    root.listen();
+    const bus = registerWebhooksOnBus(root);
+    const stubModel = {
+      get: () => undefined,
+      previous: () => undefined,
+      toJSON: () => ({}),
+    };
 
     events.emit('post.added', { attributes: {} }, { importing: true });
+    bus.emit(PostPublishedEvent, { model: stubModel, options: { importing: true } });
     sinon.assert.notCalled(Webhook.findAllByEvent);
 
     events.emit('post.added', { attributes: {} });
     events.emit('post.added', { attributes: {} }, { importing: false });
-    sinon.assert.calledTwice(Webhook.findAllByEvent);
+    bus.emit(PostPublishedEvent, { model: stubModel, options: { importing: false } });
+    sinon.assert.calledThrice(Webhook.findAllByEvent);
   });
 
   it('does not register a second listener when listen runs again', function () {
@@ -239,7 +293,7 @@ describe('Webhooks service root', function () {
     root.listen();
     root.listen();
 
-    for (const eventName of WEBHOOKS) {
+    for (const eventName of LEGACY_WEBHOOKS) {
       assert.equal(ownListeners(eventName).length, 1, eventName);
     }
 
@@ -304,14 +358,16 @@ describe('Webhooks service root', function () {
     const received = receive('/posts');
     const edited = nextEdit();
 
-    loadRoot().listen();
+    const root = loadRoot();
+    root.listen();
+    const bus = registerWebhooksOnBus(root);
     // Read when the event is serialized, not when listen ran.
     (urlService.getRequiredRelations as sinon.SinonStub).returns(['tags']);
     const post = fixtureManager.get('posts', 1);
     const postModel = new Post(post);
     postModel.relations = { authors: {} };
     const load = sinon.stub(postModel, 'load').resolves(postModel);
-    events.emit('post.published', postModel, {});
+    bus.emit(PostPublishedEvent, { model: postModel, options: {} });
 
     const body = JSON.parse((await received).body);
     sinon.assert.calledWith(load, ['tags']);

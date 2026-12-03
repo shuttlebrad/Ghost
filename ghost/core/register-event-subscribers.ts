@@ -11,6 +11,15 @@ import {
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
 import {
+  PagePublishedEditedEvent,
+  PagePublishedEvent,
+  PageUnpublishedEvent,
+  PostPublishedEditedEvent,
+  PostPublishedEvent,
+  PostUnpublishedEvent,
+  type PostEventPayload,
+} from './server/models/events/post-events';
+import {
   forSettingKey,
   SettingsAddedEvent,
   SettingsDeletedEvent,
@@ -84,6 +93,22 @@ export interface MemberWelcomeEmailLocaleEventHandlers {
   handleLocaleEdited(event: SettingsEditedEventPayload): Promise<unknown> | void;
 }
 
+export interface MentionsSendingEventHandlers {
+  handlePostEvent(event: PostEventPayload): Promise<void> | void;
+}
+
+export interface IndexNowEventHandlers {
+  handlePostEvent(event: PostEventPayload): Promise<void> | void;
+}
+
+export interface SlackPostEventHandlers {
+  handlePostEvent(event: PostEventPayload): Promise<void> | void;
+}
+
+export interface WebhooksEventHandlers {
+  handleEvent(eventName: string, event: PostEventPayload): Promise<void> | void;
+}
+
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
@@ -92,6 +117,10 @@ export interface RegisterInInitServicesDependencies {
   stripe: StripeSettingEventHandlers;
   emailService: EmailServiceLocaleEventHandlers;
   memberWelcomeEmails: MemberWelcomeEmailLocaleEventHandlers;
+  mentionsSendingService: MentionsSendingEventHandlers;
+  indexnow: IndexNowEventHandlers;
+  slack: SlackPostEventHandlers;
+  webhooks: WebhooksEventHandlers;
 }
 
 export interface ActivityPubEventHandlers {
@@ -184,6 +213,10 @@ export function registerInInitServices({
   stripe,
   emailService,
   memberWelcomeEmails,
+  mentionsSendingService,
+  indexnow,
+  slack,
+  webhooks,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
     inTransaction: [
@@ -211,6 +244,45 @@ export function registerInInitServices({
       forSettingKey(STRIPE_SETTING_KEYS, () => stripe.handleStripeSettingEdited()),
       forSettingKey('locale', (event) => emailService.handleLocaleEdited(event)),
       forSettingKey('locale', (event) => memberWelcomeEmails.handleLocaleEdited(event)),
+    ],
+  });
+  eventBus.register(PostPublishedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PostPublishedEvent.name, event),
+      (event) => indexnow.handlePostEvent(event),
+      (event) => slack.handlePostEvent(event),
+    ],
+  });
+  eventBus.register(PostPublishedEditedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PostPublishedEditedEvent.name, event),
+      (event) => indexnow.handlePostEvent(event),
+    ],
+  });
+  eventBus.register(PostUnpublishedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PostUnpublishedEvent.name, event),
+    ],
+  });
+  eventBus.register(PagePublishedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PagePublishedEvent.name, event),
+    ],
+  });
+  eventBus.register(PagePublishedEditedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PagePublishedEditedEvent.name, event),
+    ],
+  });
+  eventBus.register(PageUnpublishedEvent, {
+    afterCommit: [
+      (event) => mentionsSendingService.handlePostEvent(event),
+      (event) => webhooks.handleEvent(PageUnpublishedEvent.name, event),
     ],
   });
 }

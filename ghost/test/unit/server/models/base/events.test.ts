@@ -7,6 +7,7 @@ import {
   SettingsDeletedEvent,
   SettingsEditedEvent,
 } from '../../../../../core/server/models/events/settings-events';
+import { PostPublishedEvent } from '../../../../../core/server/models/events/post-events';
 import { initTestEventBus } from '../../../../utils/event-bus';
 
 // CJS singletons loaded with require() to share the exact module instance with models/base/plugins/events.js
@@ -327,6 +328,25 @@ describe('Unit: models/base/plugins/events', function () {
 
       assert.equal(received.length, 1);
       assert.equal(received[0].key, 'locale');
+      assert.equal(received[0].model, model);
+      assert.equal(received[0].options, options);
+      sinon.assert.notCalled(legacySpy);
+    });
+
+    it('delivers post.published with { model, options } and skips legacy events', function () {
+      const model = TestModel.forge({ id: 'post-pub-1', type: 'post', status: 'published' });
+      const options = { context: { user: 'user-1' } };
+      const legacySpy = sinon.spy(events, 'emit');
+      const bus = initTestEventBus();
+      const received: Array<{ model: unknown; options: unknown }> = [];
+
+      bus.forTests().subscribe(PostPublishedEvent, (payload) => {
+        received.push(payload);
+      });
+
+      model.emitChange(model, 'post.published', options);
+
+      assert.equal(received.length, 1);
       assert.equal(received[0].model, model);
       assert.equal(received[0].options, options);
       sinon.assert.notCalled(legacySpy);

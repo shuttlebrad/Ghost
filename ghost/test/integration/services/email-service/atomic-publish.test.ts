@@ -4,8 +4,8 @@ import type { Knex } from 'knex';
 import type { GhostServer } from '../../../../core/server/ghost-server';
 import sinon, { type SinonStub } from 'sinon';
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
+const { getEventBus } = require('../../../utils/event-bus');
 const models = require('../../../../core/server/models');
-const events = require('../../../../core/server/lib/common/events');
 const jobsService = require('../../../../core/server/services/jobs-service');
 const SendEmailJob =
   require('../../../../core/server/services/email-service/jobs/send-email-job').default;
@@ -75,7 +75,7 @@ describe('Atomic newsletter publication', function () {
 
   it('rolls back publication when the email insert fails and allows a retry', async function () {
     const addEmail = sinon.stub(models.Email, 'add').rejects(new Error('Email insert failed'));
-    const publishEvents = sinon.spy(events, 'emit');
+    const publishEvents = sinon.spy(getEventBus(), 'emit');
     await agent
       .put(`posts/${post.id}/?newsletter=${newsletter.slug}`)
       .body({ posts: [{ status: 'published', updated_at: post.get('updated_at').toISOString() }] })
@@ -83,7 +83,10 @@ describe('Atomic newsletter publication', function () {
     assert.equal((await readPost()).get('status'), 'draft');
     assert.equal(await readEmail(), null);
     assert.equal(sendingJobs().length, 0);
-    assert.equal(publishEvents.calledWith('post.published'), false);
+    assert.equal(
+      publishEvents.getCalls().some((call) => call.args[0]?.name === 'post.published'),
+      false,
+    );
 
     addEmail.restore();
     await agent

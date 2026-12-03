@@ -514,6 +514,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { recordSegmentChanges } = require('./server/lib/action-log/segments');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
   assert(members.api, 'Members service should be initialized');
+  assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');
   const recordSegmentHistory = recordSegmentChanges(new ActionLog());
   registerInInitServices({
     eventBus,
@@ -523,6 +524,10 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     stripe,
     emailService,
     memberWelcomeEmails: memberWelcomeEmails.service,
+    mentionsSendingService: mentionsService.service.sendingService,
+    indexnow: indexnow.service,
+    slack: slack.service,
+    webhooks,
   });
   debug('End: Register event subscribers');
 
@@ -538,7 +543,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const siteImporter = require('./server/data/importer').init({ jobsService });
   assert(giftService.service, 'Gift service should be initialized');
   assert(mentionsService.service.controller, 'Mentions controller should be initialized');
-  assert(mentionsService.service.sendingService, 'Mentions sending service should be initialized');
   assert(membersService.handleImportJob, 'Members service should be initialized');
   assert(emailService.service, 'Email service should be initialized');
   registerJobHandlers({

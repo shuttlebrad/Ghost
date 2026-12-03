@@ -1,3 +1,5 @@
+let activeTrigger = null;
+
 // Composition root for the webhook dispatch pipeline: builds the
 // serialize → payload → trigger chain and registers the model-event
 // listeners. Requires are deferred until listen() runs so the model layer
@@ -21,7 +23,27 @@ module.exports = {
     const serialize = createSerialize({ urlService, readMemberMetafields });
     const payload = createPayload({ serialize });
     const trigger = new WebhookTrigger({ models, payload, limitService });
+    activeTrigger = trigger;
 
     registerListeners({ events, trigger });
+  },
+
+  /**
+   * Dispatch a ported typed model event through the active webhook trigger.
+   *
+   * @param {string} eventName
+   * @param {import('../../models/events/post-events').PostEventPayload} payload
+   */
+  handleEvent(eventName, { model, options } = {}) {
+    if (!activeTrigger) {
+      return;
+    }
+
+    // CASE: avoid triggering webhooks when importing
+    if (options && options.importing) {
+      return;
+    }
+
+    activeTrigger.trigger(eventName, model);
   },
 };

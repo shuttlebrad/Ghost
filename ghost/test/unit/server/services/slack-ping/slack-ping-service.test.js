@@ -96,13 +96,12 @@ describe('Slack Ping', function () {
   });
 
   describe('subscribeEvents()', function () {
-    it('registers listeners for post.published and slack.test', function () {
+    it('registers listener for slack.test and activates post handling', function () {
       const { service, deps } = createService();
 
       service.subscribeEvents();
 
-      sinon.assert.calledTwice(deps.events.on);
-      sinon.assert.calledWith(deps.events.on, 'post.published', service.postListener);
+      sinon.assert.calledOnce(deps.events.on);
       sinon.assert.calledWith(deps.events.on, 'slack.test', service.testListener);
     });
   });
@@ -123,7 +122,10 @@ describe('Slack Ping', function () {
         .withArgs(sinon.match({ id: testAuthor.id, type: 'authors' }), { absolute: true })
         .returns('http://myblog.com/author/' + testAuthor.slug + '/');
 
-      service.handlePostEvent(createPostModel(testPost, [testAuthor], [testTag]));
+      service.handlePostEvent({
+        model: createPostModel(testPost, [testAuthor], [testTag]),
+        options: {},
+      });
 
       await waitFor(() => scope.isDone());
 
@@ -148,7 +150,7 @@ describe('Slack Ping', function () {
 
       deps.settingsCache.get.withArgs('slack_url').returns(slackURL);
 
-      service.handlePostEvent(createPostModel(testPost), { importing: true });
+      service.handlePostEvent({ model: createPostModel(testPost), options: { importing: true } });
 
       assert.equal(scope.isDone(), false);
       sinon.assert.notCalled(deps.urlService.getUrlForResource);
@@ -172,7 +174,7 @@ describe('Slack Ping', function () {
 
       clock.setSystemTime(1700000300999);
       try {
-        service.handlePostEvent(createPostModel(post));
+        service.handlePostEvent({ model: createPostModel(post), options: {} });
       } finally {
         // Restore Date before waitFor uses it to enforce its timeout.
         clock.restore();
@@ -246,7 +248,7 @@ describe('Slack Ping', function () {
 
       deps.settingsCache.get.withArgs('slack_url').returns(slackURL);
 
-      service.handlePostEvent(createPostModel(post));
+      service.handlePostEvent({ model: createPostModel(post), options: {} });
 
       assert.equal(scope.isDone(), false);
       sinon.assert.calledOnce(deps.urlService.getUrlForResource);
@@ -260,7 +262,7 @@ describe('Slack Ping', function () {
 
       deps.settingsCache.get.withArgs('slack_url').returns(slackURL);
 
-      service.handlePostEvent(createPostModel(post));
+      service.handlePostEvent({ model: createPostModel(post), options: {} });
 
       assert.equal(scope.isDone(), false);
       sinon.assert.calledOnce(deps.urlService.getUrlForResource);
@@ -273,7 +275,7 @@ describe('Slack Ping', function () {
 
       deps.settingsCache.get.withArgs('slack_url').returns();
 
-      service.handlePostEvent(createPostModel(post));
+      service.handlePostEvent({ model: createPostModel(post), options: {} });
 
       sinon.assert.called(deps.urlService.getUrlForResource);
       sinon.assert.calledWith(deps.settingsCache.get, 'slack_url');

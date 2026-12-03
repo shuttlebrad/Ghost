@@ -31,20 +31,16 @@ describe('MentionSendingService', function () {
     nock.enableNetConnect();
   });
 
-  describe('listen', function () {
-    it('Called on all events we listen to', async function () {
+  describe('handlePostEvent', function () {
+    it('forwards { model, options } to sendForPost', async function () {
       const service = new MentionSendingService({ logging });
       const stub = sinon.stub(service, 'sendForPost').resolves();
-      let callback;
-      const events = {
-        on: sinon.stub().callsFake((event, c) => {
-          callback = c;
-        }),
-      };
-      service.listen(events);
-      sinon.assert.callCount(events.on, 6);
-      await callback({});
-      sinon.assert.calledOnce(stub);
+      const model = {};
+      const options = { context: { user: 'user-1' } };
+
+      await service.handlePostEvent({ model, options });
+
+      sinon.assert.calledOnceWithExactly(stub, model, options);
     });
   });
 

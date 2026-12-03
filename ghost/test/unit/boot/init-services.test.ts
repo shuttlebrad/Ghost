@@ -28,10 +28,14 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const emailServiceRoot = { init: email, service: {}, handleLocaleEdited: sinon.stub() };
   const indexnow = sinon.stub().resolves();
   const indexnowStop = sinon.stub().resolves();
+  const indexnowService = { handlePostEvent: sinon.stub() };
   const slack = sinon.stub().resolves();
   const slackStop = sinon.stub().resolves();
+  const slackService = { handlePostEvent: sinon.stub() };
+  const mentionsSendingService = { handlePostEvent: sinon.stub() };
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
-  const webhooks = sinon.stub();
+  const webhooksListen = sinon.stub();
+  const webhooks = { listen: webhooksListen, handleEvent: sinon.stub() };
   const registerEventSubscribers = sinon.stub();
   const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
@@ -74,7 +78,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       },
       './server/services/oembed': { default: { init: oembed } },
       './server/services/mentions': {
-        default: { init: mentions, service: { controller: {}, sendingService: {} } },
+        default: {
+          init: mentions,
+          service: { controller: {}, sendingService: mentionsSendingService },
+        },
       },
       './server/services/recommendations': { default: { init: recommendations } },
       './server/services/email-analytics': {
@@ -99,9 +106,13 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/member-welcome-emails': {
         default: { init: memberWelcomeEmails, service: memberWelcomeEmailsService },
       },
-      './server/services/webhooks': { listen: webhooks },
-      './server/services/indexnow-ping': { default: { init: indexnow, stop: indexnowStop } },
-      './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
+      './server/services/webhooks': webhooks,
+      './server/services/indexnow-ping': {
+        default: { init: indexnow, stop: indexnowStop, service: indexnowService },
+      },
+      './server/services/slack-ping': {
+        default: { init: slack, stop: slackStop, service: slackService },
+      },
       './server/services/media-inliner': { default: { init: media, service: {} } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
       './register-event-subscribers': {
@@ -138,11 +149,15 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     memberWelcomeEmailsService,
     stripeService,
     emailServiceRoot,
-    webhooks,
+    webhooks: webhooksListen,
+    webhooksRoot: webhooks,
     indexnow,
     indexnowStop,
+    indexnowService,
     slack,
     slackStop,
+    slackService,
+    mentionsSendingService,
     eventBus,
     membersApi,
     lastSeenAtUpdater,
@@ -495,6 +510,10 @@ it('registers event subscribers after services initialize and before jobs start'
     stripe: sinon.match.same(boot.stripeService),
     emailService: sinon.match.same(boot.emailServiceRoot),
     memberWelcomeEmails: sinon.match.same(boot.memberWelcomeEmailsService),
+    mentionsSendingService: sinon.match.same(boot.mentionsSendingService),
+    indexnow: sinon.match.same(boot.indexnowService),
+    slack: sinon.match.same(boot.slackService),
+    webhooks: sinon.match.same(boot.webhooksRoot),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

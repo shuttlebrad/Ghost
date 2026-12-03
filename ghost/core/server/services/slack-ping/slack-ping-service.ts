@@ -2,6 +2,7 @@ import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import type { GhostLogger } from '@tryghost/logging';
 import { getUnixTime } from '../../../support/clock';
+import type { PostEventPayload } from '../../models/events/post-events';
 
 import { messages, defaultPostSlugs } from './constants';
 
@@ -26,17 +27,8 @@ type BlogIcon = {
 
 type RequestFn = (url: string, options: Record<string, unknown>) => Promise<unknown>;
 
-type PostModel = {
-  related(relation: string): { toJSON(): unknown[] };
-  toJSON(): Record<string, unknown>;
-};
-
-type ModelEventListener = (model: PostModel, options?: { importing?: boolean }) => void;
-
 type ModelEvents = {
-  removeListener(event: 'post.published', listener: ModelEventListener): ModelEvents;
   removeListener(event: 'slack.test', listener: () => void): ModelEvents;
-  on(event: 'post.published', listener: ModelEventListener): ModelEvents;
   on(event: 'slack.test', listener: () => void): ModelEvents;
 };
 
@@ -84,8 +76,8 @@ export class SlackPingService {
   settingsCache: SettingsCache;
   urlService: UrlService;
   urlUtils: UrlUtils;
-  postListener: ModelEventListener;
   testListener: () => void;
+  #active = true;
 
   constructor({
     blogIcon,
@@ -104,8 +96,7 @@ export class SlackPingService {
     this.urlService = urlService;
     this.urlUtils = urlUtils;
 
-    // Stable references let this instance remove its own listeners.
-    this.postListener = this.handlePostEvent.bind(this);
+    // Stable reference lets this instance remove its own test listener.
     this.testListener = this.handleTestEvent.bind(this);
   }
 
@@ -260,7 +251,11 @@ export class SlackPingService {
   /**
    * Event listener for post.published events
    */
-  handlePostEvent(model: PostModel, options?: { importing?: boolean }): void {
+  handlePostEvent({ model, options }: PostEventPayload): void {
+    if (!this.#active) {
+      return;
+    }
+
     // CASE: do not ping slack if we import a database
     // TODO: refactor post.published events to never fire on importing
     if (options && options.importing) {
@@ -269,11 +264,11 @@ export class SlackPingService {
 
     this.ping({
       ...model.toJSON(),
-      authors: model.related('authors').toJSON() as SlackAuthor[],
+      authors: (model.related?.('authors').toJSON() ?? []) as SlackAuthor[],
       // tags are needed so the lazy URL service can evaluate collection
       // filters (e.g. `tag:foo`) when resolving the post URL; without them
       // a tag-filtered post resolves to /404/
-      tags: model.related('tags').toJSON(),
+      tags: model.related?.('tags').toJSON() ?? [],
     });
   }
 
@@ -295,15 +290,12 @@ export class SlackPingService {
    * which was done long ago to avoid circular dependencies.
    */
   subscribeEvents(): void {
-    this.events
-      .removeListener('post.published', this.postListener)
-      .on('post.published', this.postListener);
-
+    this.#active = true;
     this.events.removeListener('slack.test', this.testListener).on('slack.test', this.testListener);
   }
 
   unsubscribeEvents(): void {
-    this.events.removeListener('post.published', this.postListener);
+    this.#active = false;
     this.events.removeListener('slack.test', this.testListener);
   }
 }

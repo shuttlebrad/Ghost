@@ -2,12 +2,22 @@ import assert from 'node:assert/strict';
 import { IncorrectUsageError } from '@tryghost/errors';
 import createKnex from 'knex';
 import sinon from 'sinon';
+import { EventBus } from '#support/events';
+import {
+  PagePublishedEditedEvent,
+  PagePublishedEvent,
+  PageUnpublishedEvent,
+  PostPublishedEditedEvent,
+  PostPublishedEvent,
+  PostUnpublishedEvent,
+} from '../../../../../core/server/models/events/post-events';
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads at init.
 const ObjectID = require('bson-objectid').default;
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
@@ -30,13 +40,30 @@ const SendWebmentionsJob =
   require('../../../../../core/server/services/mentions/send-webmentions-job').default;
 
 const POST_EVENTS = [
-  'post.published',
-  'post.published.edited',
-  'post.unpublished',
-  'page.published',
-  'page.published.edited',
-  'page.unpublished',
+  PostPublishedEvent,
+  PostPublishedEditedEvent,
+  PostUnpublishedEvent,
+  PagePublishedEvent,
+  PagePublishedEditedEvent,
+  PageUnpublishedEvent,
 ];
+
+function registerMentionsOnBus(
+  sendingService: InstanceType<typeof MentionSendingService>,
+  logger = createLoggingFake(),
+) {
+  const bus = new EventBus({
+    logger,
+    afterCommit: (_tx, fn) => fn(),
+    testHelpers: true,
+  });
+  for (const eventDef of POST_EVENTS) {
+    bus.register(eventDef, {
+      afterCommit: [(event) => sendingService.handlePostEvent(event)],
+    });
+  }
+  return bus;
+}
 
 describe('Mentions service root', function () {
   const sandbox = sinon.createSandbox();
@@ -49,7 +76,7 @@ describe('Mentions service root', function () {
     useNullAsDefault: true,
   });
   let savedModules: (NodeJS.Module | undefined)[];
-  let previousListeners: Record<string, Function[]>;
+  let eventsOnSpy: sinon.SinonSpy;
   let root: ReturnType<typeof loadRoot>;
   let backend: InstanceType<typeof InMemoryJobsBackend>;
   let dispatch: sinon.SinonStub;
@@ -60,6 +87,7 @@ describe('Mentions service root', function () {
   let mentionAdd: sinon.SinonStub;
   let fetchOembedData: sinon.SinonStub;
   let dispatchDomainEvent: sinon.SinonStub;
+  let busLogger: ReturnType<typeof createLoggingFake>;
 
   function loadRoot() {
     return require(rootPath).default;
@@ -86,9 +114,8 @@ describe('Mentions service root', function () {
     for (const modulePath of [rootPath, jobsServicePath]) {
       delete require.cache[modulePath];
     }
-    previousListeners = Object.fromEntries(
-      POST_EVENTS.map((eventName) => [eventName, events.listeners(eventName)]),
-    );
+    eventsOnSpy = sandbox.spy(events, 'on');
+    busLogger = createLoggingFake();
     sandbox.stub(logging);
     backend = new InMemoryJobsBackend();
     sandbox.stub(adapterManager, 'getAdapter').withArgs('jobs').returns(backend);
@@ -129,11 +156,6 @@ describe('Mentions service root', function () {
   });
 
   afterEach(async function () {
-    for (const eventName of POST_EVENTS) {
-      for (const listener of ownedListeners(eventName)) {
-        events.removeListener(eventName, listener);
-      }
-    }
     try {
       await backend.shutdown({ timeoutMs: 0 });
     } finally {
@@ -146,16 +168,6 @@ describe('Mentions service root', function () {
       });
     }
   });
-
-  function ownedListeners(eventName: string) {
-    return events
-      .listeners(eventName)
-      .filter((listener: Function) => !previousListeners[eventName].includes(listener));
-  }
-
-  function ownedListenerCount() {
-    return POST_EVENTS.reduce((count, eventName) => count + ownedListeners(eventName).length, 0);
-  }
 
   function fakePost({
     html,
@@ -188,14 +200,14 @@ describe('Mentions service root', function () {
   type FakePost = ReturnType<typeof fakePost>;
 
   async function firePostPublished(post: FakePost) {
-    const [listener] = ownedListeners('post.published');
-    assert.ok(listener, 'init must register a post.published listener');
-    await listener(post, {});
+    const bus = registerMentionsOnBus(root.service.sendingService, busLogger);
+    bus.emit(PostPublishedEvent, { model: post, options: {} });
+    await bus.forTests().allSettled();
   }
 
-  it('publishes nothing and registers no listeners before init', function () {
+  it('publishes nothing and does not subscribe to legacy events before init', function () {
     assert.throws(() => root.service, /Mentions used before init\(\)/);
-    assert.equal(ownedListenerCount(), 0);
+    sinon.assert.notCalled(eventsOnSpy);
   });
 
   it('publishes the api, repository, controller, metadata and sending service once init resolves', async function () {
@@ -209,17 +221,24 @@ describe('Mentions service root', function () {
     assert.ok(root.service.controller instanceof MentionController);
     assert.ok(root.service.metadata instanceof WebmentionMetadata);
     assert.ok(root.service.sendingService instanceof MentionSendingService);
+    sinon.assert.notCalled(eventsOnSpy);
   });
 
-  it('registers one bound sendForPost listener for each post and page event', async function () {
+  it('routes all six typed post and page lifecycle events to sendForPost via handlePostEvent', async function () {
     await root.init();
+    const bus = registerMentionsOnBus(root.service.sendingService, busLogger);
+    const sendForPost = sandbox.stub(root.service.sendingService, 'sendForPost').resolves();
+    const post = fakePost({ html: '<p>Hi</p>' });
+    const options = { context: { user: 'user-1' } };
 
-    for (const eventName of POST_EVENTS) {
-      const owned = ownedListeners(eventName);
-      assert.equal(owned.length, 1, eventName);
-      // The sending-service HTTP tests find and wrap these listeners by name.
-      assert.equal(owned[0].name, 'bound sendForPost', eventName);
+    for (const eventDef of POST_EVENTS) {
+      bus.emit(eventDef, { model: post, options });
     }
+    await bus.forTests().allSettled();
+
+    sinon.assert.callCount(sendForPost, POST_EVENTS.length);
+    sinon.assert.alwaysCalledWithExactly(sendForPost, post, options);
+    sinon.assert.notCalled(busLogger.error);
   });
 
   it('dispatches a process-webmention job through the jobs service read during init', async function () {
@@ -236,7 +255,7 @@ describe('Mentions service root', function () {
     assert.equal(job.target, targetUrl.href);
   });
 
-  it('retains the same instances and listeners across repeated init', async function () {
+  it('retains the same instances across repeated init', async function () {
     await root.init();
     const { api, repository, sendingService, controller, metadata } = root.service;
 
@@ -247,7 +266,7 @@ describe('Mentions service root', function () {
     assert.equal(root.service.sendingService, sendingService);
     assert.equal(root.service.controller, controller);
     assert.equal(root.service.metadata, metadata);
-    assert.equal(ownedListenerCount(), POST_EVENTS.length);
+    sinon.assert.notCalled(eventsOnSpy);
   });
 
   it('resolves browse resources through the Post model', async function () {
@@ -289,6 +308,7 @@ describe('Mentions service root', function () {
     assert.ok(job instanceof SendWebmentionsJob);
     assert.equal(job.sourceUrl, 'https://publication.example/source-post/');
     assert.deepEqual(job.links, ['https://other.example/article']);
+    sinon.assert.notCalled(busLogger.error);
     sinon.assert.notCalled(logging.error);
   });
 
@@ -382,7 +402,7 @@ describe('Mentions service root', function () {
       );
 
       assert.throws(() => root.service, IncorrectUsageError);
-      assert.equal(ownedListenerCount(), 0);
+      sinon.assert.notCalled(eventsOnSpy);
 
       await require(OEMBED_PATH).default.init();
       await root.init();
@@ -402,13 +422,13 @@ describe('Mentions service root', function () {
     await assert.rejects(root.init(), TypeError);
 
     assert.throws(() => root.service, /Mentions used before init\(\)/);
-    assert.equal(ownedListenerCount(), 0);
+    sinon.assert.notCalled(eventsOnSpy);
 
     getSiteUrl.returns('https://publication.example/');
     await root.init();
 
     assert.ok(root.service.sendingService instanceof MentionSendingService);
-    assert.equal(ownedListenerCount(), POST_EVENTS.length);
+    sinon.assert.notCalled(eventsOnSpy);
   });
 
   function fakeMentionModel({ resource_id }: { resource_id: string | null }) {

@@ -10,6 +10,15 @@ import {
   registerInInitServices,
 } from '../../core/register-event-subscribers';
 import {
+  PagePublishedEditedEvent,
+  PagePublishedEvent,
+  PageUnpublishedEvent,
+  PostPublishedEditedEvent,
+  PostPublishedEvent,
+  PostUnpublishedEvent,
+  type PostEventPayload,
+} from '../../core/server/models/events/post-events';
+import {
   forSettingKey,
   SettingsAddedEvent,
   SettingsDeletedEvent,
@@ -158,6 +167,10 @@ describe('register-event-subscribers', function () {
     const stripe = { handleStripeSettingEdited: sinon.stub() };
     const emailService = { handleLocaleEdited: sinon.stub() };
     const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
+    const mentionsSendingService = { handlePostEvent: sinon.stub() };
+    const indexnow = { handlePostEvent: sinon.stub() };
+    const slack = { handlePostEvent: sinon.stub() };
+    const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 
     registerInInitCore({ eventBus, i18n, modelListeners });
@@ -170,6 +183,10 @@ describe('register-event-subscribers', function () {
       stripe,
       emailService,
       memberWelcomeEmails,
+      mentionsSendingService,
+      indexnow,
+      slack,
+      webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });
 
@@ -295,6 +312,10 @@ describe('register-event-subscribers', function () {
       stripe: { handleStripeSettingEdited: sinon.stub() },
       emailService: { handleLocaleEdited: sinon.stub() },
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      webhooks: { handleEvent: sinon.stub() },
     });
 
     const payload: MemberCommentEventPayload = {
@@ -333,6 +354,10 @@ describe('register-event-subscribers', function () {
       stripe: { handleStripeSettingEdited: sinon.stub() },
       emailService: { handleLocaleEdited: sinon.stub() },
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      webhooks: { handleEvent: sinon.stub() },
     });
 
     const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
@@ -388,6 +413,10 @@ describe('register-event-subscribers', function () {
       stripe: { handleStripeSettingEdited: sinon.stub() },
       emailService: { handleLocaleEdited: sinon.stub() },
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      webhooks: { handleEvent: sinon.stub() },
     });
 
     const baseSegment = {
@@ -473,6 +502,10 @@ describe('register-event-subscribers', function () {
       stripe: { handleStripeSettingEdited: sinon.stub() },
       emailService: { handleLocaleEdited: sinon.stub() },
       memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      webhooks: { handleEvent: sinon.stub() },
     });
 
     const afterCommitSpy = sinon.stub();
@@ -498,6 +531,97 @@ describe('register-event-subscribers', function () {
     );
     await eventBus.forTests().allSettled();
     sinon.assert.notCalled(afterCommitSpy);
+  });
+
+  it('registers post and page publish lifecycle events in legacy listener order', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const order: string[] = [];
+    const mentionsSendingService = {
+      handlePostEvent: sinon.stub().callsFake(() => {
+        order.push('mentions');
+      }),
+    };
+    const indexnow = {
+      handlePostEvent: sinon.stub().callsFake(() => {
+        order.push('indexnow');
+      }),
+    };
+    const slack = {
+      handlePostEvent: sinon.stub().callsFake(() => {
+        order.push('slack');
+      }),
+    };
+    const webhooks = {
+      handleEvent: sinon.stub().callsFake((eventName: string) => {
+        order.push(`webhooks:${eventName}`);
+      }),
+    };
+
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService,
+      indexnow,
+      slack,
+      webhooks,
+    });
+
+    const payload: PostEventPayload = {
+      model: {
+        get: () => 'published',
+        previous: () => 'draft',
+        toJSON: () => ({ id: 'post-1', status: 'published', type: 'post' }),
+      },
+      options: { context: { user: 'user-1' } },
+    };
+
+    eventBus.emit(PostPublishedEvent, payload);
+    eventBus.emit(PostPublishedEditedEvent, payload);
+    eventBus.emit(PostUnpublishedEvent, payload);
+    eventBus.emit(PagePublishedEvent, payload);
+    eventBus.emit(PagePublishedEditedEvent, payload);
+    eventBus.emit(PageUnpublishedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    assert.deepEqual(order, [
+      'mentions',
+      'webhooks:post.published',
+      'indexnow',
+      'slack',
+      'mentions',
+      'webhooks:post.published.edited',
+      'indexnow',
+      'mentions',
+      'webhooks:post.unpublished',
+      'mentions',
+      'webhooks:page.published',
+      'mentions',
+      'webhooks:page.published.edited',
+      'mentions',
+      'webhooks:page.unpublished',
+    ]);
+    sinon.assert.callCount(mentionsSendingService.handlePostEvent, 6);
+    sinon.assert.alwaysCalledWithExactly(
+      mentionsSendingService.handlePostEvent,
+      sinon.match.same(payload),
+    );
+    sinon.assert.calledTwice(indexnow.handlePostEvent);
+    sinon.assert.calledOnceWithExactly(slack.handlePostEvent, sinon.match.same(payload));
+    sinon.assert.callCount(webhooks.handleEvent, 6);
+    sinon.assert.calledWithExactly(
+      webhooks.handleEvent.firstCall,
+      'post.published',
+      sinon.match.same(payload),
+    );
   });
 
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
@@ -540,6 +664,10 @@ describe('register-event-subscribers', function () {
     const stripe = { handleStripeSettingEdited: sinon.stub() };
     const emailService = { handleLocaleEdited: sinon.stub() };
     const memberWelcomeEmails = { handleLocaleEdited: sinon.stub() };
+    const mentionsSendingService = { handlePostEvent: sinon.stub() };
+    const indexnow = { handlePostEvent: sinon.stub() };
+    const slack = { handlePostEvent: sinon.stub() };
+    const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 
     // Call every boot registration phase here as slices add them, or the
@@ -555,6 +683,10 @@ describe('register-event-subscribers', function () {
       stripe,
       emailService,
       memberWelcomeEmails,
+      mentionsSendingService,
+      indexnow,
+      slack,
+      webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });
 

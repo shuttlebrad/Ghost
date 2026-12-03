@@ -14,7 +14,6 @@ export default defineService('Mentions', () => {
   const DomainEvents = require('@tryghost/domain-events');
   const logging = require('@tryghost/logging');
   const models = require('../../models');
-  const events = require('../../lib/common/events');
   const externalRequest = require('../../lib/request-external.js');
   const { forPost } = require('../../api/endpoints/utils/serializers/output/utils/url');
   const urlUtils = require('../../../shared/url-utils').default;
@@ -79,9 +78,6 @@ export default defineService('Mentions', () => {
     jobsService,
     logging,
   });
-  // Listening is the last step, so nothing above it needs unwinding when
-  // construction fails.
-  sendingService.listen(events);
 
   return { api, repository, controller, metadata, sendingService };
 });

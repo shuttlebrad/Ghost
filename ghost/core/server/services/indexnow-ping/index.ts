@@ -10,9 +10,7 @@ export default defineService('IndexNow', {
       urlUtils: require('../../../shared/url-utils').default,
       request: require('@tryghost/request'),
       logging: require('@tryghost/logging'),
-      events: require('../../lib/common/events'),
     }),
-  start: (service) => service.subscribeEvents(),
-  // Also removes the listeners of a partial subscription when start fails.
-  stop: (service) => service.unsubscribeEvents(),
+  start: (service) => service.start(),
+  stop: (service) => service.stop(),
 });

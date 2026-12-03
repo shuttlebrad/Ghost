@@ -1,5 +1,6 @@
 /* global vi */
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const nock = require('nock');
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
@@ -9,7 +10,6 @@ const SendWebmentionsJob =
   require('../../../core/server/services/mentions/send-webmentions-job').default;
 const jobsService = require('../../../core/server/services/jobs-service');
 const urlService = require('../../../core/server/services/url');
-const events = require('../../../core/server/lib/common/events');
 
 let agent;
 const mentionUrl = new URL('https://www.otherghostsite.com/');
@@ -25,47 +25,9 @@ let endpointMock;
 const DomainEvents = require('@tryghost/domain-events');
 
 // sendForPost runs from model events that fire on transaction commit and
-// awaits DB work before dispatching. Track every run so tests can drain them.
-const mentionEvents = [
-  'post.published',
-  'post.published.edited',
-  'post.unpublished',
-  'page.published',
-  'page.published.edited',
-  'page.unpublished',
-];
-const pendingSendForPost = [];
-const wrappedListeners = [];
-
-function trackSendForPost() {
-  for (const eventName of mentionEvents) {
-    const original = events.listeners(eventName).find((l) => l.name === 'bound sendForPost');
-    assert.ok(original, `expected a sendForPost listener on ${eventName}`);
-    const wrapper = (...args) => {
-      const run = original(...args);
-      pendingSendForPost.push(run);
-      return run;
-    };
-    events.removeListener(eventName, original);
-    events.on(eventName, wrapper);
-    wrappedListeners.push({ eventName, original, wrapper });
-  }
-}
-
-function untrackSendForPost() {
-  for (const { eventName, original, wrapper } of wrappedListeners) {
-    events.removeListener(eventName, wrapper);
-    events.on(eventName, original);
-  }
-  wrappedListeners.length = 0;
-}
-
-// Draining the runs proves no job was dispatched - for the cases whose
-// filters return before reaching the queue.
+// awaits DB work before dispatching. Drain via eventBus.forTests().allSettled().
 async function sendForPostSettled() {
-  while (pendingSendForPost.length) {
-    await Promise.all(pendingSendForPost.splice(0));
-  }
+  await getEventBusForTests().allSettled();
   await DomainEvents.allSettled();
 }
 
@@ -122,11 +84,6 @@ describe('Mentions Service', function () {
     agent = await agentProvider.getAdminAPIAgent();
     await fixtureManager.init('users');
     await agent.loginAsAdmin();
-    trackSendForPost();
-  });
-
-  afterAll(function () {
-    untrackSendForPost();
   });
 
   beforeEach(async function () {

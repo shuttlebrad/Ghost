@@ -24,6 +24,7 @@ import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 
 import type { GhostLogger } from '@tryghost/logging';
+import type { PostEventPayload, PostModelLike } from '../../models/events/post-events';
 import {
   messages,
   INDEXNOW_LOG_KEY,
@@ -55,20 +56,6 @@ type UrlUtils = {
 
 type RequestFn = (url: string, options: Record<string, unknown>) => Promise<{ statusCode: number }>;
 
-type PostModel = {
-  get(field: string): unknown;
-  previous(field: string): unknown;
-  related(relation: string): { toJSON(): unknown[] };
-  toJSON(): Record<string, unknown>;
-};
-
-type ModelEventListener = (model: PostModel, options?: { importing?: boolean }) => void;
-
-type ModelEvents = {
-  removeListener(event: string, listener: ModelEventListener): ModelEvents;
-  on(event: string, listener: ModelEventListener): ModelEvents;
-};
-
 type Post = {
   id?: string;
   slug?: string;
@@ -83,7 +70,6 @@ export type IndexNowPingServiceDeps = {
   urlUtils: UrlUtils;
   request: RequestFn;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
-  events: ModelEvents;
 };
 
 export class IndexNowPingService {
@@ -93,8 +79,7 @@ export class IndexNowPingService {
   urlUtils: UrlUtils;
   request: RequestFn;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
-  events: ModelEvents;
-  listener: ModelEventListener;
+  #active = true;
 
   constructor({
     settingsCache,
@@ -103,7 +88,6 @@ export class IndexNowPingService {
     urlUtils,
     request,
     logging,
-    events,
   }: IndexNowPingServiceDeps) {
     this.settingsCache = settingsCache;
     this.config = config;
@@ -111,10 +95,6 @@ export class IndexNowPingService {
     this.urlUtils = urlUtils;
     this.request = request;
     this.logging = logging;
-    this.events = events;
-
-    // Stable reference so removeListener() can de-register it across reboots.
-    this.listener = this.handlePostEvent.bind(this);
   }
 
   /**
@@ -129,7 +109,7 @@ export class IndexNowPingService {
    * Check if any SEO-relevant fields have changed.
    * These are fields that affect how the post appears in search results.
    */
-  hasSeoRelevantChanges(model: PostModel): boolean {
+  hasSeoRelevantChanges(model: PostModelLike): boolean {
     return seoFields.some((field) => model.get(field) !== model.previous(field));
   }
 
@@ -291,7 +271,11 @@ export class IndexNowPingService {
   /**
    * Event listener for post.published / post.published.edited.
    */
-  handlePostEvent(model: PostModel, options?: { importing?: boolean }): void {
+  handlePostEvent({ model, options }: PostEventPayload): void {
+    if (!this.#active) {
+      return;
+    }
+
     // CASE: do not ping if we import a database
     if (options && options.importing) {
       return;
@@ -308,29 +292,19 @@ export class IndexNowPingService {
       // tags and authors are needed so the lazy URL service can evaluate
       // collection filters (e.g. `tag:foo`) when resolving the post URL;
       // without them a tag/author-filtered post resolves to /404/
-      authors: model.related('authors').toJSON(),
-      tags: model.related('tags').toJSON(),
+      authors: model.related?.('authors').toJSON() ?? [],
+      tags: model.related?.('tags').toJSON() ?? [],
     }).catch(() => {
       // Errors are already logged inside ping()
       // This catch is just to prevent unhandled rejection warnings
     });
   }
 
-  /**
-   * Register event listeners for IndexNow.
-   */
-  subscribeEvents(): void {
-    // Listen for new posts being published
-    this.events.removeListener('post.published', this.listener).on('post.published', this.listener);
-
-    // Also listen for published posts being edited
-    this.events
-      .removeListener('post.published.edited', this.listener)
-      .on('post.published.edited', this.listener);
+  start(): void {
+    this.#active = true;
   }
 
-  unsubscribeEvents(): void {
-    this.events.removeListener('post.published', this.listener);
-    this.events.removeListener('post.published.edited', this.listener);
+  stop(): void {
+    this.#active = false;
   }
 }

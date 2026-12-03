@@ -12,6 +12,19 @@ const {
   SettingsDeletedEvent,
   SettingsEditedEvent,
 } = require('../../events/settings-events');
+const {
+  PostPublishedEvent,
+  PostPublishedEditedEvent,
+  PostUnpublishedEvent,
+  PagePublishedEvent,
+  PagePublishedEditedEvent,
+  PageUnpublishedEvent,
+} = require('../../events/post-events');
+
+const buildPostPayload = (model, options) => ({
+  model,
+  options: options ?? {},
+});
 
 const PORTED_MODEL_EVENTS = {
   'settings.added': {
@@ -37,6 +50,30 @@ const PORTED_MODEL_EVENTS = {
       model,
       options,
     }),
+  },
+  'post.published': {
+    event: PostPublishedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.published.edited': {
+    event: PostPublishedEditedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.unpublished': {
+    event: PostUnpublishedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.published': {
+    event: PagePublishedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.published.edited': {
+    event: PagePublishedEditedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.unpublished': {
+    event: PageUnpublishedEvent,
+    buildPayload: buildPostPayload,
   },
 };
 

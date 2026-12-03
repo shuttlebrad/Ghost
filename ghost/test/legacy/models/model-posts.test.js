@@ -10,6 +10,7 @@ const models = require('../../../core/server/models');
 const db = require('../../../core/server/data/db');
 const settingsCache = require('../../../core/shared/settings-cache');
 const events = require('../../../core/server/lib/common/events');
+const { getEventBus } = require('../../utils/event-bus');
 const configUtils = require('../../utils/config-utils');
 const urlUtilsHelper = require('../../utils/url-utils');
 const context = testUtils.context.owner;
@@ -22,6 +23,23 @@ const markdownToLexical = testUtils.DataGenerator.markdownToLexical;
  */
 describe('Post Model', function () {
   let eventsTriggered = {};
+
+  function captureEmittedEvents() {
+    eventsTriggered = {};
+
+    const record = (eventName, eventObj) => {
+      if (!eventsTriggered[eventName]) {
+        eventsTriggered[eventName] = [];
+      }
+
+      eventsTriggered[eventName].push(eventObj);
+    };
+
+    sinon.stub(events, 'emit').callsFake(record);
+    sinon.stub(getEventBus(), 'emit').callsFake(function (eventDef, payload) {
+      record(eventDef.name, payload?.model ?? payload);
+    });
+  }
 
   beforeAll(testUtils.teardownDb);
   beforeAll(testUtils.stopGhost);
@@ -179,15 +197,7 @@ describe('Post Model', function () {
       });
 
       beforeEach(function () {
-        eventsTriggered = {};
-
-        sinon.stub(events, 'emit').callsFake(function (eventName, eventObj) {
-          if (!eventsTriggered[eventName]) {
-            eventsTriggered[eventName] = [];
-          }
-
-          eventsTriggered[eventName].push(eventObj);
-        });
+        captureEmittedEvents();
       });
 
       it('[failure] multiple edits in one transaction', function () {
@@ -686,15 +696,7 @@ describe('Post Model', function () {
       });
 
       beforeEach(function () {
-        eventsTriggered = {};
-
-        sinon.stub(events, 'emit').callsFake(function (eventName, eventObj) {
-          if (!eventsTriggered[eventName]) {
-            eventsTriggered[eventName] = [];
-          }
-
-          eventsTriggered[eventName].push(eventObj);
-        });
+        captureEmittedEvents();
       });
 
       it('can add, defaults are all correct', async function () {
@@ -1590,14 +1592,7 @@ describe('Post Model', function () {
       });
 
       beforeEach(function () {
-        eventsTriggered = {};
-        sinon.stub(events, 'emit').callsFake(function (eventName, eventObj) {
-          if (!eventsTriggered[eventName]) {
-            eventsTriggered[eventName] = [];
-          }
-
-          eventsTriggered[eventName].push(eventObj);
-        });
+        captureEmittedEvents();
       });
 
       it('published post', async function () {

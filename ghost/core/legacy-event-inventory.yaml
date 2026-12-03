@@ -119,11 +119,6 @@ commonEvents:
   server/models/base/plugins/events.js:
     imports: 1
     emit: 1
-  server/services/indexnow-ping/index.ts:
-    imports: 1
-  server/services/indexnow-ping/indexnow-ping-service.ts:
-    'on': 2
-    removeListener: 4
   server/services/link-redirection/index.ts:
     imports: 1
   server/services/link-redirection/link-redirect-repository.js:
@@ -136,10 +131,6 @@ commonEvents:
     emit: 1
   server/services/members/jobs/index.js:
     imports: 1
-  server/services/mentions/index.ts:
-    imports: 1
-  server/services/mentions/mention-sending-service.js:
-    'on': 6
   server/services/post-scheduling/post-scheduling.ts:
     imports: 1
     'on': 3
@@ -149,8 +140,8 @@ commonEvents:
   server/services/slack-ping/index.ts:
     imports: 1
   server/services/slack-ping/slack-ping-service.ts:
-    'on': 2
-    removeListener: 4
+    'on': 1
+    removeListener: 2
   server/services/tags-public/index.ts:
     imports: 1
     'on': 1
@@ -199,5 +190,7 @@ eventBusAccessors:
     imports: 1
     getInstance: 1
 opaqueFields:
+  server/models/events/post-events.ts:
+    opaque: 2
   server/models/events/settings-events.ts:
     opaque: 2

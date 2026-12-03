@@ -1,20 +1,27 @@
 import assert from 'node:assert/strict';
-import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
 import nock from 'nock';
+import { EventBus } from '#support/events';
+import {
+  PostPublishedEditedEvent,
+  PostPublishedEvent,
+} from '../../../../../core/server/models/events/post-events';
 import type indexNowRoot from '../../../../../core/server/services/indexnow-ping';
 import type { IndexNowPingServiceDeps } from '../../../../../core/server/services/indexnow-ping/indexnow-ping-service';
 
-const events: EventEmitter = require('../../../../../core/server/lib/common/events');
+const {
+  IndexNowPingService,
+} = require('../../../../../core/server/services/indexnow-ping/indexnow-ping-service');
+const events = require('../../../../../core/server/lib/common/events');
 const config: IndexNowPingServiceDeps['config'] = require('../../../../../core/shared/config');
 const settingsCache: IndexNowPingServiceDeps['settingsCache'] = require('../../../../../core/shared/settings-cache');
 const urlService: IndexNowPingServiceDeps['urlService'] = require('../../../../../core/server/services/url');
 const logging: IndexNowPingServiceDeps['logging'] = require('@tryghost/logging');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 const { IncorrectUsageError } = require('@tryghost/errors');
 
 const ROOT_PATH = require.resolve('../../../../../core/server/services/indexnow-ping');
-const EVENT_NAMES = ['post.published', 'post.published.edited'];
 const KEY = '0123456789abcdef0123456789abcdef';
 
 function postModel() {
@@ -26,6 +33,23 @@ function postModel() {
       toJSON: () => [{ slug: relation === 'authors' ? 'author' : 'tag' }],
     }),
   };
+}
+
+function registerIndexNowOnBus(
+  service: (typeof indexNowRoot)['service'],
+  logger = createLoggingFake(),
+) {
+  const bus = new EventBus({
+    logger,
+    afterCommit: (_tx, fn) => fn(),
+    testHelpers: true,
+  });
+  for (const eventDef of [PostPublishedEvent, PostPublishedEditedEvent]) {
+    bus.register(eventDef, {
+      afterCommit: [(event) => service.handlePostEvent(event)],
+    });
+  }
+  return bus;
 }
 
 describe('IndexNow service root', function () {
@@ -40,13 +64,11 @@ describe('IndexNow service root', function () {
   >;
   let loggedInfo: sinon.SinonStub<unknown[], void>;
   let loggedWarning: sinon.SinonStub<unknown[], void>;
-  let originalListeners: Map<string, ReturnType<EventEmitter['listeners']>>;
 
   beforeEach(function () {
-    // Only cold-load the root. Its dependencies and the shared event bus are real;
+    // Only cold-load the root. Its dependencies and shared singletons are real;
     // restore the original cache entry so retained consumers keep their module.
     originalModule = require.cache[ROOT_PATH];
-    originalListeners = new Map(EVENT_NAMES.map((name) => [name, events.listeners(name)]));
     delete require.cache[ROOT_PATH];
     sandbox = sinon.createSandbox();
     getConfig = sandbox.stub(config, 'get').callThrough();
@@ -68,13 +90,6 @@ describe('IndexNow service root', function () {
   });
 
   afterEach(function () {
-    for (const [name, listeners] of originalListeners) {
-      for (const listener of events.listeners(name)) {
-        if (!listeners.includes(listener)) {
-          events.removeListener(name, listener as (...args: unknown[]) => void);
-        }
-      }
-    }
     root = undefined;
     sandbox.restore();
     nock.cleanAll();
@@ -85,28 +100,24 @@ describe('IndexNow service root', function () {
     }
   });
 
-  it('subscribes only at init and delivers each event once after repeated init', async function () {
-    const subscribe = sandbox.spy(events, 'on');
+  it('exposes the service only at init, leaves legacy events untouched, and delivers each typed event once', async function () {
+    const legacySubscribe = sandbox.spy(events, 'on');
     root = require(ROOT_PATH).default as typeof indexNowRoot;
     assert.throws(() => root!.service, IncorrectUsageError);
-    sinon.assert.notCalled(subscribe);
+    sinon.assert.notCalled(legacySubscribe);
 
     await root.init();
     const service = root.service;
     assert.ok(service);
     await root.init();
     assert.equal(root.service, service);
-    for (const name of EVENT_NAMES) {
-      assert.equal(
-        events.listeners(name).filter((listener) => listener === service.listener).length,
-        1,
-      );
-    }
+    sinon.assert.notCalled(legacySubscribe);
 
+    const bus = registerIndexNowOnBus(service);
     const ping = sandbox.stub(service, 'ping').resolves();
     const model = postModel();
-    events.emit('post.published', model);
-    events.emit('post.published.edited', model);
+    bus.emit(PostPublishedEvent, { model, options: {} });
+    bus.emit(PostPublishedEditedEvent, { model, options: {} });
     sinon.assert.calledTwice(ping);
     sinon.assert.alwaysCalledWithExactly(ping, {
       id: 'post-id',
@@ -116,88 +127,62 @@ describe('IndexNow service root', function () {
       tags: [{ slug: 'tag' }],
     });
 
-    events.emit('post.published', model, { importing: true });
-    events.emit('post.published.edited', { ...model, previous: model.get });
+    bus.emit(PostPublishedEvent, { model, options: { importing: true } });
+    bus.emit(PostPublishedEditedEvent, { model: { ...model, previous: model.get }, options: {} });
     sinon.assert.calledTwice(ping);
     await Promise.all(ping.returnValues);
   });
 
-  it('removes a partial subscription after failure and retries without disturbing other listeners', async function () {
-    const unrelated = () => {};
-    for (const name of EVENT_NAMES) {
-      events.on(name, unrelated);
-    }
-    const listenersBeforeInit = new Map(EVENT_NAMES.map((name) => [name, events.listeners(name)]));
-    const failure = new Error('Cannot subscribe to post edits');
-    const on = events.on;
-    const subscribe = sandbox.stub(events, 'on').callsFake(function (name, listener) {
-      on.call(events, name, listener);
-      if (name === 'post.published.edited') {
-        throw failure;
-      }
-      return events;
-    });
+  it('leaves the service unexposed if start fails and allows an explicit retry', async function () {
+    const failure = new Error('Cannot start IndexNow');
+    const startStub = sandbox.stub(IndexNowPingService.prototype, 'start').throws(failure);
     root = require(ROOT_PATH).default as typeof indexNowRoot;
 
     await assert.rejects(root.init(), (error) => error === failure);
     assert.throws(() => root!.service, IncorrectUsageError);
-    for (const [name, listeners] of listenersBeforeInit) {
-      assert.deepEqual(events.listeners(name), listeners);
-    }
 
-    subscribe.restore();
+    startStub.restore();
     await root.init();
     const service = root.service;
-    for (const [name, listeners] of listenersBeforeInit) {
-      assert.deepEqual(events.listeners(name), [...listeners, service.listener]);
-    }
+    const bus = registerIndexNowOnBus(service);
     const ping = sandbox.stub(service, 'ping').resolves();
-    events.emit('post.published', postModel());
-    events.emit('post.published.edited', postModel());
+    bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
+    bus.emit(PostPublishedEditedEvent, { model: postModel(), options: {} });
     sinon.assert.calledTwice(ping);
     await Promise.all(ping.returnValues);
   });
 
-  it('stops listening on stop and delivers to the same instance once after the next init', async function () {
-    const unrelated = () => {};
-    for (const name of EVENT_NAMES) {
-      events.on(name, unrelated);
-    }
-    const listenersBeforeInit = new Map(EVENT_NAMES.map((name) => [name, events.listeners(name)]));
+  it('stops delivering on stop and delivers to the same instance after the next init', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
     await root.init();
     const service = root.service;
+    const bus = registerIndexNowOnBus(service);
     const ping = sandbox.stub(service, 'ping').resolves();
 
     await root.stop();
-    for (const [name, listeners] of listenersBeforeInit) {
-      assert.deepEqual(events.listeners(name), listeners);
-    }
-    events.emit('post.published', postModel());
+    bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
     sinon.assert.notCalled(ping);
     assert.equal(root.service, service);
 
     await root.init();
     assert.equal(root.service, service);
-    for (const [name, listeners] of listenersBeforeInit) {
-      assert.deepEqual(events.listeners(name), [...listeners, service.listener]);
-    }
-    events.emit('post.published', postModel());
-    events.emit('post.published.edited', postModel());
+    bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
+    bus.emit(PostPublishedEditedEvent, { model: postModel(), options: {} });
     sinon.assert.calledTwice(ping);
     await Promise.all(ping.returnValues);
   });
 
-  it('keeps the initialized listener while environment, privacy and site visibility change', async function () {
+  it('keeps handling events while environment, privacy and site visibility change', async function () {
     privacyDisabled.returns(true);
     root = require(ROOT_PATH).default as typeof indexNowRoot;
     await root.init();
     const service = root.service;
     assert.ok(service);
+    const bus = registerIndexNowOnBus(service);
     const request = sandbox.stub(service, 'request').resolves({ statusCode: 200 });
     const ping = sandbox.spy(service, 'ping');
     const emit = async () => {
-      events.emit('post.published', postModel());
+      bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
       await ping.lastCall.returnValue;
     };
 
@@ -226,6 +211,7 @@ describe('IndexNow service root', function () {
     await root.init();
     const service = root.service;
     assert.ok(service);
+    const bus = registerIndexNowOnBus(service);
     const ping = sandbox.spy(service, 'ping');
     const firstUrl = 'https://example.com/news/a-post/?tag=hello world&x=1';
     resolveUrl.returns(firstUrl);
@@ -237,7 +223,7 @@ describe('IndexNow service root', function () {
         keyLocation: `https://example.com/news/${KEY}.txt`,
       })
       .reply(200);
-    events.emit('post.published', postModel());
+    bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
     await ping.lastCall.returnValue;
     first.done();
 
@@ -254,7 +240,7 @@ describe('IndexNow service root', function () {
         keyLocation: `https://other.example/blog/${nextKey}.txt`,
       })
       .reply(202);
-    events.emit('post.published.edited', postModel());
+    bus.emit(PostPublishedEditedEvent, { model: postModel(), options: {} });
     await ping.lastCall.returnValue;
     second.done();
     sinon.assert.calledTwice(loggedInfo);
@@ -278,10 +264,11 @@ describe('IndexNow service root', function () {
     await root.init();
     const service = root.service;
     assert.ok(service);
+    const bus = registerIndexNowOnBus(service);
     const { promise, reject } = Promise.withResolvers<{ statusCode: number }>();
     const request = sandbox.stub(service, 'request').returns(promise);
     const ping = sandbox.spy(service, 'ping');
-    events.emit('post.published', postModel());
+    bus.emit(PostPublishedEvent, { model: postModel(), options: {} });
     sinon.assert.calledOnce(request);
     sinon.assert.calledWithExactly(request, sinon.match.string, { timeout: { request: 5000 } });
     sinon.assert.notCalled(loggedInfo);
@@ -295,27 +282,31 @@ describe('IndexNow service root', function () {
     sinon.assert.notCalled(loggedInfo);
   });
 
-  it('lets synchronous model errors escape, but swallows pre-request promise rejections', async function () {
+  it('logs synchronous model errors on the event bus and swallows pre-request promise rejections', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
     await root.init();
     const service = root.service;
     assert.ok(service);
+    const busLogger = createLoggingFake();
+    const bus = registerIndexNowOnBus(service, busLogger);
     const error = new Error('Cannot read model');
-    assert.throws(
-      () =>
-        events.emit('post.published', {
+    assert.doesNotThrow(() =>
+      bus.emit(PostPublishedEvent, {
+        model: {
           ...postModel(),
           toJSON: () => {
             throw error;
           },
-        }),
-      (thrown) => thrown === error,
+        },
+        options: {},
+      }),
     );
+    sinon.assert.calledOnce(busLogger.error);
 
     const request = sandbox.stub(service, 'request').resolves({ statusCode: 200 });
     getConfig.withArgs('env').throws(error);
     const ping = sandbox.spy(service, 'ping');
-    assert.doesNotThrow(() => events.emit('post.published', postModel()));
+    assert.doesNotThrow(() => bus.emit(PostPublishedEvent, { model: postModel(), options: {} }));
     sinon.assert.calledOnce(ping);
     // Let rejection handlers run without attaching one in the test: Vitest
     // reports an unhandled rejection if the listener loses its catch.

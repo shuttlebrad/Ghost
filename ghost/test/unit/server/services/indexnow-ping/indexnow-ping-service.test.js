@@ -33,10 +33,7 @@ function createService() {
 
   const logging = createLoggingFake();
 
-  // Chainable so `events.removeListener(...).on(...)` works.
-  const events = { removeListener: sinon.stub().returnsThis(), on: sinon.stub().returnsThis() };
-
-  const deps = { settingsCache, config, urlService, urlUtils, request, logging, events };
+  const deps = { settingsCache, config, urlService, urlUtils, request, logging };
   const service = new IndexNowPingService(deps);
 
   return { service, deps };
@@ -48,15 +45,25 @@ describe('IndexNow', function () {
     nock.cleanAll();
   });
 
-  describe('subscribeEvents()', function () {
-    it('registers listeners for post.published and post.published.edited', function () {
-      const { service, deps } = createService();
+  describe('start() / stop()', function () {
+    it('suppresses handlePostEvent after stop() and resumes after start()', function () {
+      const { service } = createService();
+      const pingStub = sinon.stub(service, 'ping').resolves();
+      const testPost = _.clone(testUtils.DataGenerator.Content.posts[2]);
+      const testModel = {
+        toJSON: () => testPost,
+        related: () => ({ toJSON: () => [] }),
+        get: (key) => (key === 'title' ? 'New title' : undefined),
+        previous: (key) => (key === 'title' ? 'Old title' : undefined),
+      };
 
-      service.subscribeEvents();
+      service.stop();
+      service.handlePostEvent({ model: testModel, options: {} });
+      sinon.assert.notCalled(pingStub);
 
-      sinon.assert.calledTwice(deps.events.on);
-      sinon.assert.calledWith(deps.events.on, 'post.published');
-      sinon.assert.calledWith(deps.events.on, 'post.published.edited');
+      service.start();
+      service.handlePostEvent({ model: testModel, options: {} });
+      sinon.assert.calledOnce(pingStub);
     });
   });
 
@@ -106,7 +113,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel);
+      service.handlePostEvent({ model: testModel, options: {} });
 
       sinon.assert.calledOnce(pingStub);
       // tags and authors must reach ping() (and onward the URL service) so
@@ -135,7 +142,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel, { importing: true });
+      service.handlePostEvent({ model: testModel, options: { importing: true } });
 
       sinon.assert.notCalled(pingStub);
     });
@@ -166,7 +173,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel);
+      service.handlePostEvent({ model: testModel, options: {} });
 
       sinon.assert.notCalled(pingStub);
     });
@@ -197,7 +204,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel);
+      service.handlePostEvent({ model: testModel, options: {} });
 
       sinon.assert.calledOnce(pingStub);
     });
@@ -228,7 +235,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel);
+      service.handlePostEvent({ model: testModel, options: {} });
 
       sinon.assert.calledOnce(pingStub);
     });
@@ -259,7 +266,7 @@ describe('IndexNow', function () {
         },
       };
 
-      service.handlePostEvent(testModel);
+      service.handlePostEvent({ model: testModel, options: {} });
 
       sinon.assert.calledOnce(pingStub);
     });

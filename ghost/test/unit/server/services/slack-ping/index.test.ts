@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
+import { EventBus } from '#support/events';
+import { PostPublishedEvent } from '../../../../../core/server/models/events/post-events';
 import type { SlackPingService as SlackPingServiceType } from '../../../../../core/server/services/slack-ping/slack-ping-service';
 
 const ROOT_PATH = require.resolve('../../../../../core/server/services/slack-ping/index.ts');
@@ -10,6 +12,7 @@ const {
 const events: EventEmitter = require('../../../../../core/server/lib/common/events');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const logging = require('@tryghost/logging');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const urlService = require('../../../../../core/server/services/url');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
@@ -17,9 +20,23 @@ const requestExternal = require('../../../../../core/server/lib/request-external
 const { IncorrectUsageError, InternalServerError } = require('@tryghost/errors');
 
 const postModel = {
+  get: () => undefined,
+  previous: () => undefined,
   toJSON: () => ({ id: 'post-id', slug: 'a-post', title: 'A post', html: '<p>Hello.</p>' }),
   related: () => ({ toJSON: () => [] }),
 };
+
+function registerSlackOnBus(service: SlackPingServiceType, logger = createLoggingFake()) {
+  const bus = new EventBus({
+    logger,
+    afterCommit: (_tx, fn) => fn(),
+    testHelpers: true,
+  });
+  bus.register(PostPublishedEvent, {
+    afterCommit: [(event) => service.handlePostEvent(event)],
+  });
+  return bus;
+}
 
 describe('Slack ping root', function () {
   let root: typeof import('../../../../../core/server/services/slack-ping').default;
@@ -30,12 +47,8 @@ describe('Slack ping root', function () {
   beforeEach(function () {
     sandbox = sinon.createSandbox();
     originalRoot = require.cache[ROOT_PATH];
-    originalListeners = new Map(
-      ['post.published', 'slack.test'].map((name) => [name, events.rawListeners(name)]),
-    );
-    for (const name of originalListeners.keys()) {
-      events.removeAllListeners(name);
-    }
+    originalListeners = new Map([['slack.test', events.rawListeners('slack.test')]]);
+    events.removeAllListeners('slack.test');
     delete require.cache[ROOT_PATH];
     root = require(ROOT_PATH).default;
   });
@@ -57,7 +70,6 @@ describe('Slack ping root', function () {
 
   it('wires the shared dependencies once and exposes the instance only after initialization', async function () {
     assert.throws(() => root.service, IncorrectUsageError);
-    assert.deepEqual(events.listeners('post.published'), []);
     assert.deepEqual(events.listeners('slack.test'), []);
 
     const initializing = root.init();
@@ -78,18 +90,17 @@ describe('Slack ping root', function () {
     })) {
       assert.equal(service[name as keyof SlackPingServiceType], dependency, name);
     }
-    assert.deepEqual(events.listeners('post.published'), [service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [service.testListener]);
 
     await root.init();
     assert.equal(root.service, service);
-    assert.deepEqual(events.listeners('post.published'), [service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [service.testListener]);
   });
 
   it('dispatches each real event once without waiting for transport and reads changed settings on the retained instance', async function () {
     await root.init();
     const service = root.service;
+    const bus = registerSlackOnBus(service);
     const settings: Record<string, string> = {
       slack_url: 'https://hooks.slack.com/services/first',
       slack_username: 'First sender',
@@ -108,7 +119,7 @@ describe('Slack ping root', function () {
     let settled = false;
 
     try {
-      assert.equal(events.emit('post.published', postModel), true);
+      bus.emit(PostPublishedEvent, { model: postModel, options: {} });
       sinon.assert.calledOnce(request);
       void ping.firstCall.returnValue!.then(
         () => {
@@ -140,7 +151,7 @@ describe('Slack ping root', function () {
       await Promise.resolve();
       assert.equal(settled, false);
 
-      events.emit('post.published', postModel, { importing: true });
+      bus.emit(PostPublishedEvent, { model: postModel, options: { importing: true } });
       sinon.assert.calledTwice(ping);
       settings.slack_url = '';
       events.emit('slack.test');
@@ -154,38 +165,62 @@ describe('Slack ping root', function () {
     assert.equal(settled, true);
   });
 
-  for (const eventName of ['post.published', 'slack.test']) {
-    it(`propagates a synchronous transport throw through ${eventName} dispatch`, async function () {
-      await root.init();
-      const service = root.service;
-      sandbox
-        .stub(settingsCache, 'get')
-        .withArgs('slack_url')
-        .returns('https://hooks.slack.com/services/failure');
-      sandbox.stub(blogIcon, 'getIconUrl').returns('https://example.com/icon.png');
-      sandbox.stub(urlService, 'getUrlForResource').returns('https://example.com/a-post/');
-      sandbox.stub(urlUtils, 'urlFor').returns(null);
-      const failure = new Error('Transport threw synchronously');
-      const request = sandbox.stub(service, 'request').throws(failure);
-      const log = sandbox.stub(logging, 'error');
-      const ping = sandbox.spy(service, 'ping');
+  it('catches and logs a synchronous transport throw through post.published dispatch', async function () {
+    await root.init();
+    const service = root.service;
+    const busLogger = createLoggingFake();
+    const bus = registerSlackOnBus(service, busLogger);
+    sandbox
+      .stub(settingsCache, 'get')
+      .withArgs('slack_url')
+      .returns('https://hooks.slack.com/services/failure');
+    sandbox.stub(blogIcon, 'getIconUrl').returns('https://example.com/icon.png');
+    sandbox.stub(urlService, 'getUrlForResource').returns('https://example.com/a-post/');
+    sandbox.stub(urlUtils, 'urlFor').returns(null);
+    const failure = new Error('Transport threw synchronously');
+    const request = sandbox.stub(service, 'request').throws(failure);
+    const ping = sandbox.spy(service, 'ping');
 
-      try {
-        assert.throws(
-          () => events.emit(eventName, postModel),
-          (error) => error === failure,
-        );
-        sinon.assert.calledOnce(request);
-        sinon.assert.notCalled(log);
-      } finally {
-        await Promise.allSettled(ping.returnValues);
-      }
-    });
-  }
+    try {
+      assert.doesNotThrow(() => bus.emit(PostPublishedEvent, { model: postModel, options: {} }));
+      sinon.assert.calledOnce(request);
+      sinon.assert.calledOnce(busLogger.error);
+    } finally {
+      await Promise.allSettled(ping.returnValues);
+    }
+  });
+
+  it('propagates a synchronous transport throw through slack.test dispatch', async function () {
+    await root.init();
+    const service = root.service;
+    sandbox
+      .stub(settingsCache, 'get')
+      .withArgs('slack_url')
+      .returns('https://hooks.slack.com/services/failure');
+    sandbox.stub(blogIcon, 'getIconUrl').returns('https://example.com/icon.png');
+    sandbox.stub(urlService, 'getUrlForResource').returns('https://example.com/a-post/');
+    sandbox.stub(urlUtils, 'urlFor').returns(null);
+    const failure = new Error('Transport threw synchronously');
+    const request = sandbox.stub(service, 'request').throws(failure);
+    const log = sandbox.stub(logging, 'error');
+    const ping = sandbox.spy(service, 'ping');
+
+    try {
+      assert.throws(
+        () => events.emit('slack.test'),
+        (error) => error === failure,
+      );
+      sinon.assert.calledOnce(request);
+      sinon.assert.notCalled(log);
+    } finally {
+      await Promise.allSettled(ping.returnValues);
+    }
+  });
 
   it('logs a wrapped asynchronous request failure and fulfills both event pings', async function () {
     await root.init();
     const service = root.service;
+    const bus = registerSlackOnBus(service);
     sandbox
       .stub(settingsCache, 'get')
       .withArgs('slack_url')
@@ -199,7 +234,7 @@ describe('Slack ping root', function () {
     const ping = sandbox.spy(service, 'ping');
 
     try {
-      assert.equal(events.emit('post.published', postModel), true);
+      bus.emit(PostPublishedEvent, { model: postModel, options: {} });
       assert.equal(events.emit('slack.test'), true);
       assert.deepEqual(await Promise.all(ping.returnValues), [undefined, undefined]);
       sinon.assert.calledTwice(request);
@@ -225,66 +260,58 @@ describe('Slack ping root', function () {
 
   it('stops listening on stop and delivers to the same instance once after the next init', async function () {
     const unrelated = () => {};
-    for (const name of ['post.published', 'slack.test']) {
-      events.on(name, unrelated);
-    }
+    events.on('slack.test', unrelated);
     await root.init();
     const service = root.service;
+    const bus = registerSlackOnBus(service);
     const ping = sandbox.stub(service, 'ping');
 
     await root.stop();
-    assert.deepEqual(events.listeners('post.published'), [unrelated]);
     assert.deepEqual(events.listeners('slack.test'), [unrelated]);
-    events.emit('post.published', postModel);
+    bus.emit(PostPublishedEvent, { model: postModel, options: {} });
     events.emit('slack.test');
     sinon.assert.notCalled(ping);
     assert.equal(root.service, service);
 
     await root.init();
     assert.equal(root.service, service);
-    assert.deepEqual(events.listeners('post.published'), [unrelated, service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [unrelated, service.testListener]);
-    events.emit('post.published', postModel);
+    bus.emit(PostPublishedEvent, { model: postModel, options: {} });
     events.emit('slack.test');
     sinon.assert.calledTwice(ping);
   });
 
-  for (const eventName of ['post.published', 'slack.test']) {
-    it(`removes its subscriptions when ${eventName} registration fails and allows an explicit retry`, async function () {
-      const unrelated = () => {};
-      for (const name of ['post.published', 'slack.test']) {
-        events.on(name, unrelated);
+  it('removes its slack.test subscription when registration fails and allows an explicit retry', async function () {
+    const unrelated = () => {};
+    events.on('slack.test', unrelated);
+    const failure = new Error('Cannot subscribe slack.test');
+    const originalOn = events.on.bind(events);
+    const on = sandbox.stub(events, 'on').callsFake((name, listener) => {
+      originalOn(name, listener);
+      if (name === 'slack.test') {
+        throw failure;
       }
-      const failure = new Error(`Cannot subscribe ${eventName}`);
-      const originalOn = events.on.bind(events);
-      const on = sandbox.stub(events, 'on').callsFake((name, listener) => {
-        originalOn(name, listener);
-        if (name === eventName) {
-          throw failure;
-        }
-        return events;
-      });
-
-      const initializing = root.init();
-      assert.equal(root.init(), initializing);
-      await assert.rejects(initializing, (error) => error === failure);
-      assert.throws(() => root.service, IncorrectUsageError);
-      assert.deepEqual(events.listeners('post.published'), [unrelated]);
-      assert.deepEqual(events.listeners('slack.test'), [unrelated]);
-
-      on.restore();
-      await root.init();
-      const service = root.service;
-      assert.ok(service instanceof SlackPingService);
-      assert.deepEqual(events.listeners('post.published'), [unrelated, service.postListener]);
-      assert.deepEqual(events.listeners('slack.test'), [unrelated, service.testListener]);
-      await root.init();
-      assert.equal(root.service, service);
-
-      const ping = sandbox.stub(service, 'ping');
-      events.emit('post.published', postModel);
-      events.emit('slack.test');
-      sinon.assert.calledTwice(ping);
+      return events;
     });
-  }
+
+    const initializing = root.init();
+    assert.equal(root.init(), initializing);
+    await assert.rejects(initializing, (error) => error === failure);
+    assert.throws(() => root.service, IncorrectUsageError);
+    assert.deepEqual(events.listeners('slack.test'), [unrelated]);
+
+    on.restore();
+    await root.init();
+    const service = root.service;
+    assert.ok(service instanceof SlackPingService);
+    assert.deepEqual(events.listeners('slack.test'), [unrelated, service.testListener]);
+    await root.init();
+    assert.equal(root.service, service);
+
+    const bus = registerSlackOnBus(service);
+    const ping = sandbox.stub(service, 'ping');
+    bus.emit(PostPublishedEvent, { model: postModel, options: {} });
+    events.emit('slack.test');
+    sinon.assert.calledTwice(ping);
+  });
 });

@@ -15,7 +15,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     handleSubscriptionActivated: sinon.stub(),
   };
   const analytics = sinon.stub();
-  const emailSuppressionList = { init: sinon.stub().resolves() };
+  const emailSuppressionList = {
+    init: sinon.stub().resolves(),
+    handleEmailBounced: sinon.stub(),
+  };
   const oembed = sinon.stub().resolves();
   const mentions = sinon.stub().resolves();
   // Recommendations initializes synchronously and reads the mentions fields during its call.
@@ -554,6 +557,7 @@ it('registers event subscribers after services initialize and before jobs start'
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
     automationsService: sinon.match.same(boot.automationsService),
+    emailSuppressionList: sinon.match.same(boot.emailSuppressionList),
     giftService: sinon.match.same(boot.giftsModule),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
     membersApi: sinon.match.same(boot.membersApi),

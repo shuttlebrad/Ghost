@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
-const { getEventBusForTests } = require('../../utils/event-bus');
+const { getEventBus, getEventBusForTests } = require('../../utils/event-bus');
 const DomainEvents = require('@tryghost/domain-events');
-const {
-  EmailBouncedEvent,
-} = require('../../../core/server/services/email-service/events/email-bounced-event');
+const { EmailBouncedEvent } = require('../../../core/shared/events/email-bounced-event');
 
 const SIGNED_IN_EMAIL = 'session-auth@example.com';
 const ANONYMOUS_TARGET_EMAIL = 'session-auth-suppressed@example.com';
@@ -63,18 +61,18 @@ describe('Members API session authentication', function () {
    * reports a member as suppressed while either is set.
    */
   async function suppressEmail(email: string, memberId: string) {
-    DomainEvents.dispatch(
-      EmailBouncedEvent.create({
-        email,
-        memberId,
-        // No email was really sent, and nothing here is about which one it was.
-        emailId: null,
-        emailRecipientId: null,
-        // Ghost suppresses an address on a permanent failure and ignores the rest,
-        // so a code it acts on is the situation this is setting up.
-        error: { message: 'Recipient address rejected', code: 607 },
-      }),
-    );
+    getEventBus().emit(EmailBouncedEvent, {
+      email,
+      memberId,
+      // No email was really sent, and nothing here is about which one it was.
+      emailId: null,
+      emailRecipientId: null,
+      // Ghost suppresses an address on a permanent failure and ignores the rest,
+      // so a code it acts on is the situation this is setting up.
+      error: { message: 'Recipient address rejected', code: 607 },
+      timestamp: new Date(),
+    });
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
   }

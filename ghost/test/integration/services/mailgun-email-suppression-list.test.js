@@ -79,6 +79,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -126,6 +127,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -173,6 +175,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -220,6 +223,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -274,6 +278,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -327,6 +332,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -365,6 +371,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -398,6 +405,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 
@@ -431,6 +439,7 @@ describe('MailgunEmailSuppressionList', function () {
     ];
 
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
+    await getEventBusForTests().allSettled();
     await DomainEvents.allSettled();
     await getEventBusForTests().allSettled();
 

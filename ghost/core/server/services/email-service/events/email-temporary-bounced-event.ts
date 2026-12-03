@@ -1,4 +1,16 @@
-import type { EmailFailureData } from './email-bounced-event';
+export type EmailFailureData = {
+  id?: string;
+  email: string;
+  memberId: string;
+  emailId: string;
+  error: {
+    message: string;
+    code: number;
+    enhancedCode?: string | null;
+  } | null;
+  emailRecipientId: string;
+  timestamp?: Date;
+};
 
 export class EmailTemporaryBouncedEvent {
   readonly id?: string;

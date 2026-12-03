@@ -392,11 +392,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-suppression-list/mailgun-email-suppression-list.js",
-    "to": "ghost/core/server/services/email-service/events/email-bounced-event.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-suppression-list/mailgun-email-suppression-list.js",
     "to": "ghost/core/server/services/email-service/events/spam-complaint-event.ts"
   },
   {

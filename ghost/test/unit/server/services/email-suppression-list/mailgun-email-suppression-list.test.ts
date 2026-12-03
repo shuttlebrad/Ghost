@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import nock from 'nock';
 import { setImmediate } from 'node:timers/promises';
-import type { EmailBouncedEvent as EmailBouncedEventType } from '../../../../../core/server/services/email-service/events/email-bounced-event';
+import type { EmailBouncedEventPayload } from '../../../../../core/shared/events/email-bounced-event';
 
 const SERVICE_DIR = require.resolve('../../../../../core/server/services/email-suppression-list');
 // Resolve shared libraries from the service so the stubs replace the instances it uses.
@@ -12,9 +12,6 @@ const models = require('../../../../../core/server/models');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
 const MailgunEmailSuppressionList = require('../../../../../core/server/services/email-suppression-list/mailgun-email-suppression-list');
 // Required, not imported, so the test shares the event definitions and classes the service requires.
-const {
-  EmailBouncedEvent,
-} = require('../../../../../core/server/services/email-service/events/email-bounced-event');
 const {
   SpamComplaintEvent,
 } = require('../../../../../core/server/services/email-service/events/spam-complaint-event');
@@ -375,15 +372,15 @@ describe('MailgunEmailSuppressionList', function () {
       return calls[index].args[1];
     }
 
-    function bounce(error: unknown) {
-      return EmailBouncedEvent.create({
+    function bounce(error: unknown): EmailBouncedEventPayload {
+      return {
         email: 'a@example.com',
         memberId: 'member-id',
         emailId: 'email-id',
         emailRecipientId: 'recipient-id',
-        error: error as EmailBouncedEventType['error'],
+        error: error as EmailBouncedEventPayload['error'],
         timestamp: new Date('2020-01-01T00:00:00Z'),
-      });
+      };
     }
 
     beforeEach(function () {
@@ -406,24 +403,24 @@ describe('MailgunEmailSuppressionList', function () {
       assert.equal(list.eventBus, eventBus);
     });
 
-    it('subscribes once to bounces and once to spam complaints', async function () {
+    it('subscribes once to spam complaints', async function () {
       await list.init({ eventBus });
 
-      sinon.assert.calledTwice(subscribe);
+      sinon.assert.calledOnce(subscribe);
       assert.deepEqual(
         subscribe.getCalls().map((call) => call.args[0]),
-        [EmailBouncedEvent, SpamComplaintEvent],
+        [SpamComplaintEvent],
       );
       sinon.assert.notCalled(eventBus.emitInTransaction);
     });
 
     it('subscribes again on every init', async function () {
       // Incidental, pinned so a change is deliberate: there is no guard or
-      // unsubscribe, so each init adds two more handlers.
+      // unsubscribe, so each init adds another handler.
       await list.init({ eventBus });
       await list.init({ eventBus });
 
-      sinon.assert.callCount(subscribe, 4);
+      sinon.assert.calledTwice(subscribe);
       assert.notEqual(handlerFor(SpamComplaintEvent, 0), handlerFor(SpamComplaintEvent, 1));
     });
 
@@ -490,7 +487,7 @@ describe('MailgunEmailSuppressionList', function () {
         await list.init({ eventBus });
         const event = bounce({ code, message: 'suppressed' });
 
-        await handlerFor(EmailBouncedEvent)(event);
+        await list.handleEmailBounced(event);
 
         sinon.assert.calledOnceWithExactly(
           sharedSuppression.add,
@@ -525,7 +522,7 @@ describe('MailgunEmailSuppressionList', function () {
       it(`ignores a bounce with ${label}`, async function () {
         await list.init({ eventBus });
 
-        await handlerFor(EmailBouncedEvent)(bounce(error));
+        await list.handleEmailBounced(bounce(error));
 
         sinon.assert.notCalled(sharedSuppression.add);
         sinon.assert.notCalled(eventBus.emitInTransaction);
@@ -535,7 +532,7 @@ describe('MailgunEmailSuppressionList', function () {
     it('ignores an integer bounce code that does not identify an undeliverable address', async function () {
       await list.init({ eventBus });
 
-      await handlerFor(EmailBouncedEvent)(
+      await list.handleEmailBounced(
         bounce({ code: 554, enhancedCode: '5.7.1', message: '5.7.1 Message rejected as spam' }),
       );
 
@@ -548,7 +545,7 @@ describe('MailgunEmailSuppressionList', function () {
         await list.init({ eventBus });
         sharedSuppression.add.rejects(Object.assign(new Error('duplicate'), { code }));
 
-        await handlerFor(EmailBouncedEvent)(bounce({ code: 605, message: 'suppressed' }));
+        await list.handleEmailBounced(bounce({ code: 605, message: 'suppressed' }));
 
         sinon.assert.calledOnceWithExactly(
           eventBus.emitInTransaction,
@@ -581,7 +578,7 @@ describe('MailgunEmailSuppressionList', function () {
       eventBus.emitInTransaction.rejects(failure);
 
       await assert.rejects(
-        () => handlerFor(EmailBouncedEvent)(bounce({ code: 605, message: 'suppressed' })),
+        () => list.handleEmailBounced(bounce({ code: 605, message: 'suppressed' })),
         (err) => err === failure,
       );
       sinon.assert.notCalled(loggedError);

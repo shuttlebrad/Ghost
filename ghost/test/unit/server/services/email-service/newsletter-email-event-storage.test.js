@@ -11,9 +11,6 @@ const {
   EmailDeliveredEvent,
 } = require('../../../../../core/server/services/email-service/events/email-delivered-event');
 const {
-  EmailBouncedEvent,
-} = require('../../../../../core/server/services/email-service/events/email-bounced-event');
-const {
   EmailTemporaryBouncedEvent,
 } = require('../../../../../core/server/services/email-service/events/email-temporary-bounced-event');
 const {
@@ -253,7 +250,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with update', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -264,7 +261,7 @@ describe('Email Event Storage', function () {
         enhancedCode: '5.5.5',
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -300,7 +297,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with update and empty message', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -311,7 +308,7 @@ describe('Email Event Storage', function () {
         enhancedCode: '5.5.5',
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -347,7 +344,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with update and empty message and without enhanced code', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -357,7 +354,7 @@ describe('Email Event Storage', function () {
         code: 500,
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -393,7 +390,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with insert', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -404,7 +401,7 @@ describe('Email Event Storage', function () {
         enhancedCode: '5.5.5',
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -429,7 +426,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with insert and empty message', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -440,7 +437,7 @@ describe('Email Event Storage', function () {
         enhancedCode: '5.5.5',
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -465,7 +462,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with insert and empty message and without enhanced code', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -475,7 +472,7 @@ describe('Email Event Storage', function () {
         code: 500,
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -500,14 +497,14 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce event without error data', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
       emailRecipientId: '789',
       error: null,
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -520,7 +517,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email permanent bounce events with skipped update', async function () {
-    const event = EmailBouncedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
@@ -531,7 +528,7 @@ describe('Email Event Storage', function () {
         enhancedCode: '5.5.5',
       },
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);

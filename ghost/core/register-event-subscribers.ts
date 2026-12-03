@@ -10,6 +10,10 @@ import {
   EmailSuppressedEvent,
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
+import {
+  EmailBouncedEvent,
+  type EmailBouncedEventPayload,
+} from './shared/events/email-bounced-event';
 import { EmailOpenedEvent, type EmailOpenedEventPayload } from './shared/events/email-opened-event';
 import {
   RedirectEvent,
@@ -178,6 +182,10 @@ export interface GiftEventHandlers {
   handleSubscriptionActivated(event: SubscriptionActivatedEventPayload): Promise<void>;
 }
 
+export interface EmailSuppressionListEventHandlers {
+  handleEmailBounced(event: EmailBouncedEventPayload): Promise<void>;
+}
+
 export interface LastSeenAtUpdaterEventHandlers {
   handleEmailOpened(event: EmailOpenedEventPayload): Promise<void>;
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
@@ -265,6 +273,7 @@ export interface PostSchedulingEventHandlers {
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   automationsService: AutomationsEventHandlers;
+  emailSuppressionList: EmailSuppressionListEventHandlers;
   giftService: GiftEventHandlers;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
@@ -408,6 +417,7 @@ export function registerInInitDynamicRouting({
 export function registerInInitServices({
   eventBus,
   automationsService,
+  emailSuppressionList,
   giftService,
   lastSeenAtUpdater,
   membersApi,
@@ -433,6 +443,9 @@ export function registerInInitServices({
     ],
   });
 
+  eventBus.register(EmailBouncedEvent, {
+    afterCommit: [(event) => emailSuppressionList.handleEmailBounced(event)],
+  });
   eventBus.register(EmailOpenedEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleEmailOpened(event)],
   });

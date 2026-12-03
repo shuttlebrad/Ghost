@@ -100,6 +100,10 @@ import {
 } from '../../core/server/services/link-redirection/redirect-event';
 import { LinkRedirect } from '../../core/server/services/link-redirection/link-redirect';
 import {
+  EmailBouncedEvent,
+  type EmailBouncedEventPayload,
+} from '../../core/shared/events/email-bounced-event';
+import {
   EmailOpenedEvent,
   type EmailOpenedEventPayload,
 } from '../../core/shared/events/email-opened-event';
@@ -196,6 +200,9 @@ function createInitServicesDeps<
   const deps = {
     automationsService: {
       handleLabelAdded: sinon.stub().resolves(),
+    },
+    emailSuppressionList: {
+      handleEmailBounced: sinon.stub().resolves(),
     },
     giftService: {
       handleSubscriptionActivated: sinon.stub().resolves(),
@@ -472,6 +479,37 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     assert.deepEqual(observedInSubscriber, [{ signup: 'none', enabled: false }]);
+  });
+
+  it('registers EmailBouncedEvent and forwards the original payload to emailSuppressionList', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: EmailBouncedEventPayload = {
+      email: 'member@example.com',
+      memberId: 'member-1',
+      emailId: 'email-1',
+      emailRecipientId: 'recipient-1',
+      error: {
+        message: 'Bounced',
+        code: 605,
+        enhancedCode: '5.1.1',
+      },
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(EmailBouncedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.emailSuppressionList.handleEmailBounced,
+      sinon.match.same(payload),
+    );
   });
 
   it('registers EmailOpenedEvent and forwards the original payload to lastSeenAtUpdater', async function () {
@@ -1422,6 +1460,8 @@ describe('register-event-subscribers', function () {
       const definedNames = definedEvents.map((def) => def.name!);
       assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
       assert.ok(definedNames.includes('email.suppressed'));
+      assert.ok(definedNames.includes('email.bounced'));
+      assert.ok(definedNames.includes('email.opened'));
       assert.ok(definedNames.includes('member.commented'));
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));

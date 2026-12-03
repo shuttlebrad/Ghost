@@ -1,7 +1,6 @@
 const { EmailSuppressionData } = require('./email-suppression-list');
 const { EmailSuppressedEvent } = require('../../../shared/events/email-suppressed-event');
 const { SpamComplaintEvent } = require('../email-service/events/spam-complaint-event');
-const { EmailBouncedEvent } = require('../email-service/events/email-bounced-event');
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../models');
@@ -144,20 +143,7 @@ class MailgunEmailSuppressionList {
     if (eventBus) {
       this.eventBus = eventBus;
     }
-    const handleEvent = (reason) => async (event) => {
-      if (reason === 'bounce') {
-        if (!Number.isInteger(event.error?.code)) {
-          return;
-        }
-        const suppressedByMailgun = event.error.code === 607 || event.error.code === 605;
-        if (!suppressedByMailgun && !(await this.isRepeatedlyUndeliverable(event))) {
-          return;
-        }
-      }
-      await this.#recordSuppression(reason, event);
-    };
-    DomainEvents.subscribe(EmailBouncedEvent, handleEvent('bounce'));
-    DomainEvents.subscribe(SpamComplaintEvent, handleEvent('spam'));
+    DomainEvents.subscribe(SpamComplaintEvent, (event) => this.#recordSuppression('spam', event));
   }
 
   /**
@@ -201,7 +187,21 @@ class MailgunEmailSuppressionList {
   }
 
   /**
-   * @param {import('../email-service/events/email-bounced-event').EmailBouncedEvent} event
+   * @param {import('../../../shared/events/email-bounced-event').EmailBouncedEventPayload} event
+   */
+  async handleEmailBounced(event) {
+    if (!Number.isInteger(event.error?.code)) {
+      return;
+    }
+    const suppressedByMailgun = event.error.code === 607 || event.error.code === 605;
+    if (!suppressedByMailgun && !(await this.isRepeatedlyUndeliverable(event))) {
+      return;
+    }
+    await this.#recordSuppression('bounce', event);
+  }
+
+  /**
+   * @param {import('../../../shared/events/email-bounced-event').EmailBouncedEventPayload} event
    * @returns {Promise<boolean>}
    */
   async isRepeatedlyUndeliverable(event) {

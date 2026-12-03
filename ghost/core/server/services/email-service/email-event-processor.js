@@ -2,7 +2,7 @@ const logging = require('@tryghost/logging');
 
 const { EmailDeliveredEvent } = require('./events/email-delivered-event');
 const { EmailOpenedEvent } = require('../../../shared/events/email-opened-event');
-const { EmailBouncedEvent } = require('./events/email-bounced-event');
+const { EmailBouncedEvent } = require('../../../shared/events/email-bounced-event');
 const { EmailTemporaryBouncedEvent } = require('./events/email-temporary-bounced-event');
 const { EmailUnsubscribedEvent } = require('./events/email-unsubscribed-event');
 const { SpamComplaintEvent } = require('./events/spam-complaint-event');
@@ -31,7 +31,7 @@ async function waitForEvent() {
  * @typedef NewsletterEmailEventStorage
  * @property {(event: EmailDeliveredEvent) => Promise<number>} handleDelivered
  * @property {(event: import('../../../shared/events/email-opened-event').EmailOpenedEventPayload) => Promise<number>} handleOpened
- * @property {(event: EmailBouncedEvent) => Promise<number>} handlePermanentFailed
+ * @property {(event: import('../../../shared/events/email-bounced-event').EmailBouncedEventPayload) => Promise<number>} handlePermanentFailed
  * @property {(event: EmailTemporaryBouncedEvent) => Promise<void>} handleTemporaryFailed
  * @property {(event: EmailUnsubscribedEvent) => Promise<void>} handleUnsubscribed
  * @property {(event: SpamComplaintEvent) => Promise<void>} handleComplained
@@ -140,18 +140,21 @@ class EmailEventProcessor {
   async handlePermanentFailed(emailIdentification, { timestamp, error, id }, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailBouncedEvent.create({
+      const event = {
         id,
         error,
         email: emailIdentification.email,
         memberId: recipient.memberId,
         emailId: recipient.emailId,
         emailRecipientId: recipient.emailRecipientId,
-        timestamp,
-      });
+        timestamp: timestamp || new Date(),
+      };
       const storedCount = await this.#eventStorage.handlePermanentFailed(event);
 
-      this.#domainEvents.dispatch(event);
+      // Ruling 10: EmailBouncedEvent types `error.code` as `z.number()`, whereas
+      // MailgunEmailSuppressionList.handleEmailBounced checks `Number.isInteger(event.error?.code)`.
+      // Non-numeric codes log a Zod validation warning and still deliver until tightened in #3.
+      this.#eventBus.emit(EmailBouncedEvent, event);
       await waitForEvent(); // Avoids knex connection pool to run dry
       return { ...recipient, storedCount };
     }

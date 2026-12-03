@@ -153,7 +153,7 @@ class NewsletterEmailEventStorage {
   /**
    * @private
    * @param {'temporary'|'permanent'} severity
-   * @param {import('./events/email-temporary-bounced-event').EmailTemporaryBouncedEvent|import('./events/email-bounced-event').EmailBouncedEvent} event
+   * @param {import('./events/email-temporary-bounced-event').EmailTemporaryBouncedEvent|import('../../../shared/events/email-bounced-event').EmailBouncedEventPayload} event
    * @param {{transacting?: any}} options
    * @returns
    */

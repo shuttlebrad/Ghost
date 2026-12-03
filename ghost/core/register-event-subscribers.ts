@@ -10,6 +10,7 @@ import {
   EmailSuppressedEvent,
   type EmailSuppressedEventPayload,
 } from './shared/events/email-suppressed-event';
+import { EmailOpenedEvent, type EmailOpenedEventPayload } from './shared/events/email-opened-event';
 import {
   RedirectEvent,
   type RedirectEventPayload,
@@ -178,6 +179,7 @@ export interface GiftEventHandlers {
 }
 
 export interface LastSeenAtUpdaterEventHandlers {
+  handleEmailOpened(event: EmailOpenedEventPayload): Promise<void>;
   handleMemberComment(event: MemberCommentEventPayload): Promise<void>;
   handleMemberLinkClick(event: MemberLinkClickEventPayload): Promise<void>;
   handleMemberPageView(event: MemberPageViewEventPayload): Promise<void>;
@@ -431,10 +433,12 @@ export function registerInInitServices({
     ],
   });
 
+  eventBus.register(EmailOpenedEvent, {
+    afterCommit: [(event) => lastSeenAtUpdater.handleEmailOpened(event)],
+  });
   eventBus.register(LabelAddedToMembersEvent, {
     afterCommit: [(event) => automationsService.handleLabelAdded(event)],
   });
-
   eventBus.register(MemberCommentEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
   });

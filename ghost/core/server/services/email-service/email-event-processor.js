@@ -1,7 +1,7 @@
 const logging = require('@tryghost/logging');
 
 const { EmailDeliveredEvent } = require('./events/email-delivered-event');
-const { EmailOpenedEvent } = require('./events/email-opened-event');
+const { EmailOpenedEvent } = require('../../../shared/events/email-opened-event');
 const { EmailBouncedEvent } = require('./events/email-bounced-event');
 const { EmailTemporaryBouncedEvent } = require('./events/email-temporary-bounced-event');
 const { EmailUnsubscribedEvent } = require('./events/email-unsubscribed-event');
@@ -30,7 +30,7 @@ async function waitForEvent() {
 /**
  * @typedef NewsletterEmailEventStorage
  * @property {(event: EmailDeliveredEvent) => Promise<number>} handleDelivered
- * @property {(event: EmailOpenedEvent) => Promise<number>} handleOpened
+ * @property {(event: import('../../../shared/events/email-opened-event').EmailOpenedEventPayload) => Promise<number>} handleOpened
  * @property {(event: EmailBouncedEvent) => Promise<number>} handlePermanentFailed
  * @property {(event: EmailTemporaryBouncedEvent) => Promise<void>} handleTemporaryFailed
  * @property {(event: EmailUnsubscribedEvent) => Promise<void>} handleUnsubscribed
@@ -42,11 +42,13 @@ async function waitForEvent() {
  */
 class EmailEventProcessor {
   #domainEvents;
+  #eventBus;
   #db;
   #eventStorage;
   #prometheusClient;
-  constructor({ domainEvents, db, eventStorage, prometheusClient }) {
+  constructor({ domainEvents, eventBus, db, eventStorage, prometheusClient }) {
     this.#domainEvents = domainEvents;
+    this.#eventBus = eventBus;
     this.#db = db;
     this.#eventStorage = eventStorage;
     this.#prometheusClient = prometheusClient;
@@ -93,14 +95,14 @@ class EmailEventProcessor {
   async handleOpened(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailOpenedEvent.create({
+      const event = {
         email: emailIdentification.email,
         emailRecipientId: recipient.emailRecipientId,
         memberId: recipient.memberId,
         emailId: recipient.emailId,
-        timestamp,
-      });
-      this.#domainEvents.dispatch(event);
+        timestamp: timestamp || new Date(),
+      };
+      this.#eventBus.emit(EmailOpenedEvent, event);
       const storedCount = await this.#eventStorage.handleOpened(event);
       this.recordEventProcessed('opened');
       return { ...recipient, storedCount };

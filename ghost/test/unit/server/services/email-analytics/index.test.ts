@@ -17,6 +17,7 @@ describe('email analytics service', function () {
   };
   const config = { get: sinon.stub() };
   const domainEvents = { dispatch: sinon.stub() };
+  const eventBus = { emit: sinon.stub() };
   const metrics = { metric: sinon.stub() };
   const settingsCache = { get: sinon.stub() };
   const giftDeliveryService = { recordOutcome: sinon.stub() };
@@ -63,6 +64,7 @@ describe('email analytics service', function () {
         }),
       },
       domainEvents,
+      eventBus,
       emailSuppressionList: {
         removeComplaint: sinon.stub(),
         removeUnsubscribe: sinon.stub(),

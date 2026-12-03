@@ -6,9 +6,7 @@ const { createLoggingFake } = require('../../../../utils/logging-utils');
 const DomainEvents = require('@tryghost/domain-events');
 const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../../../core/shared/events');
 const moment = require('moment');
-const {
-  EmailOpenedEvent,
-} = require('../../../../../core/server/services/email-service/events/email-opened-event');
+const { EmailOpenedEvent } = require('../../../../../core/shared/events/email-opened-event');
 const { MemberEditedEvent } = require('../../../../../core/server/models/events/member-events');
 const logging = require('@tryghost/logging');
 
@@ -243,18 +241,25 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      testBus.register(EmailOpenedEvent, {
+        afterCommit: [(event) => updater.handleEmailOpened(event)],
+      });
       sinon.spy(updater, 'updateLastSeenAt');
       sinon.spy(updater, 'updateLastSeenAtWithoutKnownLastSeen');
-      DomainEvents.dispatch(
-        EmailOpenedEvent.create({
-          memberId: '1',
-          emailRecipientId: '1',
-          emailId: '1',
-          timestamp: now.toDate(),
-        }),
-      );
-      await DomainEvents.allSettled();
+      testBus.emit(EmailOpenedEvent, {
+        email: 'test@example.com',
+        memberId: '1',
+        emailRecipientId: '1',
+        emailId: '1',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
       assert(updater.updateLastSeenAtWithoutKnownLastSeen.calledOnceWithExactly('1', now.toDate()));
       sinon.assert.calledOnce(db.update);
     });
@@ -287,17 +292,25 @@ describe('LastSeenAtUpdater', function () {
         eventBus,
         MemberEditedEvent,
       });
-      updater.subscribe(DomainEvents);
+      const testBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      testBus.forTests().setThrowOnValidationError(true);
+      testBus.register(EmailOpenedEvent, {
+        afterCommit: [(event) => updater.handleEmailOpened(event)],
+      });
       sinon.stub(updater, 'updateLastSeenAtWithoutKnownLastSeen').throws('Error');
-      DomainEvents.dispatch(
-        EmailOpenedEvent.create({
-          memberId: '1',
-          emailRecipientId: '1',
-          emailId: '1',
-          timestamp: now.toDate(),
-        }),
-      );
-      await DomainEvents.allSettled();
+      testBus.emit(EmailOpenedEvent, {
+        email: 'test@example.com',
+        memberId: '1',
+        emailRecipientId: '1',
+        emailId: '1',
+        timestamp: now.toDate(),
+      });
+      await testBus.forTests().allSettled();
+      sinon.assert.calledTwice(logging.error);
       assert(
         true,
         'The LastSeenAtUpdater should catch errors in updateLastSeenAtWithoutKnownLastSeen',

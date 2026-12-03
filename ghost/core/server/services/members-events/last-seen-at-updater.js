@@ -1,6 +1,5 @@
 const moment = require('moment-timezone');
 const { IncorrectUsageError } = require('@tryghost/errors');
-const { EmailOpenedEvent } = require('../email-service/events/email-opened-event');
 const logging = require('@tryghost/logging');
 const LastSeenAtCache = require('./last-seen-at-cache');
 
@@ -43,19 +42,22 @@ class LastSeenAtUpdater {
   }
   /**
    * Subscribe to events of this domainEvents service
-   * @param {any} domainEvents The DomainEvents service
    */
-  subscribe(domainEvents) {
-    domainEvents.subscribe(EmailOpenedEvent, async (event) => {
-      try {
-        await this.updateLastSeenAtWithoutKnownLastSeen(event.memberId, event.timestamp);
-      } catch (err) {
-        logging.error(
-          `Error in LastSeenAtUpdater.EmailOpenedEvent listener for member ${event.memberId}, emailRecipientId ${event.emailRecipientId}`,
-        );
-        logging.error(err);
-      }
-    });
+  subscribe() {}
+
+  /**
+   * Handles `email.opened` events by updating `last_seen_at`.
+   * @param {import('../../../shared/events/email-opened-event').EmailOpenedEventPayload} event
+   */
+  async handleEmailOpened(event) {
+    try {
+      await this.updateLastSeenAtWithoutKnownLastSeen(event.memberId, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.EmailOpenedEvent listener for member ${event.memberId}, emailRecipientId ${event.emailRecipientId}`,
+      );
+      logging.error(err);
+    }
   }
 
   /**

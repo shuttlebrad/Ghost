@@ -11,9 +11,6 @@ const {
   EmailDeliveredEvent,
 } = require('../../../../../core/server/services/email-service/events/email-delivered-event');
 const {
-  EmailOpenedEvent,
-} = require('../../../../../core/server/services/email-service/events/email-opened-event');
-const {
   EmailBouncedEvent,
 } = require('../../../../../core/server/services/email-service/events/email-bounced-event');
 const {
@@ -228,13 +225,13 @@ describe('Email Event Storage', function () {
   });
 
   it('Handles email opened events', async function () {
-    const event = EmailOpenedEvent.create({
+    const event = {
       email: 'example@example.com',
       memberId: '123',
       emailId: '456',
       emailRecipientId: '789',
       timestamp: new Date(0),
-    });
+    };
 
     const db = createDb();
     db.update.resolves(1);
@@ -245,7 +242,7 @@ describe('Email Event Storage', function () {
   });
 
   it('Records the event stored metric when handling email opened events', async function () {
-    const event = EmailOpenedEvent.create({});
+    const event = { timestamp: new Date() };
     const db = createDb();
     db.update.resolves(1);
     const prometheusClient = createPrometheusClient();

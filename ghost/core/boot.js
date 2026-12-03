@@ -492,6 +492,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       config,
       db,
       domainEvents,
+      eventBus,
       emailSuppressionList,
       giftDeliveryService,
       membersRepository: members.api.members,

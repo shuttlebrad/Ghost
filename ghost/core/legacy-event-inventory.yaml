@@ -24,7 +24,7 @@ domainEvents:
   server/services/email-analytics/index.ts:
     typeImports: 1
   server/services/email-service/email-event-processor.js:
-    dispatch: 3
+    dispatch: 2
   server/services/email-suppression-list/mailgun-email-suppression-list.js:
     imports: 1
     subscribe: 2
@@ -36,8 +36,6 @@ domainEvents:
     subscribe: 3
   server/services/members-events/index.js:
     imports: 1
-  server/services/members-events/last-seen-at-updater.js:
-    subscribe: 1
   server/services/members/members-api/repositories/member-repository.js:
     imports: 1
     dispatch: 1

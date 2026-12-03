@@ -45,7 +45,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const webhooks = { listen: webhooksListen, handleEvent: sinon.stub() };
   const registerEventSubscribers = sinon.stub();
   const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
-  const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
+  const lastSeenAtUpdater = {
+    handleEmailOpened: sinon.stub(),
+    handleMemberComment: sinon.stub(),
+  };
   const staffService = {
     handleMemberCreated: sinon.stub(),
     handleSubscriptionActivated: sinon.stub(),
@@ -255,6 +258,7 @@ it('passes the eager email suppression list to email analytics before calling it
 
   sinon.assert.calledOnce(boot.analytics);
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
+  assert.equal(boot.analytics.firstCall.args[0].eventBus, boot.eventBus);
   sinon.assert.calledOnceWithExactly(boot.emailSuppressionList.init, {
     eventBus: sinon.match.same(boot.eventBus),
   });

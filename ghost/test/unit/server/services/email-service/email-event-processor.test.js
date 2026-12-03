@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const EmailEventProcessor = require('../../../../../core/server/services/email-service/email-event-processor');
+const { EmailOpenedEvent } = require('../../../../../core/shared/events/email-opened-event');
 const { createDb, createPrometheusClient } = require('./utils');
 const sinon = require('sinon');
 
@@ -8,6 +9,7 @@ describe('Email Event Processor', function () {
   let eventStorage;
   let db;
   let domainEvents;
+  let eventBus;
   let prometheusClient;
   beforeEach(function () {
     db = createDb({
@@ -20,6 +22,9 @@ describe('Email Event Processor', function () {
     prometheusClient = createPrometheusClient();
     domainEvents = {
       dispatch: sinon.stub(),
+    };
+    eventBus = {
+      emit: sinon.stub(),
     };
 
     eventStorage = {
@@ -34,6 +39,7 @@ describe('Email Event Processor', function () {
     eventProcessor = new EmailEventProcessor({
       db,
       domainEvents,
+      eventBus,
       eventStorage,
       prometheusClient,
     });
@@ -137,8 +143,12 @@ describe('Email Event Processor', function () {
       });
       sinon.assert.calledOnce(eventStorage.handleOpened);
       const event = eventStorage.handleOpened.firstCall.args[0];
+      sinon.assert.calledOnceWithExactly(eventBus.emit, EmailOpenedEvent, sinon.match.same(event));
       assert.equal(event.email, 'example@example.com');
-      assert.equal(event.constructor.name, 'EmailOpenedEvent');
+      assert.equal(event.memberId, 'member-id');
+      assert.equal(event.emailId, 'email-id');
+      assert.equal(event.emailRecipientId, 'email-recipient-id');
+      assert.ok(event.timestamp instanceof Date);
     });
 
     it('handleTemporaryFailed', async function () {
@@ -214,6 +224,7 @@ describe('Email Event Processor', function () {
       eventProcessor = new EmailEventProcessor({
         db,
         domainEvents,
+        eventBus,
         eventStorage,
         prometheusClient,
       });
@@ -226,6 +237,7 @@ describe('Email Event Processor', function () {
       eventProcessor = new EmailEventProcessor({
         db,
         domainEvents,
+        eventBus,
         eventStorage,
         prometheusClient,
       });

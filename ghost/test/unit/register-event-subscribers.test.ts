@@ -100,6 +100,10 @@ import {
 } from '../../core/server/services/link-redirection/redirect-event';
 import { LinkRedirect } from '../../core/server/services/link-redirection/link-redirect';
 import {
+  EmailOpenedEvent,
+  type EmailOpenedEventPayload,
+} from '../../core/shared/events/email-opened-event';
+import {
   MemberCommentEvent,
   type MemberCommentEventPayload,
 } from '../../core/shared/events/member-comment-event';
@@ -197,6 +201,7 @@ function createInitServicesDeps<
       handleSubscriptionActivated: sinon.stub().resolves(),
     },
     lastSeenAtUpdater: {
+      handleEmailOpened: sinon.stub().resolves(),
       handleMemberComment: sinon.stub().resolves(),
       handleMemberLinkClick: sinon.stub().resolves(),
       handleMemberPageView: sinon.stub().resolves(),
@@ -467,6 +472,32 @@ describe('register-event-subscribers', function () {
     await eventBus.forTests().allSettled();
 
     assert.deepEqual(observedInSubscriber, [{ signup: 'none', enabled: false }]);
+  });
+
+  it('registers EmailOpenedEvent and forwards the original payload to lastSeenAtUpdater', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitServicesDeps();
+
+    registerInInitServices({ eventBus, ...deps });
+
+    const payload: EmailOpenedEventPayload = {
+      email: 'member@example.com',
+      memberId: 'member-1',
+      emailId: 'email-1',
+      emailRecipientId: 'recipient-1',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    eventBus.emit(EmailOpenedEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    sinon.assert.calledOnceWithExactly(
+      deps.lastSeenAtUpdater.handleEmailOpened,
+      sinon.match.same(payload),
+    );
   });
 
   it('registers MemberCommentEvent and forwards the original payload to lastSeenAtUpdater', async function () {
@@ -1359,6 +1390,7 @@ describe('register-event-subscribers', function () {
       testHelpers: true,
     });
     const lastSeenAtUpdater = {
+      handleEmailOpened: sinon.stub().resolves(),
       handleMemberComment: sinon.stub().resolves(),
       handleMemberLinkClick: sinon.stub().resolves(),
       handleMemberPageView: sinon.stub().resolves(),

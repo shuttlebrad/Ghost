@@ -707,11 +707,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/members-events/last-seen-at-updater.js",
-    "to": "ghost/core/server/services/email-service/events/email-opened-event.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/members-events/last-seen-at-updater.js",
     "to": "moment-timezone"
   },
   {

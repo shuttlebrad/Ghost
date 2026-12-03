@@ -4352,7 +4352,7 @@ services:
           - core/server/services/link-tracking/link-click-repository.js
           - core/server/services/comments/comments-service.js
           - core/server/services/email-service/email-event-processor.js
-          - core/server/services/email-service/events/email-opened-event.ts
+          - core/shared/events/email-opened-event.ts
           - core/server/services/members-events/last-seen-at-updater.js
           - core/register-event-subscribers.ts
           - core/shared/events/index.js

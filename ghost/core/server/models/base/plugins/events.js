@@ -16,9 +16,15 @@ const {
   PostPublishedEvent,
   PostPublishedEditedEvent,
   PostUnpublishedEvent,
+  PostScheduledEvent,
+  PostUnscheduledEvent,
+  PostRescheduledEvent,
   PagePublishedEvent,
   PagePublishedEditedEvent,
   PageUnpublishedEvent,
+  PageScheduledEvent,
+  PageUnscheduledEvent,
+  PageRescheduledEvent,
 } = require('../../events/post-events');
 
 const buildPostPayload = (model, options) => ({
@@ -73,6 +79,30 @@ const PORTED_MODEL_EVENTS = {
   },
   'page.unpublished': {
     event: PageUnpublishedEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.scheduled': {
+    event: PostScheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.unscheduled': {
+    event: PostUnscheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'post.rescheduled': {
+    event: PostRescheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.scheduled': {
+    event: PageScheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.unscheduled': {
+    event: PageUnscheduledEvent,
+    buildPayload: buildPostPayload,
+  },
+  'page.rescheduled': {
+    event: PageRescheduledEvent,
     buildPayload: buildPostPayload,
   },
 };

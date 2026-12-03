@@ -131,9 +131,6 @@ commonEvents:
     emit: 1
   server/services/members/jobs/index.js:
     imports: 1
-  server/services/post-scheduling/post-scheduling.ts:
-    imports: 1
-    'on': 3
   server/services/posts-public/index.ts:
     imports: 1
     'on': 1

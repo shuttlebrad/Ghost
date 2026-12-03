@@ -49,4 +49,34 @@ export const PageUnpublishedEvent = defineEvent({
   schema: postEventPayloadSchema,
 });
 
+export const PostScheduledEvent = defineEvent({
+  name: 'post.scheduled',
+  schema: postEventPayloadSchema,
+});
+
+export const PostUnscheduledEvent = defineEvent({
+  name: 'post.unscheduled',
+  schema: postEventPayloadSchema,
+});
+
+export const PostRescheduledEvent = defineEvent({
+  name: 'post.rescheduled',
+  schema: postEventPayloadSchema,
+});
+
+export const PageScheduledEvent = defineEvent({
+  name: 'page.scheduled',
+  schema: postEventPayloadSchema,
+});
+
+export const PageUnscheduledEvent = defineEvent({
+  name: 'page.unscheduled',
+  schema: postEventPayloadSchema,
+});
+
+export const PageRescheduledEvent = defineEvent({
+  name: 'page.rescheduled',
+  schema: postEventPayloadSchema,
+});
+
 export type PostEventPayload = EventPayload<typeof PostPublishedEvent>;

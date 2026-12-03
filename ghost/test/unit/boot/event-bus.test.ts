@@ -55,6 +55,12 @@ describe('Boot event bus wiring', function () {
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnowService = { handlePostEvent: sinon.stub() };
     const slackService = { handlePostEvent: sinon.stub() };
+    const postScheduling = {
+      handleScheduled: sinon.stub(),
+      handleRescheduled: sinon.stub(),
+      handleUnscheduled: sinon.stub(),
+      rescheduleAll: sinon.stub().resolves(),
+    };
     const webhooks = { listen: sinon.stub(), handleEvent: sinon.stub() };
     const registerInInitCoreSettings = sinon.stub();
     const registerInInitCore = sinon.stub();
@@ -114,6 +120,9 @@ describe('Boot event bus wiring', function () {
         },
         './server/services/slack-ping': {
           default: { init: sinon.stub().resolves(), stop: sinon.stub(), service: slackService },
+        },
+        './server/services/post-scheduling': {
+          default: postScheduling,
         },
         './server/services/webhooks': webhooks,
         './register-event-subscribers': {
@@ -190,6 +199,7 @@ describe('Boot event bus wiring', function () {
       mentionsSendingService: sinon.match.same(mentionsSendingService),
       indexnow: sinon.match.same(indexnowService),
       slack: sinon.match.same(slackService),
+      postScheduling: sinon.match.same(postScheduling),
       webhooks: sinon.match.same(webhooks),
     });
   });

@@ -13,10 +13,16 @@ import {
 import {
   PagePublishedEditedEvent,
   PagePublishedEvent,
+  PageRescheduledEvent,
+  PageScheduledEvent,
   PageUnpublishedEvent,
+  PageUnscheduledEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
+  PostRescheduledEvent,
+  PostScheduledEvent,
   PostUnpublishedEvent,
+  PostUnscheduledEvent,
   type PostEventPayload,
 } from './server/models/events/post-events';
 import {
@@ -109,6 +115,12 @@ export interface WebhooksEventHandlers {
   handleEvent(eventName: string, event: PostEventPayload): Promise<void> | void;
 }
 
+export interface PostSchedulingEventHandlers {
+  handleScheduled(resource: 'post' | 'page', event: PostEventPayload): Promise<void> | void;
+  handleRescheduled(resource: 'post' | 'page', event: PostEventPayload): Promise<void> | void;
+  handleUnscheduled(resource: 'post' | 'page', event: PostEventPayload): Promise<void> | void;
+}
+
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
@@ -120,6 +132,7 @@ export interface RegisterInInitServicesDependencies {
   mentionsSendingService: MentionsSendingEventHandlers;
   indexnow: IndexNowEventHandlers;
   slack: SlackPostEventHandlers;
+  postScheduling: PostSchedulingEventHandlers;
   webhooks: WebhooksEventHandlers;
 }
 
@@ -216,6 +229,7 @@ export function registerInInitServices({
   mentionsSendingService,
   indexnow,
   slack,
+  postScheduling,
   webhooks,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
@@ -283,6 +297,42 @@ export function registerInInitServices({
     afterCommit: [
       (event) => mentionsSendingService.handlePostEvent(event),
       (event) => webhooks.handleEvent(PageUnpublishedEvent.name, event),
+    ],
+  });
+  eventBus.register(PostScheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleScheduled('post', event),
+      (event) => webhooks.handleEvent(PostScheduledEvent.name, event),
+    ],
+  });
+  eventBus.register(PostRescheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleRescheduled('post', event),
+      (event) => webhooks.handleEvent(PostRescheduledEvent.name, event),
+    ],
+  });
+  eventBus.register(PostUnscheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleUnscheduled('post', event),
+      (event) => webhooks.handleEvent(PostUnscheduledEvent.name, event),
+    ],
+  });
+  eventBus.register(PageScheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleScheduled('page', event),
+      (event) => webhooks.handleEvent(PageScheduledEvent.name, event),
+    ],
+  });
+  eventBus.register(PageRescheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleRescheduled('page', event),
+      (event) => webhooks.handleEvent(PageRescheduledEvent.name, event),
+    ],
+  });
+  eventBus.register(PageUnscheduledEvent, {
+    afterCommit: [
+      (event) => postScheduling.handleUnscheduled('page', event),
+      (event) => webhooks.handleEvent(PageUnscheduledEvent.name, event),
     ],
   });
 }

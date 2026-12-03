@@ -12,10 +12,16 @@ import {
 import {
   PagePublishedEditedEvent,
   PagePublishedEvent,
+  PageRescheduledEvent,
+  PageScheduledEvent,
   PageUnpublishedEvent,
+  PageUnscheduledEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
+  PostRescheduledEvent,
+  PostScheduledEvent,
   PostUnpublishedEvent,
+  PostUnscheduledEvent,
   type PostEventPayload,
 } from '../../core/server/models/events/post-events';
 import {
@@ -170,6 +176,11 @@ describe('register-event-subscribers', function () {
     const mentionsSendingService = { handlePostEvent: sinon.stub() };
     const indexnow = { handlePostEvent: sinon.stub() };
     const slack = { handlePostEvent: sinon.stub() };
+    const postScheduling = {
+      handleScheduled: sinon.stub(),
+      handleRescheduled: sinon.stub(),
+      handleUnscheduled: sinon.stub(),
+    };
     const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 
@@ -186,6 +197,7 @@ describe('register-event-subscribers', function () {
       mentionsSendingService,
       indexnow,
       slack,
+      postScheduling,
       webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });
@@ -315,6 +327,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
       slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -357,6 +374,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
       slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -416,6 +438,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
       slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -505,6 +532,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService: { handlePostEvent: sinon.stub() },
       indexnow: { handlePostEvent: sinon.stub() },
       slack: { handlePostEvent: sinon.stub() },
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks: { handleEvent: sinon.stub() },
     });
 
@@ -572,6 +604,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService,
       indexnow,
       slack,
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks,
     });
 
@@ -622,6 +659,84 @@ describe('register-event-subscribers', function () {
       'post.published',
       sinon.match.same(payload),
     );
+  });
+
+  it('registers post and page scheduling events in legacy listener order', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const order: string[] = [];
+    const postScheduling = {
+      handleScheduled: sinon.stub().callsFake((resource: string) => {
+        order.push(`schedule:${resource}`);
+      }),
+      handleRescheduled: sinon.stub().callsFake((resource: string) => {
+        order.push(`reschedule:${resource}`);
+      }),
+      handleUnscheduled: sinon.stub().callsFake((resource: string) => {
+        order.push(`unschedule:${resource}`);
+      }),
+    };
+    const webhooks = {
+      handleEvent: sinon.stub().callsFake((eventName: string) => {
+        order.push(`webhooks:${eventName}`);
+      }),
+    };
+
+    registerInInitServices({
+      eventBus,
+      lastSeenAtUpdater: { handleMemberComment: sinon.stub().resolves() },
+      membersApi: { handleEmailSuppressed: sinon.stub().resolves() },
+      recordSegmentChanges: sinon.stub().resolves(),
+      stripe: { handleStripeSettingEdited: sinon.stub() },
+      emailService: { handleLocaleEdited: sinon.stub() },
+      memberWelcomeEmails: { handleLocaleEdited: sinon.stub() },
+      mentionsSendingService: { handlePostEvent: sinon.stub() },
+      indexnow: { handlePostEvent: sinon.stub() },
+      slack: { handlePostEvent: sinon.stub() },
+      postScheduling,
+      webhooks,
+    });
+
+    const payload: PostEventPayload = {
+      model: {
+        get: () => 'scheduled',
+        previous: () => 'draft',
+        toJSON: () => ({ id: 'post-1', status: 'scheduled', type: 'post' }),
+      },
+      options: { context: { user: 'user-1' } },
+    };
+
+    eventBus.emit(PostScheduledEvent, payload);
+    eventBus.emit(PostRescheduledEvent, payload);
+    eventBus.emit(PostUnscheduledEvent, payload);
+    eventBus.emit(PageScheduledEvent, payload);
+    eventBus.emit(PageRescheduledEvent, payload);
+    eventBus.emit(PageUnscheduledEvent, payload);
+    await eventBus.forTests().allSettled();
+
+    assert.deepEqual(order, [
+      'schedule:post',
+      'webhooks:post.scheduled',
+      'reschedule:post',
+      'webhooks:post.rescheduled',
+      'unschedule:post',
+      'webhooks:post.unscheduled',
+      'schedule:page',
+      'webhooks:page.scheduled',
+      'reschedule:page',
+      'webhooks:page.rescheduled',
+      'unschedule:page',
+      'webhooks:page.unscheduled',
+    ]);
+    sinon.assert.calledWithExactly(postScheduling.handleScheduled.firstCall, 'post', payload);
+    sinon.assert.calledWithExactly(postScheduling.handleScheduled.secondCall, 'page', payload);
+    sinon.assert.calledWithExactly(postScheduling.handleRescheduled.firstCall, 'post', payload);
+    sinon.assert.calledWithExactly(postScheduling.handleRescheduled.secondCall, 'page', payload);
+    sinon.assert.calledWithExactly(postScheduling.handleUnscheduled.firstCall, 'post', payload);
+    sinon.assert.calledWithExactly(postScheduling.handleUnscheduled.secondCall, 'page', payload);
   });
 
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
@@ -686,6 +801,11 @@ describe('register-event-subscribers', function () {
       mentionsSendingService,
       indexnow,
       slack,
+      postScheduling: {
+        handleScheduled: sinon.stub(),
+        handleRescheduled: sinon.stub(),
+        handleUnscheduled: sinon.stub(),
+      },
       webhooks,
     });
     registerInInitBackgroundServices({ eventBus, activitypub });

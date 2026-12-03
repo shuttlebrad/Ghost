@@ -6,10 +6,11 @@ import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import type { SchedulingAdapter } from '../../adapters/scheduling/error-capture';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
 
+import type { PostEventPayload, PostModelLike } from '../../models/events/post-events';
+
 // CJS-only modules — typed loosely below. models is the Bookshelf registry
 // without TS declarations; the rest are JS modules without types.
 const models = require('../../models');
-const events = require('../../lib/common/events');
 
 interface PostSchedulingDeps {
   apiUrl: string;
@@ -36,67 +37,65 @@ export default class PostScheduling {
     this.#adapter = adapter!;
     this.#internalKeys = internalKeys;
 
-    SCHEDULED_RESOURCES.forEach((resource) => {
-      events.on(`${resource}.scheduled`, async (model: any) => {
-        try {
-          const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
-        } catch (err) {
-          logging.error(
-            {
-              event: { name: 'post-scheduling.schedule.error' },
-              err,
-              resource,
-              id: model.get('id'),
-            },
-            'Failed to schedule resource',
-          );
-        }
-      });
-
-      // Reschedule = matched unschedule + fresh schedule, because tokens
-      // are signed against the published_at timestamp.
-      events.on(`${resource}.rescheduled`, async (model: any) => {
-        try {
-          const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.unschedule(
-            this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
-          );
-          this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
-        } catch (err) {
-          logging.error(
-            {
-              event: { name: 'post-scheduling.reschedule.error' },
-              err,
-              resource,
-              id: model.get('id'),
-            },
-            'Failed to reschedule resource',
-          );
-        }
-      });
-
-      events.on(`${resource}.unscheduled`, async (model: any) => {
-        try {
-          const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.unschedule(
-            this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
-          );
-        } catch (err) {
-          logging.error(
-            {
-              event: { name: 'post-scheduling.unschedule.error' },
-              err,
-              resource,
-              id: model.get('id'),
-            },
-            'Failed to unschedule resource',
-          );
-        }
-      });
-    });
-
     this.#adapter.register(this);
+  }
+
+  async handleScheduled(resource: ScheduledResource, { model }: PostEventPayload): Promise<void> {
+    try {
+      const key = await this.#internalKeys.get('ghost-scheduler');
+      this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
+    } catch (err) {
+      logging.error(
+        {
+          event: { name: 'post-scheduling.schedule.error' },
+          err,
+          resource,
+          id: model.get('id'),
+        },
+        'Failed to schedule resource',
+      );
+    }
+  }
+
+  // Reschedule = matched unschedule + fresh schedule, because tokens
+  // are signed against the published_at timestamp.
+  async handleRescheduled(resource: ScheduledResource, { model }: PostEventPayload): Promise<void> {
+    try {
+      const key = await this.#internalKeys.get('ghost-scheduler');
+      this.#adapter.unschedule(
+        this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
+      );
+      this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
+    } catch (err) {
+      logging.error(
+        {
+          event: { name: 'post-scheduling.reschedule.error' },
+          err,
+          resource,
+          id: model.get('id'),
+        },
+        'Failed to reschedule resource',
+      );
+    }
+  }
+
+  async handleUnscheduled(resource: ScheduledResource, { model }: PostEventPayload): Promise<void> {
+    try {
+      const key = await this.#internalKeys.get('ghost-scheduler');
+      this.#adapter.unschedule(
+        this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
+      );
+    } catch (err) {
+      logging.error(
+        {
+          event: { name: 'post-scheduling.unschedule.error' },
+          err,
+          resource,
+          id: model.get('id'),
+        },
+        'Failed to unschedule resource',
+      );
+    }
   }
 
   /**
@@ -161,14 +160,14 @@ export default class PostScheduling {
       model,
       resourceType,
       key,
-    }: { model: any; resourceType: ScheduledResource; key: InternalApiKey },
+    }: { model: PostModelLike; resourceType: ScheduledResource; key: InternalApiKey },
     event: '' | 'unscheduled' = '',
   ): SchedulerJob {
     const resource = `${resourceType}s`;
     const publishedAt =
       event === 'unscheduled' ? model.previous('published_at') : model.get('published_at');
     const previousPublishedAt = model.previous('published_at');
-    const time = moment(publishedAt).valueOf();
+    const time = moment(publishedAt as moment.MomentInput).valueOf();
 
     return buildSignedJob({
       apiUrl: this.#apiUrl,
@@ -176,7 +175,9 @@ export default class PostScheduling {
       time,
       key,
       extra: {
-        oldTime: previousPublishedAt ? moment(previousPublishedAt).valueOf() : null,
+        oldTime: previousPublishedAt
+          ? moment(previousPublishedAt as moment.MomentInput).valueOf()
+          : null,
       },
       // The key identifies one job: the URL already carries the resource
       // and a token signed for this fire time under the current signing key,

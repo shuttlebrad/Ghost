@@ -527,6 +527,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     mentionsSendingService: mentionsService.service.sendingService,
     indexnow: indexnow.service,
     slack: slack.service,
+    postScheduling,
     webhooks,
   });
   debug('End: Register event subscribers');

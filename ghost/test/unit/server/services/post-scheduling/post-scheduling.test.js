@@ -3,7 +3,13 @@ const sinon = require('sinon');
 const moment = require('moment');
 const testUtils = require('../../../../utils');
 const { Post } = require('../../../../../core/server/models/post');
-const events = require('../../../../../core/server/lib/common/events');
+const { EventBus } = require('#support/events');
+const {
+  PostRescheduledEvent,
+  PostScheduledEvent,
+  PostUnscheduledEvent,
+} = require('../../../../../core/server/models/events/post-events');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const SchedulingDefault =
   require('../../../../../core/server/adapters/scheduling/scheduling-default').default;
 const urlUtils = require('../../../../../core/shared/url-utils').default;
@@ -81,30 +87,30 @@ describe('PostScheduling', function () {
     sinon.assert.calledOnce(edit);
   });
 
-  describe('constructor', function () {
-    // The constructor wires its handlers onto the shared events emitter, so
-    // take off the ones it added, and the scheduler mocks it never reached
-    const scheduleEvents = ['post', 'page'].flatMap((resource) =>
-      ['scheduled', 'rescheduled', 'unscheduled'].map((event) => `${resource}.${event}`),
-    );
-    let listenersBefore;
-
-    beforeEach(function () {
-      listenersBefore = new Map(scheduleEvents.map((event) => [event, events.listeners(event)]));
-    });
+  describe('typed event handlers', function () {
+    function registerPostSchedulingOnBus(service) {
+      const bus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      bus.register(PostScheduledEvent, {
+        afterCommit: [(event) => service.handleScheduled('post', event)],
+      });
+      bus.register(PostRescheduledEvent, {
+        afterCommit: [(event) => service.handleRescheduled('post', event)],
+      });
+      bus.register(PostUnscheduledEvent, {
+        afterCommit: [(event) => service.handleUnscheduled('post', event)],
+      });
+      return bus;
+    }
 
     afterEach(function () {
-      for (const event of scheduleEvents) {
-        for (const listener of events.listeners(event)) {
-          if (!listenersBefore.get(event).includes(listener)) {
-            events.removeListener(event, listener);
-          }
-        }
-      }
       nock.cleanAll();
     });
 
-    it('wires event handlers and starts the adapter', async function () {
+    it('registers the adapter and schedules on post.scheduled delivery', async function () {
       const post = Post.forge(
         testUtils.DataGenerator.forKnex.createPost({
           id: 1337,
@@ -124,12 +130,15 @@ describe('PostScheduling', function () {
         .query(true)
         .reply(200);
 
-      new PostScheduling({ apiUrl: 'http://scheduler.local:1111/', internalKeys, adapter });
-
-      events.emit('post.scheduled', post);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 100);
+      const service = new PostScheduling({
+        apiUrl: 'http://scheduler.local:1111/',
+        internalKeys,
+        adapter,
       });
+      const bus = registerPostSchedulingOnBus(service);
+
+      bus.emit(PostScheduledEvent, { model: post, options: {} });
+      await bus.forTests().allSettled();
 
       sinon.assert.calledOnce(adapter.schedule);
       const job = adapter.schedule.args[0][0];
@@ -157,6 +166,37 @@ describe('PostScheduling', function () {
           url: new URL(callbackUrl),
         }),
       );
+    });
+
+    it('unschedules old time and schedules new time on post.rescheduled, and unschedules on post.unscheduled', async function () {
+      const post = Post.forge(
+        testUtils.DataGenerator.forKnex.createPost({
+          id: 1338,
+          published_at: moment().add(2, 'hours').toDate(),
+          lexical: testUtils.DataGenerator.markdownToLexical('something'),
+        }),
+      );
+      const service = new PostScheduling({
+        apiUrl: 'http://scheduler.local:1111/',
+        internalKeys,
+        adapter,
+      });
+      const bus = registerPostSchedulingOnBus(service);
+
+      bus.emit(PostRescheduledEvent, { model: post, options: {} });
+      await bus.forTests().allSettled();
+
+      sinon.assert.calledOnce(adapter.unschedule);
+      sinon.assert.calledOnce(adapter.schedule);
+
+      adapter.unschedule.resetHistory();
+      adapter.schedule.resetHistory();
+
+      bus.emit(PostUnscheduledEvent, { model: post, options: {} });
+      await bus.forTests().allSettled();
+
+      sinon.assert.calledOnce(adapter.unschedule);
+      sinon.assert.notCalled(adapter.schedule);
     });
   });
 

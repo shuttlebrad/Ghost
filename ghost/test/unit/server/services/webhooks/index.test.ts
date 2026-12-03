@@ -7,10 +7,16 @@ import { EventBus } from '#support/events';
 import {
   PagePublishedEditedEvent,
   PagePublishedEvent,
+  PageRescheduledEvent,
+  PageScheduledEvent,
   PageUnpublishedEvent,
+  PageUnscheduledEvent,
   PostPublishedEditedEvent,
   PostPublishedEvent,
+  PostRescheduledEvent,
+  PostScheduledEvent,
   PostUnpublishedEvent,
+  PostUnscheduledEvent,
 } from '../../../../../core/server/models/events/post-events';
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
@@ -33,15 +39,9 @@ const LEGACY_WEBHOOKS = [
   'post.added',
   'post.deleted',
   'post.edited',
-  'post.scheduled',
-  'post.unscheduled',
-  'post.rescheduled',
   'page.added',
   'page.deleted',
   'page.edited',
-  'page.scheduled',
-  'page.unscheduled',
-  'page.rescheduled',
   'tag.added',
   'tag.edited',
   'tag.deleted',
@@ -58,9 +58,15 @@ const PORTED_WEBHOOK_EVENTS = [
   PostPublishedEvent,
   PostPublishedEditedEvent,
   PostUnpublishedEvent,
+  PostScheduledEvent,
+  PostRescheduledEvent,
+  PostUnscheduledEvent,
   PagePublishedEvent,
   PagePublishedEditedEvent,
   PageUnpublishedEvent,
+  PageScheduledEvent,
+  PageRescheduledEvent,
+  PageUnscheduledEvent,
 ];
 
 const LISTENER_NAME = 'processWebhookTrigger';

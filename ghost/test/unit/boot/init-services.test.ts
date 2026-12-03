@@ -46,6 +46,12 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // the automations tests, not this boot orchestration harness.
   const automations = sinon.stub();
   const reschedule = sinon.stub().resolves();
+  const postScheduling = {
+    handleScheduled: sinon.stub(),
+    handleRescheduled: sinon.stub(),
+    handleUnscheduled: sinon.stub(),
+    rescheduleAll: reschedule,
+  };
   const jobsService = { start };
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   class MockActionLog {}
@@ -114,7 +120,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         default: { init: slack, stop: slackStop, service: slackService },
       },
       './server/services/media-inliner': { default: { init: media, service: {} } },
-      './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
+      './server/services/post-scheduling': { default: postScheduling },
       './register-event-subscribers': {
         registerInInitServices: registerEventSubscribers,
       },
@@ -168,6 +174,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     automations,
     reschedule,
     recordSegmentHistory,
+    postScheduling,
   };
 }
 
@@ -513,6 +520,7 @@ it('registers event subscribers after services initialize and before jobs start'
     mentionsSendingService: sinon.match.same(boot.mentionsSendingService),
     indexnow: sinon.match.same(boot.indexnowService),
     slack: sinon.match.same(boot.slackService),
+    postScheduling: sinon.match.same(boot.postScheduling),
     webhooks: sinon.match.same(boot.webhooksRoot),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);

@@ -363,6 +363,9 @@ export function registerInInitCoreSettings({
   eventBus,
   settingsCache,
 }: RegisterInInitCoreSettingsDependencies): void {
+  // CacheManager relies on synchronous no-transacting dispatch so cache reads
+  // right after Settings writes see the new value; passing transacting from
+  // the producer would defer this to a microtask and break callers silently.
   eventBus.register(SettingsAddedEvent, {
     afterCommit: [(event) => settingsCache.handleSettingAdded(event)],
   });
@@ -417,6 +420,9 @@ export function registerInInitExpressApps({
   eventBus,
   sitemap,
 }: RegisterInInitExpressAppsDependencies): void {
+  // Sitemap handlers rely on synchronous no-transacting dispatch during
+  // boot/routing updates; passing transacting from a producer would defer
+  // registration to a microtask and break callers silently.
   eventBus.register(SiteChangedEvent, {
     afterCommit: [() => sitemap.handleSiteChanged()],
   });

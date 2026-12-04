@@ -11,8 +11,18 @@ import {
   registerInInitExpressApps,
   registerInInitServices,
   registerInInitServicesForFrontend,
+  type RegisterInInitCoreDependencies,
   type RegisterInInitServicesDependencies,
 } from '../../core/register-event-subscribers';
+import {
+  GiftLinkAddedEvent,
+  GiftLinkResetEvent,
+  GiftLinksRemovedEvent,
+  type GiftLinkAddedEventPayload,
+  type GiftLinkResetEventPayload,
+  type GiftLinksRemovedEventPayload,
+} from '../../core/server/services/gift-links/events';
+import { GiftLinkToken } from '../../core/server/services/gift-links/models';
 import {
   OfferCodeChangeEvent,
   type OfferCodeChangeEventPayload,
@@ -211,6 +221,26 @@ function makeSettingPayload(key: SettingKey, value: unknown = 'value'): Settings
   };
 }
 
+function createInitCoreDeps<
+  TOverrides extends Partial<Omit<RegisterInInitCoreDependencies, 'eventBus'>> = Record<
+    never,
+    never
+  >,
+>(overrides: TOverrides = {} as TOverrides) {
+  const deps = {
+    i18n: { handleLocaleEdited: sinon.stub() },
+    modelListeners: {
+      onTimezoneEdited: sinon.stub(),
+      onNotificationsEdited: sinon.stub(),
+    },
+    recordGiftLinkChanges: sinon.stub().resolves(),
+  };
+  return {
+    ...deps,
+    ...overrides,
+  };
+}
+
 function createInitServicesDeps<
   TOverrides extends Partial<Omit<RegisterInInitServicesDependencies, 'eventBus'>> = Record<
     never,
@@ -391,7 +421,7 @@ describe('register-event-subscribers', function () {
     const webhooks = { handleEvent: sinon.stub() };
     const activitypub = { configureActivityPub: sinon.stub() };
 
-    registerInInitCore({ eventBus, i18n, modelListeners });
+    registerInInitCore({ eventBus, ...createInitCoreDeps({ i18n, modelListeners }) });
     registerInInitDynamicRouting({ eventBus, bridge });
     registerInInitServices({
       eventBus,
@@ -657,6 +687,87 @@ describe('register-event-subscribers', function () {
     );
     await eventBus.forTests().allSettled();
     sinon.assert.notCalled(afterCommitSpy);
+  });
+
+  it('forwards gift link change events to recordGiftLinkChanges in transaction and defaults absent context', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitCoreDeps();
+
+    registerInInitCore({ eventBus, ...deps });
+
+    const token = GiftLinkToken.parse('token-1');
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const emptyPost = { id: 'post-1', title: 'First post', giftLinks: [] };
+    const linkedPost = {
+      id: 'post-1',
+      title: 'First post',
+      giftLinks: [{ token, createdAt }],
+    };
+    const resetPost = {
+      id: 'post-1',
+      title: 'First post',
+      giftLinks: [{ token: GiftLinkToken.parse('token-2'), createdAt }],
+    };
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const context: RequestContext = { actor: { id: 'user-1', type: 'user' } };
+
+    const addedPayload: GiftLinkAddedEventPayload = {
+      type: 'GiftLinkAdded',
+      verb: 'edited',
+      previous: emptyPost,
+      next: linkedPost,
+    };
+    await eventBus.emitInTransaction(GiftLinkAddedEvent, addedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledOnceWithExactly(
+      deps.recordGiftLinkChanges,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(addedPayload),
+    );
+
+    const resetPayload: GiftLinkResetEventPayload = {
+      type: 'GiftLinkReset',
+      verb: 'edited',
+      previous: linkedPost,
+      next: resetPost,
+    };
+    await eventBus.emitInTransaction(GiftLinkResetEvent, resetPayload, { transacting: trx });
+    sinon.assert.calledTwice(deps.recordGiftLinkChanges);
+    assert.deepEqual(deps.recordGiftLinkChanges.secondCall.args, [
+      trx,
+      { actor: null },
+      resetPayload,
+    ]);
+
+    const removedPayload: GiftLinksRemovedEventPayload = {
+      type: 'GiftLinksRemoved',
+      changes: [
+        {
+          type: 'GiftLinkRemoved',
+          verb: 'edited',
+          previous: resetPost,
+          next: emptyPost,
+        },
+      ],
+    };
+    await eventBus.emitInTransaction(GiftLinksRemovedEvent, removedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledThrice(deps.recordGiftLinkChanges);
+    sinon.assert.calledWithExactly(
+      deps.recordGiftLinkChanges.thirdCall,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(removedPayload),
+    );
   });
 
   it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {
@@ -1672,6 +1783,9 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('email.opened'));
       assert.ok(definedNames.includes('email.spam_complained'));
       assert.ok(definedNames.includes('member.commented'));
+      assert.ok(definedNames.includes('gift_link.added'));
+      assert.ok(definedNames.includes('gift_link.reset'));
+      assert.ok(definedNames.includes('gift_links.removed'));
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));
       assert.ok(definedNames.includes('segment.deleted'));
@@ -1711,7 +1825,7 @@ describe('register-event-subscribers', function () {
       // Call every boot registration phase here as slices add them, or the
       // completeness check below will flag their events as unregistered.
       registerInInitCoreSettings({ eventBus, settingsCache });
-      registerInInitCore({ eventBus, i18n, modelListeners });
+      registerInInitCore({ eventBus, ...createInitCoreDeps({ i18n, modelListeners }) });
       registerInInitServicesForFrontend({
         eventBus,
         linkRedirectRepository: { handleSiteChanged: sinon.stub() },

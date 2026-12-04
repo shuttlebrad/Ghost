@@ -16,8 +16,9 @@ export const GiftLink = z.object({
 export type GiftLink = z.infer<typeof GiftLink>;
 
 /** A post and its live gift links — distinct from the Bookshelf Post model. */
-export interface Post {
-  id: string;
-  title: string;
-  giftLinks: GiftLink[];
-}
+export const Post = z.object({
+  id: z.string(),
+  title: z.string(),
+  giftLinks: z.array(GiftLink),
+});
+export type Post = z.infer<typeof Post>;

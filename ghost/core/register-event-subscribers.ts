@@ -1,6 +1,12 @@
 import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
+import type { OnGiftLinkUpdated } from './server/services/gift-links/changes';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
+import {
+  GiftLinkAddedEvent,
+  GiftLinkResetEvent,
+  GiftLinksRemovedEvent,
+} from './server/services/gift-links/events';
 import { StartAutomationsPollEvent } from './shared/events/start-automations-poll-event';
 import {
   SendGiftDeliveryEvent,
@@ -159,6 +165,7 @@ export interface RegisterInInitCoreDependencies {
   eventBus: GhostEventBus;
   i18n: I18nLocaleEventHandlers;
   modelListeners: ModelListenersEventHandlers;
+  recordGiftLinkChanges: OnGiftLinkUpdated;
 }
 
 export interface LinkRedirectRepositoryEventHandlers {
@@ -384,6 +391,7 @@ export function registerInInitCore({
   eventBus,
   i18n,
   modelListeners,
+  recordGiftLinkChanges,
 }: RegisterInInitCoreDependencies): void {
   eventBus.register(SettingsEditedEvent, {
     afterCommit: [
@@ -392,6 +400,17 @@ export function registerInInitCore({
       forSettingKey('notifications', (event) => modelListeners.onNotificationsEdited(event)),
     ],
   });
+
+  const recordGiftLinkHistory = (
+    trx: Parameters<OnGiftLinkUpdated>[0],
+    context: Parameters<OnGiftLinkUpdated>[1] | undefined,
+    change: Parameters<OnGiftLinkUpdated>[2],
+  ) => recordGiftLinkChanges(trx, context ?? { actor: null }, change);
+  for (const giftLinkEvent of [GiftLinkAddedEvent, GiftLinkResetEvent, GiftLinksRemovedEvent]) {
+    eventBus.register(giftLinkEvent, {
+      inTransaction: [recordGiftLinkHistory],
+    });
+  }
 }
 
 /**

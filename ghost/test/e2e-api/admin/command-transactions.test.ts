@@ -811,4 +811,29 @@ describe('Commands and transactions', function () {
       assert.equal(await recordedCount(), recordedBefore);
     });
   });
+
+  // A gift link write records History in the same transaction.
+  describe('gift links: History', function () {
+    it('rolls the gift link back when writing History through the booted EventBus fails', async function () {
+      const before = await snapshot(GIFT_LINKS);
+      const recordedBefore = await recordedCount();
+      await knex.raw(`
+        CREATE TRIGGER fail_gift_link_action
+        BEFORE INSERT ON actions FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'gift link action write failed'
+      `);
+
+      try {
+        await assert.rejects(
+          giftLinks.default.service.ensure(context, postId),
+          /gift link action write failed/,
+        );
+      } finally {
+        await knex.raw('DROP TRIGGER fail_gift_link_action');
+      }
+
+      assert.deepEqual(await snapshot(GIFT_LINKS), before);
+      assert.equal(await recordedCount(), recordedBefore);
+    });
+  });
 });

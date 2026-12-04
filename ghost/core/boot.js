@@ -148,8 +148,16 @@ async function initCore({ ghostServer, config, eventBus }) {
   const i18n = require('./shared/i18n');
   await i18n.init();
   const modelListeners = require('./server/models/base/listeners');
+  const { ActionLog } = require('./server/lib/action-log/action-log');
+  const { recordGiftLinkChanges } = require('./server/lib/action-log/gift-links');
+  const actionLog = new ActionLog();
   const { registerInInitCore } = require('./register-event-subscribers');
-  registerInInitCore({ eventBus, i18n, modelListeners });
+  registerInInitCore({
+    eventBus,
+    i18n,
+    modelListeners,
+    recordGiftLinkChanges: recordGiftLinkChanges(actionLog),
+  });
   debug('End: i18n');
 
   // Reads admin_session_secret, so it follows settings. Under legacy nothing loads

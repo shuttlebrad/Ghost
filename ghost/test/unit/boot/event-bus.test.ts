@@ -104,6 +104,8 @@ describe('Boot event bus wiring', function () {
     const recommendations = { handleMentionCreated: sinon.stub() };
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
+    const recordGiftLinkHistory = sinon.stub();
+    const recordGiftLinkChanges = sinon.stub().returns(recordGiftLinkHistory);
     const recordSegmentHistory = sinon.stub();
     const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
     const registerInInitBackgroundServices = sinon.stub();
@@ -190,6 +192,7 @@ describe('Boot event bus wiring', function () {
           registerInInitBackgroundServicesMilestones,
         },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
+        './server/lib/action-log/gift-links': { recordGiftLinkChanges },
         './server/lib/action-log/segments': { recordSegmentChanges },
         './server/services/automations': { automationsService },
         './server/services/email-suppression-list': emailSuppressionList,
@@ -251,6 +254,7 @@ describe('Boot event bus wiring', function () {
       eventBus: sinon.match.same(busInstance),
       i18n: sinon.match.same(i18n),
       modelListeners: sinon.match.same(modelListeners),
+      recordGiftLinkChanges: sinon.match.same(recordGiftLinkHistory),
     });
     sinon.assert.calledOnceWithExactly(registerInInitServicesForFrontend, {
       eventBus: sinon.match.same(busInstance),

@@ -1,11 +1,14 @@
+import type { Knex } from 'knex';
 import { z } from 'zod';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import { defineService } from '../../../support/define-service';
 import config from '../../../shared/config';
+import type { GhostEventBus } from '../../../shared/event-bus';
+import type { RequestContext } from '../../../shared/request-context';
 import urlUtils from '../../../shared/url-utils';
-import { ActionLog } from '../../lib/action-log/action-log';
-import { recordAppInstallationChanges } from '../../lib/action-log/app-installations';
+import type { AppInstallationChange } from './changes';
+import { AppChangesApprovedEvent, AppInstalledEvent, AppUninstalledEvent } from './events';
 import { createAppFetcher } from './fetch-from-app';
 import { createIconFetcher } from './fetch-icon';
 import { createIdentityChecker, readTrustedOrigins } from './identity-check';
@@ -85,12 +88,53 @@ function localhostAlias(): string | null {
   return appsConfig().localhostAlias;
 }
 
-// Constructed by init() at boot, not at import: knex is only available once the DB has connected.
+function emitAppInstallationChange(
+  eventBus: GhostEventBus,
+  trx: Knex.Transaction,
+  context: RequestContext,
+  change: AppInstallationChange,
+): Promise<void> {
+  switch (change.type) {
+    case 'AppInstalled':
+      return eventBus.emitInTransaction(
+        AppInstalledEvent,
+        { type: change.type, verb: 'added', next: change.next },
+        { transacting: trx, context },
+      );
+    case 'AppChangesApproved':
+      return eventBus.emitInTransaction(
+        AppChangesApprovedEvent,
+        {
+          type: change.type,
+          verb: 'edited',
+          previous: change.previous,
+          next: change.next,
+          approvedManifest: change.approvedManifest,
+        },
+        { transacting: trx, context },
+      );
+    case 'AppUninstalled':
+      return eventBus.emitInTransaction(
+        AppUninstalledEvent,
+        {
+          type: change.type,
+          verb: 'edited',
+          previous: change.previous,
+          next: change.next,
+        },
+        { transacting: trx, context },
+      );
+  }
+}
+
+// Constructed by init() at boot, not at import: knex and the event bus are only available once
+// boot has connected the database and initialized the bus.
 export default defineService('App Installations', () => {
   // Checked now, so a mistake in it is found at boot. It's still read per use, as tests
   // change config.
   appsConfig();
   const { knex } = require('../../data/db');
+  const eventBus: GhostEventBus = require('../../../shared/event-bus').getInstance();
   const externalRequest = require('../../lib/request-external');
   const auth = require('../../auth');
 
@@ -106,8 +150,9 @@ export default defineService('App Installations', () => {
 
   return new AppInstallationsService({
     knex,
-    // Each change is logged as a staff action inside the command that made it.
-    onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
+    // Each change is emitted in the command's transaction so staff history commits or rolls back with it.
+    onAppInstallationUpdated: (trx, context, change) =>
+      emitAppInstallationChange(eventBus, trx, context, change),
     loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),
     identity: createIdentityChecker({
       fetchFromApp,

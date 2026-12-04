@@ -352,6 +352,24 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         app_id: 'com.example.podcast',
       });
     });
+
+    it('rolls the installation back when writing History through the booted EventBus fails', async function () {
+      await models.Base.knex.raw(`
+        CREATE TRIGGER fail_app_installation_action
+        BEFORE INSERT ON actions FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'app installation action write failed'
+      `);
+
+      try {
+        await assert.rejects(install(), /app installation action write failed/);
+      } finally {
+        await models.Base.knex.raw('DROP TRIGGER fail_app_installation_action');
+      }
+
+      assert.deepEqual(await service().browse(), []);
+      assert.deepEqual(await manifestRows(), []);
+      assert.deepEqual(await actions(), []);
+    });
   });
 
   describe('POST /apps/installations/preview/', function () {

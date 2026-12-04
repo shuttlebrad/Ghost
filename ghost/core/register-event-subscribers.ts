@@ -1,7 +1,13 @@
 import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
+import type { OnAppInstallationUpdated } from './server/services/app-installations/changes';
 import type { OnGiftLinkUpdated } from './server/services/gift-links/changes';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
+import {
+  AppChangesApprovedEvent,
+  AppInstalledEvent,
+  AppUninstalledEvent,
+} from './server/services/app-installations/events';
 import {
   GiftLinkAddedEvent,
   GiftLinkResetEvent,
@@ -165,6 +171,7 @@ export interface RegisterInInitCoreDependencies {
   eventBus: GhostEventBus;
   i18n: I18nLocaleEventHandlers;
   modelListeners: ModelListenersEventHandlers;
+  recordAppInstallationChanges: OnAppInstallationUpdated;
   recordGiftLinkChanges: OnGiftLinkUpdated;
 }
 
@@ -391,6 +398,7 @@ export function registerInInitCore({
   eventBus,
   i18n,
   modelListeners,
+  recordAppInstallationChanges,
   recordGiftLinkChanges,
 }: RegisterInInitCoreDependencies): void {
   eventBus.register(SettingsEditedEvent, {
@@ -400,6 +408,21 @@ export function registerInInitCore({
       forSettingKey('notifications', (event) => modelListeners.onNotificationsEdited(event)),
     ],
   });
+
+  const recordAppInstallationHistory = (
+    trx: Parameters<OnAppInstallationUpdated>[0],
+    context: Parameters<OnAppInstallationUpdated>[1] | undefined,
+    change: Parameters<OnAppInstallationUpdated>[2],
+  ) => recordAppInstallationChanges(trx, context ?? { actor: null }, change);
+  for (const appInstallationEvent of [
+    AppInstalledEvent,
+    AppChangesApprovedEvent,
+    AppUninstalledEvent,
+  ]) {
+    eventBus.register(appInstallationEvent, {
+      inTransaction: [recordAppInstallationHistory],
+    });
+  }
 
   const recordGiftLinkHistory = (
     trx: Parameters<OnGiftLinkUpdated>[0],

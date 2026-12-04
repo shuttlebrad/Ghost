@@ -15,6 +15,15 @@ import {
   type RegisterInInitServicesDependencies,
 } from '../../core/register-event-subscribers';
 import {
+  AppChangesApprovedEvent,
+  AppInstalledEvent,
+  AppUninstalledEvent,
+  type AppChangesApprovedEventPayload,
+  type AppInstalledEventPayload,
+  type AppUninstalledEventPayload,
+} from '../../core/server/services/app-installations/events';
+import type { Installation } from '../../core/server/services/app-installations/codec';
+import {
   GiftLinkAddedEvent,
   GiftLinkResetEvent,
   GiftLinksRemovedEvent,
@@ -233,6 +242,7 @@ function createInitCoreDeps<
       onTimezoneEdited: sinon.stub(),
       onNotificationsEdited: sinon.stub(),
     },
+    recordAppInstallationChanges: sinon.stub().resolves(),
     recordGiftLinkChanges: sinon.stub().resolves(),
   };
   return {
@@ -687,6 +697,118 @@ describe('register-event-subscribers', function () {
     );
     await eventBus.forTests().allSettled();
     sinon.assert.notCalled(afterCommitSpy);
+  });
+
+  it('forwards app installation change events to recordAppInstallationChanges in transaction and defaults absent context', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitCoreDeps();
+
+    registerInInitCore({ eventBus, ...deps });
+
+    const manifest = {
+      id: 'com.example.podcast',
+      name: 'Podcast',
+      description: 'Publish episodes.',
+      author: { name: 'Example Audio', url: 'https://example.com' },
+      accent_color: '#ff5500',
+      icon: { name: 'audio-lines' },
+      surfaces: [{ type: 'admin_page', url: 'https://podcast.example/admin' }],
+      scopes: [],
+      manifest_url: 'https://podcast.example/manifest.json',
+      identity_key: {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      },
+      backend_key: { kty: 'OKP', crv: 'Ed25519', x: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' },
+      development: false,
+    } as Installation['manifest'];
+
+    const baseInstallation: Installation = {
+      id: 'install-1',
+      app_id: 'com.example.podcast',
+      identity_key_thumbprint: 'thumb-1',
+      status: 'active',
+      manifest_id: 'manifest-1',
+      pending_manifest_id: null,
+      revision: 0,
+      created_at: new Date('2026-01-01T00:00:00.000Z'),
+      updated_at: new Date('2026-01-01T00:00:00.000Z'),
+      manifest_url: 'https://podcast.example/manifest.json',
+      manifest,
+      icon_data_url: null,
+    };
+    const approvedInstallation: Installation = {
+      ...baseInstallation,
+      manifest_id: 'manifest-2',
+      revision: 1,
+      manifest: { ...manifest, name: 'Podcasts' },
+      updated_at: new Date('2026-01-02T00:00:00.000Z'),
+    };
+    const uninstalledInstallation: Installation = {
+      ...approvedInstallation,
+      status: 'uninstalled',
+      revision: 2,
+      updated_at: new Date('2026-01-03T00:00:00.000Z'),
+    };
+
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const context: RequestContext = { actor: { id: 'user-1', type: 'user' } };
+
+    const installedPayload: AppInstalledEventPayload = {
+      type: 'AppInstalled',
+      verb: 'added',
+      next: baseInstallation,
+    };
+    await eventBus.emitInTransaction(AppInstalledEvent, installedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledOnceWithExactly(
+      deps.recordAppInstallationChanges,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(installedPayload),
+    );
+
+    const approvedPayload: AppChangesApprovedEventPayload = {
+      type: 'AppChangesApproved',
+      verb: 'edited',
+      previous: baseInstallation,
+      next: approvedInstallation,
+      approvedManifest: { id: 'manifest-2', name: 'Podcasts' },
+    };
+    await eventBus.emitInTransaction(AppChangesApprovedEvent, approvedPayload, {
+      transacting: trx,
+    });
+    sinon.assert.calledTwice(deps.recordAppInstallationChanges);
+    assert.deepEqual(deps.recordAppInstallationChanges.secondCall.args, [
+      trx,
+      { actor: null },
+      approvedPayload,
+    ]);
+
+    const uninstalledPayload: AppUninstalledEventPayload = {
+      type: 'AppUninstalled',
+      verb: 'edited',
+      previous: approvedInstallation,
+      next: uninstalledInstallation,
+    };
+    await eventBus.emitInTransaction(AppUninstalledEvent, uninstalledPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledThrice(deps.recordAppInstallationChanges);
+    sinon.assert.calledWithExactly(
+      deps.recordAppInstallationChanges.thirdCall,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(uninstalledPayload),
+    );
   });
 
   it('forwards gift link change events to recordGiftLinkChanges in transaction and defaults absent context', async function () {
@@ -1783,6 +1905,9 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('email.opened'));
       assert.ok(definedNames.includes('email.spam_complained'));
       assert.ok(definedNames.includes('member.commented'));
+      assert.ok(definedNames.includes('app_installation.installed'));
+      assert.ok(definedNames.includes('app_installation.changes_approved'));
+      assert.ok(definedNames.includes('app_installation.uninstalled'));
       assert.ok(definedNames.includes('gift_link.added'));
       assert.ok(definedNames.includes('gift_link.reset'));
       assert.ok(definedNames.includes('gift_links.removed'));

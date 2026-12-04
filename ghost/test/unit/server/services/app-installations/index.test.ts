@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { registerInInitCore } from '../../../../../core/register-event-subscribers';
+import { ActionLog } from '../../../../../core/server/lib/action-log/action-log';
+import { recordAppInstallationChanges } from '../../../../../core/server/lib/action-log/app-installations';
+import {
+  AppChangesApprovedEvent,
+  AppInstalledEvent,
+  AppUninstalledEvent,
+} from '../../../../../core/server/services/app-installations/events';
+import type * as EventBusModule from '../../../../../core/shared/event-bus';
+import type { RequestContext } from '../../../../../core/shared/request-context';
 
 const rootPath = require.resolve('../../../../../core/server/services/app-installations');
+const eventBusPath = require.resolve('../../../../../core/shared/event-bus');
 const endpointPaths = [
   require.resolve('../../../../../core/server/api/endpoints/app-installations'),
   require.resolve('../../../../../core/server/api/endpoints/app-installation-previews'),
@@ -14,6 +25,8 @@ const { IncorrectUsageError } = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const config = require('../../../../../core/shared/config');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
+const { AppInstallationsRepository } =
+  require('../../../../../core/server/services/app-installations/app-installations-repository') as typeof import('../../../../../core/server/services/app-installations/app-installations-repository');
 const { AppInstallationsService } =
   require('../../../../../core/server/services/app-installations/service') as typeof import('../../../../../core/server/services/app-installations/service');
 type Root = typeof import('../../../../../core/server/services/app-installations').default;
@@ -76,9 +89,21 @@ describe('App installations composition root', function () {
   const sandbox = sinon.createSandbox();
   let previousModules: Map<string, NodeJS.Module | undefined>;
   let root: Root;
+  let eventBus: EventBusModule.GhostEventBus;
+  let eventBusLogger: { error: sinon.SinonStub; warn: sinon.SinonStub };
   let readKnex: sinon.SinonStub;
   let query: sinon.SinonStub;
   let request: sinon.SinonStub;
+
+  function registerHistorySubscriber() {
+    registerInInitCore({
+      eventBus,
+      i18n: { handleLocaleEdited: sinon.stub() },
+      modelListeners: { onTimezoneEdited: sinon.stub(), onNotificationsEdited: sinon.stub() },
+      recordAppInstallationChanges: recordAppInstallationChanges(new ActionLog()),
+      recordGiftLinkChanges: sinon.stub().resolves(),
+    });
+  }
 
   beforeAll(async function () {
     keys = await generateTestAppKeys();
@@ -86,7 +111,7 @@ describe('App installations composition root', function () {
 
   beforeEach(function () {
     previousModules = new Map(
-      [rootPath, ...endpointPaths].map((path) => [path, require.cache[path]]),
+      [rootPath, eventBusPath, ...endpointPaths].map((path) => [path, require.cache[path]]),
     );
     for (const path of previousModules.keys()) {
       delete require.cache[path];
@@ -105,6 +130,11 @@ describe('App installations composition root', function () {
     query = sandbox.stub().returns(builder);
     readKnex = sandbox.stub().returns(query as unknown as Knex);
     sandbox.stub(db, 'knex').get(readKnex);
+    eventBusLogger = { error: sandbox.stub(), warn: sandbox.stub() };
+    eventBus = (require(eventBusPath) as typeof EventBusModule).init({
+      logger: eventBusLogger,
+      afterCommit: (_tx, fn) => fn(),
+    });
     // Substitute only the outbound transport; keep the real fetcher, manifest validation and
     // identity check. It serves the signed manifest, and answers challenges as the app's
     // backend.
@@ -245,6 +275,7 @@ describe('App installations composition root', function () {
     Object.assign(query, { transaction });
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
+    registerHistorySubscriber();
     await root.init();
     const manifestUrl = 'https://podcast.example/manifest.json';
     const preview = await root.service.preview(manifestUrl);
@@ -280,6 +311,7 @@ describe('App installations composition root', function () {
     });
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
+    registerHistorySubscriber();
     await root.init();
     const manifestUrl = 'https://podcast.example/manifest.json';
     const preview = await root.service.preview(manifestUrl);
@@ -375,5 +407,147 @@ describe('App installations composition root', function () {
     }
     sinon.assert.calledTwice(request);
     assert.equal(root.service, service);
+  });
+
+  it('rejects init when shared/event-bus has not been initialized yet', async function () {
+    delete require.cache[rootPath];
+    delete require.cache[eventBusPath];
+    const uninitializedRoot: Root = require(rootPath).default;
+
+    await assert.rejects(uninitializedRoot.init(), /Event bus used before init\(\)/);
+  });
+
+  it('emits AppInstalledEvent, AppChangesApprovedEvent, and AppUninstalledEvent via emitInTransaction', async function () {
+    const received: Array<{ event: string; trx: unknown; context: unknown; payload: unknown }> = [];
+    for (const def of [AppInstalledEvent, AppChangesApprovedEvent, AppUninstalledEvent]) {
+      eventBus.register(def, {
+        inTransaction: [
+          (trx, context, payload) => {
+            received.push({ event: def.name, trx, context, payload });
+          },
+        ],
+      });
+    }
+
+    const trx = Object.assign(
+      sandbox.stub().callsFake(() => ({ insert: sandbox.stub().resolves() })),
+      {
+        isTransaction: true,
+        executionPromise: Promise.resolve(),
+      },
+    ) as unknown as Knex.Transaction;
+    Object.assign(query, {
+      transaction: async (write: (connection: Knex.Transaction) => Promise<unknown>) => write(trx),
+    });
+    sandbox.stub(config, 'get').withArgs('env').returns('production');
+    sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
+    await root.init();
+
+    const ctx: RequestContext = { actor: { id: 'staff-id', type: 'user' } };
+    const manifestUrl = 'https://podcast.example/manifest.json';
+    const preview = await root.service.preview(manifestUrl);
+    const installed = await root.service.create(ctx, { manifestUrl, digest: preview.digest });
+
+    assert.equal(received.length, 1);
+    assert.equal(received[0]?.event, 'app_installation.installed');
+    assert.equal(received[0]?.trx, trx);
+    assert.equal(received[0]?.context, ctx);
+    assert.deepEqual(received[0]?.payload, {
+      type: 'AppInstalled',
+      verb: 'added',
+      next: installed,
+    });
+
+    request.callsFake(servingApp({ name: 'Podcasts', description: 'Updated.' }));
+    const updatedPreview = await root.service.preview(manifestUrl);
+    const approvedInstallation = {
+      ...installed,
+      manifest_id: 'manifest-2',
+      revision: 1,
+      manifest: updatedPreview.manifest,
+    };
+    const findStub = sandbox.stub(AppInstallationsRepository.prototype, 'find');
+    findStub.onFirstCall().resolves(installed);
+    findStub.resolves(approvedInstallation);
+    sandbox
+      .stub(AppInstallationsRepository.prototype, 'whileUnchanged')
+      .resolves({ status: 'written', value: 'manifest-2' });
+
+    await root.service.approve(ctx, installed.id, {
+      manifestUrl,
+      digest: updatedPreview.digest,
+      revision: installed.revision,
+    });
+
+    assert.equal(received.length, 2);
+    assert.equal(received[1]?.event, 'app_installation.changes_approved');
+    assert.equal(received[1]?.trx, trx);
+    assert.equal(received[1]?.context, ctx);
+    assert.deepEqual(received[1]?.payload, {
+      type: 'AppChangesApproved',
+      verb: 'edited',
+      previous: installed,
+      next: approvedInstallation,
+      approvedManifest: { id: 'manifest-2', name: 'Podcasts' },
+    });
+
+    const uninstalledInstallation = {
+      ...approvedInstallation,
+      status: 'uninstalled' as const,
+      revision: 2,
+    };
+    findStub.reset();
+    findStub.onFirstCall().resolves(approvedInstallation);
+    findStub.resolves(uninstalledInstallation);
+    sandbox.stub(AppInstallationsRepository.prototype, 'lock').resolves();
+    sandbox.stub(AppInstallationsRepository.prototype, 'uninstall').resolves(true);
+
+    await root.service.uninstall(ctx, installed.id);
+
+    assert.equal(received.length, 3);
+    assert.equal(received[2]?.event, 'app_installation.uninstalled');
+    assert.equal(received[2]?.trx, trx);
+    assert.equal(received[2]?.context, ctx);
+    assert.deepEqual(received[2]?.payload, {
+      type: 'AppUninstalled',
+      verb: 'edited',
+      previous: approvedInstallation,
+      next: uninstalledInstallation,
+    });
+    sinon.assert.notCalled(eventBusLogger.warn);
+  });
+
+  it('propagates inTransaction subscriber errors out of the command', async function () {
+    const boom = new Error('subscriber failed');
+    eventBus.register(AppInstalledEvent, {
+      inTransaction: [
+        () => {
+          throw boom;
+        },
+      ],
+    });
+    const trx = Object.assign(
+      sandbox.stub().callsFake(() => ({ insert: sandbox.stub().resolves() })),
+      {
+        isTransaction: true,
+        executionPromise: Promise.resolve(),
+      },
+    ) as unknown as Knex.Transaction;
+    Object.assign(query, {
+      transaction: async (write: (connection: Knex.Transaction) => Promise<unknown>) => write(trx),
+    });
+    sandbox.stub(config, 'get').withArgs('env').returns('production');
+    sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
+    await root.init();
+    const manifestUrl = 'https://podcast.example/manifest.json';
+    const preview = await root.service.preview(manifestUrl);
+
+    await assert.rejects(
+      root.service.create(
+        { actor: { id: 'staff-id', type: 'user' } },
+        { manifestUrl, digest: preview.digest },
+      ),
+      (err) => err === boom,
+    );
   });
 });

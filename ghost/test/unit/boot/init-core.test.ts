@@ -21,6 +21,8 @@ function createCoreHarness() {
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   class MockActionLog {}
+  const recordAppInstallationHistory = sinon.stub();
+  const recordAppInstallationChanges = sinon.stub().returns(recordAppInstallationHistory);
   const recordGiftLinkHistory = sinon.stub();
   const recordGiftLinkChanges = sinon.stub().returns(recordGiftLinkHistory);
   const initCore = loadBootFunction('initCore', {
@@ -36,6 +38,7 @@ function createCoreHarness() {
     './shared/i18n': i18n,
     './server/models/base/listeners': modelListeners,
     './server/lib/action-log/action-log': { ActionLog: MockActionLog },
+    './server/lib/action-log/app-installations': { recordAppInstallationChanges },
     './server/lib/action-log/gift-links': { recordGiftLinkChanges },
     './server/auth': { isBetterAuth: false },
     './server/services/gift-links': { default: giftLinks },
@@ -55,6 +58,7 @@ function createCoreHarness() {
     settingsCache,
     registerInInitCoreSettings,
     registerInInitCore,
+    recordAppInstallationHistory,
     recordGiftLinkHistory,
     eventBus,
     signingKeys,
@@ -222,6 +226,7 @@ it('registers core settings event subscribers immediately after settings.init an
     eventBus: sinon.match.same(boot.eventBus),
     i18n: sinon.match.same(boot.i18n),
     modelListeners: sinon.match.same(boot.modelListeners),
+    recordAppInstallationChanges: sinon.match.same(boot.recordAppInstallationHistory),
     recordGiftLinkChanges: sinon.match.same(boot.recordGiftLinkHistory),
   });
   sinon.assert.callOrder(boot.i18n.init, boot.registerInInitCore, boot.giftLinks.init);

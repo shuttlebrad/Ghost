@@ -149,6 +149,7 @@ async function initCore({ ghostServer, config, eventBus }) {
   await i18n.init();
   const modelListeners = require('./server/models/base/listeners');
   const { ActionLog } = require('./server/lib/action-log/action-log');
+  const { recordAppInstallationChanges } = require('./server/lib/action-log/app-installations');
   const { recordGiftLinkChanges } = require('./server/lib/action-log/gift-links');
   const actionLog = new ActionLog();
   const { registerInInitCore } = require('./register-event-subscribers');
@@ -156,6 +157,7 @@ async function initCore({ ghostServer, config, eventBus }) {
     eventBus,
     i18n,
     modelListeners,
+    recordAppInstallationChanges: recordAppInstallationChanges(actionLog),
     recordGiftLinkChanges: recordGiftLinkChanges(actionLog),
   });
   debug('End: i18n');

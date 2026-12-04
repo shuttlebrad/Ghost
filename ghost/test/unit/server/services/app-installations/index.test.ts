@@ -102,6 +102,7 @@ describe('App installations composition root', function () {
       modelListeners: { onTimezoneEdited: sinon.stub(), onNotificationsEdited: sinon.stub() },
       recordAppInstallationChanges: recordAppInstallationChanges(new ActionLog()),
       recordGiftLinkChanges: sinon.stub().resolves(),
+      recordMemberDefinitionChanges: sinon.stub().resolves(),
       recordStripeCheckoutConfigChanges: sinon.stub().resolves(),
     });
   }

@@ -864,4 +864,31 @@ describe('Commands and transactions', function () {
       assert.equal(await recordedCount(), recordedBefore);
     });
   });
+
+  // A custom field definition write records History in the same transaction.
+  describe('custom field definitions: History', function () {
+    it('rolls the definition back when writing History through the booted EventBus fails', async function () {
+      const before = await snapshot([FIELDS]);
+      const recordedBefore = await recordedCount();
+      await knex.raw(`
+        CREATE TRIGGER fail_custom_field_definition_action
+        BEFORE INSERT ON actions FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'custom field definition action write failed'
+      `);
+
+      try {
+        await assert.rejects(
+          metafields
+            .booted()
+            .definitions.add(context, CUSTOM_NAMESPACE, [{ name: 'Company', type: 'short_text' }]),
+          /custom field definition action write failed/,
+        );
+      } finally {
+        await knex.raw('DROP TRIGGER fail_custom_field_definition_action');
+      }
+
+      assert.deepEqual(await snapshot([FIELDS]), before);
+      assert.equal(await recordedCount(), recordedBefore);
+    });
+  });
 });

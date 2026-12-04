@@ -33,6 +33,18 @@ import {
 } from '../../core/server/services/gift-links/events';
 import { GiftLinkToken } from '../../core/server/services/gift-links/models';
 import {
+  MemberMetafieldDefinitionDeletedEvent,
+  MemberMetafieldDefinitionEditedEvent,
+  MemberMetafieldDefinitionsAddedEvent,
+  MemberMetafieldDefinitionsReorderedEvent,
+  type MemberMetafieldDefinitionDeletedEventPayload,
+  type MemberMetafieldDefinitionEditedEventPayload,
+  type MemberMetafieldDefinitionsAddedEventPayload,
+  type MemberMetafieldDefinitionsReorderedEventPayload,
+} from '../../core/server/services/members-metafields/events';
+import type { Definition } from '../../core/server/services/members-metafields/metafields/models';
+import { CUSTOM_NAMESPACE, KeySchema } from '@tryghost/metafield-types/identity';
+import {
   StripeCheckoutConfigSavedEvent,
   type StripeCheckoutConfigSavedEventPayload,
 } from '../../core/server/services/stripe-checkout-config/events';
@@ -248,6 +260,7 @@ function createInitCoreDeps<
     },
     recordAppInstallationChanges: sinon.stub().resolves(),
     recordGiftLinkChanges: sinon.stub().resolves(),
+    recordMemberDefinitionChanges: sinon.stub().resolves(),
     recordStripeCheckoutConfigChanges: sinon.stub().resolves(),
   };
   return {
@@ -948,6 +961,105 @@ describe('register-event-subscribers', function () {
       { actor: null },
       payload,
     ]);
+  });
+
+  it('forwards member metafield definition change events to recordMemberDefinitionChanges in transaction and defaults absent context', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitCoreDeps();
+
+    registerInInitCore({ eventBus, ...deps });
+
+    const baseDefinition: Definition = {
+      id: 'def-1',
+      namespace: CUSTOM_NAMESPACE,
+      key: KeySchema.parse('company'),
+      name: 'Company',
+      type: 'short_text',
+      settings: undefined,
+      status: 'active',
+      access: { member: 'none' },
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: null,
+    };
+    const editedDefinition: Definition = {
+      ...baseDefinition,
+      name: 'Employer',
+      status: 'archived',
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    };
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const context: RequestContext = { actor: { id: 'user-1', type: 'user' } };
+
+    const addedPayload: MemberMetafieldDefinitionsAddedEventPayload = {
+      type: 'DefinitionsAdded',
+      changes: [{ type: 'DefinitionAdded', verb: 'added', next: baseDefinition }],
+    };
+    await eventBus.emitInTransaction(MemberMetafieldDefinitionsAddedEvent, addedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledOnceWithExactly(
+      deps.recordMemberDefinitionChanges,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(addedPayload),
+    );
+
+    const editedPayload: MemberMetafieldDefinitionEditedEventPayload = {
+      type: 'DefinitionEdited',
+      verb: 'edited',
+      previous: baseDefinition,
+      next: editedDefinition,
+    };
+    await eventBus.emitInTransaction(MemberMetafieldDefinitionEditedEvent, editedPayload, {
+      transacting: trx,
+    });
+    sinon.assert.calledTwice(deps.recordMemberDefinitionChanges);
+    assert.deepEqual(deps.recordMemberDefinitionChanges.secondCall.args, [
+      trx,
+      { actor: null },
+      editedPayload,
+    ]);
+
+    const reorderedPayload: MemberMetafieldDefinitionsReorderedEventPayload = {
+      type: 'DefinitionsReordered',
+      verb: 'edited',
+      namespace: CUSTOM_NAMESPACE,
+      previous: [editedDefinition],
+      next: [editedDefinition],
+    };
+    await eventBus.emitInTransaction(MemberMetafieldDefinitionsReorderedEvent, reorderedPayload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledThrice(deps.recordMemberDefinitionChanges);
+    sinon.assert.calledWithExactly(
+      deps.recordMemberDefinitionChanges.thirdCall,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(reorderedPayload),
+    );
+
+    const deletedPayload: MemberMetafieldDefinitionDeletedEventPayload = {
+      type: 'DefinitionDeleted',
+      verb: 'deleted',
+      previous: editedDefinition,
+    };
+    await eventBus.emitInTransaction(MemberMetafieldDefinitionDeletedEvent, deletedPayload, {
+      transacting: trx,
+      context,
+    });
+    assert.equal(deps.recordMemberDefinitionChanges.callCount, 4);
+    sinon.assert.calledWithExactly(
+      deps.recordMemberDefinitionChanges.getCall(3),
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(deletedPayload),
+    );
   });
 
   it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {
@@ -1969,6 +2081,10 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('gift_link.added'));
       assert.ok(definedNames.includes('gift_link.reset'));
       assert.ok(definedNames.includes('gift_links.removed'));
+      assert.ok(definedNames.includes('member_metafield_definitions.added'));
+      assert.ok(definedNames.includes('member_metafield_definition.edited'));
+      assert.ok(definedNames.includes('member_metafield_definition.deleted'));
+      assert.ok(definedNames.includes('member_metafield_definitions.reordered'));
       assert.ok(definedNames.includes('stripe_checkout_config.saved'));
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));

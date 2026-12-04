@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import type { GhostEventBus } from './shared/event-bus';
 import type { OnAppInstallationUpdated } from './server/services/app-installations/changes';
 import type { OnGiftLinkUpdated } from './server/services/gift-links/changes';
+import type { OnDefinitionUpdated } from './server/services/members-metafields/metafields/changes';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
 import type { OnStripeCheckoutConfigUpdated } from './server/services/stripe-checkout-config/changes';
 import {
@@ -14,6 +15,12 @@ import {
   GiftLinkResetEvent,
   GiftLinksRemovedEvent,
 } from './server/services/gift-links/events';
+import {
+  MemberMetafieldDefinitionDeletedEvent,
+  MemberMetafieldDefinitionEditedEvent,
+  MemberMetafieldDefinitionsAddedEvent,
+  MemberMetafieldDefinitionsReorderedEvent,
+} from './server/services/members-metafields/events';
 import { StripeCheckoutConfigSavedEvent } from './server/services/stripe-checkout-config/events';
 import { StartAutomationsPollEvent } from './shared/events/start-automations-poll-event';
 import {
@@ -175,6 +182,7 @@ export interface RegisterInInitCoreDependencies {
   modelListeners: ModelListenersEventHandlers;
   recordAppInstallationChanges: OnAppInstallationUpdated;
   recordGiftLinkChanges: OnGiftLinkUpdated;
+  recordMemberDefinitionChanges: OnDefinitionUpdated;
   recordStripeCheckoutConfigChanges: OnStripeCheckoutConfigUpdated;
 }
 
@@ -403,6 +411,7 @@ export function registerInInitCore({
   modelListeners,
   recordAppInstallationChanges,
   recordGiftLinkChanges,
+  recordMemberDefinitionChanges,
   recordStripeCheckoutConfigChanges,
 }: RegisterInInitCoreDependencies): void {
   eventBus.register(SettingsEditedEvent, {
@@ -436,6 +445,22 @@ export function registerInInitCore({
   for (const giftLinkEvent of [GiftLinkAddedEvent, GiftLinkResetEvent, GiftLinksRemovedEvent]) {
     eventBus.register(giftLinkEvent, {
       inTransaction: [recordGiftLinkHistory],
+    });
+  }
+
+  const recordMemberDefinitionHistory = (
+    trx: Parameters<OnDefinitionUpdated>[0],
+    context: Parameters<OnDefinitionUpdated>[1] | undefined,
+    change: Parameters<OnDefinitionUpdated>[2],
+  ) => recordMemberDefinitionChanges(trx, context ?? { actor: null }, change);
+  for (const memberDefinitionEvent of [
+    MemberMetafieldDefinitionsAddedEvent,
+    MemberMetafieldDefinitionEditedEvent,
+    MemberMetafieldDefinitionDeletedEvent,
+    MemberMetafieldDefinitionsReorderedEvent,
+  ]) {
+    eventBus.register(memberDefinitionEvent, {
+      inTransaction: [recordMemberDefinitionHistory],
     });
   }
 

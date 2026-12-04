@@ -1,8 +1,16 @@
+import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
-import { ActionLog } from '../../lib/action-log/action-log';
-import { recordMemberDefinitionChanges } from '../../lib/action-log/custom-fields';
+import type { GhostEventBus } from '../../../shared/event-bus';
+import type { RequestContext } from '../../../shared/request-context';
 import { limitService } from '../limits';
+import type { DefinitionChange } from './metafields/changes';
 import type { MetafieldDefinitionsService } from './metafields/definitions-service';
+import {
+  MemberMetafieldDefinitionDeletedEvent,
+  MemberMetafieldDefinitionEditedEvent,
+  MemberMetafieldDefinitionsAddedEvent,
+  MemberMetafieldDefinitionsReorderedEvent,
+} from './events';
 import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';
 import { MEMBERS_RESOURCE, type Members } from './members-resource';
@@ -80,6 +88,62 @@ export function booted(): {
   return { namespaces, definitions, values, bindings, activity };
 }
 
+function emitDefinitionChange(
+  eventBus: GhostEventBus,
+  trx: Knex.Transaction,
+  context: RequestContext,
+  change: DefinitionChange,
+): Promise<void> {
+  switch (change.type) {
+    case 'DefinitionsAdded':
+      return eventBus.emitInTransaction(
+        MemberMetafieldDefinitionsAddedEvent,
+        {
+          type: change.type,
+          changes: change.changes.map((item) => ({
+            type: item.type,
+            verb: 'added' as const,
+            next: item.next,
+          })),
+        },
+        { transacting: trx, context },
+      );
+    case 'DefinitionEdited':
+      return eventBus.emitInTransaction(
+        MemberMetafieldDefinitionEditedEvent,
+        {
+          type: change.type,
+          verb: 'edited',
+          previous: change.previous,
+          next: change.next,
+        },
+        { transacting: trx, context },
+      );
+    case 'DefinitionDeleted':
+      return eventBus.emitInTransaction(
+        MemberMetafieldDefinitionDeletedEvent,
+        {
+          type: change.type,
+          verb: 'deleted',
+          previous: change.previous,
+        },
+        { transacting: trx, context },
+      );
+    case 'DefinitionsReordered':
+      return eventBus.emitInTransaction(
+        MemberMetafieldDefinitionsReorderedEvent,
+        {
+          type: change.type,
+          verb: 'edited',
+          namespace: change.namespace,
+          previous: change.previous,
+          next: change.next,
+        },
+        { transacting: trx, context },
+      );
+  }
+}
+
 export function init(): void {
   // These are constructed together below, so checking all of them keeps the "all or
   // none" invariant explicit rather than trusting one to stand in for the rest.
@@ -88,6 +152,7 @@ export function init(): void {
   }
 
   const { knex } = require('../../data/db');
+  const eventBus: GhostEventBus = require('../../../shared/event-bus').getInstance();
 
   // Resolved here, not in the service: reading config is this module's job, and
   // the service is handed a number. A getter rather than a value because the
@@ -115,8 +180,10 @@ export function init(): void {
     definitionLimit: definitionLimit(getMaxDefinitions),
     maxDefinitions: getMaxDefinitions,
     internal: { kind: 'internal' },
-    // Each change to a definition is logged as a staff action inside the command that made it.
-    onDefinitionUpdated: recordMemberDefinitionChanges(new ActionLog()),
+    // Each change to a definition is emitted in the command's transaction so staff history commits
+    // or rolls back with it.
+    onDefinitionUpdated: (trx, context, change) =>
+      emitDefinitionChange(eventBus, trx, context, change),
     onValuesWritten: activity.record,
     tracking: metafieldsTracking({ tracer, meter }),
     labs,

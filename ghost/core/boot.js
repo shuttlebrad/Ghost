@@ -150,6 +150,7 @@ async function initCore({ ghostServer, config, eventBus }) {
   const modelListeners = require('./server/models/base/listeners');
   const { ActionLog } = require('./server/lib/action-log/action-log');
   const { recordAppInstallationChanges } = require('./server/lib/action-log/app-installations');
+  const { recordMemberDefinitionChanges } = require('./server/lib/action-log/custom-fields');
   const { recordGiftLinkChanges } = require('./server/lib/action-log/gift-links');
   const {
     recordStripeCheckoutConfigChanges,
@@ -162,6 +163,7 @@ async function initCore({ ghostServer, config, eventBus }) {
     modelListeners,
     recordAppInstallationChanges: recordAppInstallationChanges(actionLog),
     recordGiftLinkChanges: recordGiftLinkChanges(actionLog),
+    recordMemberDefinitionChanges: recordMemberDefinitionChanges(actionLog),
     recordStripeCheckoutConfigChanges: recordStripeCheckoutConfigChanges(actionLog),
   });
   debug('End: i18n');

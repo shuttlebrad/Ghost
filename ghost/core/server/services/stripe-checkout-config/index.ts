@@ -1,12 +1,15 @@
+import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import { defineService } from '../../../support/define-service';
+import type { GhostEventBus } from '../../../shared/event-bus';
+import type { RequestContext } from '../../../shared/request-context';
 import urlUtils from '../../../shared/url-utils';
 import * as metafields from '../members-metafields';
-import { ActionLog } from '../../lib/action-log/action-log';
-import { recordStripeCheckoutConfigChanges } from '../../lib/action-log/stripe-checkout-config';
 import { CheckoutBrandingService } from './branding-service';
+import type { StripeCheckoutConfigChange } from './changes';
 import { CheckoutService } from './checkout-service';
+import { StripeCheckoutConfigSavedEvent } from './events';
 import { CheckoutPreviewService, type PreviewableTier } from './preview-service';
 import { StripeCheckoutConfigService } from './service';
 
@@ -34,8 +37,30 @@ export interface StripeCheckoutServices {
   branding: CheckoutBrandingService;
 }
 
-// Constructed by init() at boot, not at import: knex is only available once the DB has
-// connected.
+function emitStripeCheckoutConfigChange(
+  eventBus: GhostEventBus,
+  trx: Knex.Transaction,
+  context: RequestContext,
+  change: StripeCheckoutConfigChange,
+): Promise<void> {
+  switch (change.type) {
+    case 'StripeCheckoutConfigSaved':
+      return eventBus.emitInTransaction(
+        StripeCheckoutConfigSavedEvent,
+        {
+          type: change.type,
+          verb: 'edited',
+          previous: change.previous,
+          next: change.next,
+          configId: change.configId,
+        },
+        { transacting: trx, context },
+      );
+  }
+}
+
+// Constructed by init() at boot, not at import: knex and the event bus are only available once
+// boot has connected the database and initialized the bus.
 export default defineService('Stripe Checkout Config', (): StripeCheckoutServices => {
   const { knex } = require('../../data/db');
 
@@ -45,12 +70,14 @@ export default defineService('Stripe Checkout Config', (): StripeCheckoutService
       message: 'The custom fields services must be set up before the Stripe Checkout config.',
     });
   }
+  const eventBus: GhostEventBus = require('../../../shared/event-bus').getInstance();
   const tiersRoot: typeof import('../tiers') = require('../tiers');
 
   const config = new StripeCheckoutConfigService({
     knex,
-    // Each save is logged as a staff action inside the command that made it.
-    onStripeCheckoutConfigUpdated: recordStripeCheckoutConfigChanges(new ActionLog()),
+    // Each save is emitted in the command's transaction so staff history commits or rolls back with it.
+    onStripeCheckoutConfigUpdated: (trx, context, change) =>
+      emitStripeCheckoutConfigChange(eventBus, trx, context, change),
     bindings: metafields.bindings,
     fields: metafields.fields,
     // Looked up on each use: tiers are set up later in boot, and throw if they aren't.

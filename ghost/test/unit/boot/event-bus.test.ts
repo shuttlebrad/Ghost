@@ -108,6 +108,10 @@ describe('Boot event bus wiring', function () {
     const recordAppInstallationChanges = sinon.stub().returns(recordAppInstallationHistory);
     const recordGiftLinkHistory = sinon.stub();
     const recordGiftLinkChanges = sinon.stub().returns(recordGiftLinkHistory);
+    const recordStripeCheckoutConfigHistory = sinon.stub();
+    const recordStripeCheckoutConfigChanges = sinon
+      .stub()
+      .returns(recordStripeCheckoutConfigHistory);
     const recordSegmentHistory = sinon.stub();
     const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
     const registerInInitBackgroundServices = sinon.stub();
@@ -196,6 +200,7 @@ describe('Boot event bus wiring', function () {
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/app-installations': { recordAppInstallationChanges },
         './server/lib/action-log/gift-links': { recordGiftLinkChanges },
+        './server/lib/action-log/stripe-checkout-config': { recordStripeCheckoutConfigChanges },
         './server/lib/action-log/segments': { recordSegmentChanges },
         './server/services/automations': { automationsService },
         './server/services/email-suppression-list': emailSuppressionList,
@@ -259,6 +264,7 @@ describe('Boot event bus wiring', function () {
       modelListeners: sinon.match.same(modelListeners),
       recordAppInstallationChanges: sinon.match.same(recordAppInstallationHistory),
       recordGiftLinkChanges: sinon.match.same(recordGiftLinkHistory),
+      recordStripeCheckoutConfigChanges: sinon.match.same(recordStripeCheckoutConfigHistory),
     });
     sinon.assert.calledOnceWithExactly(registerInInitServicesForFrontend, {
       eventBus: sinon.match.same(busInstance),

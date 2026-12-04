@@ -33,6 +33,10 @@ import {
 } from '../../core/server/services/gift-links/events';
 import { GiftLinkToken } from '../../core/server/services/gift-links/models';
 import {
+  StripeCheckoutConfigSavedEvent,
+  type StripeCheckoutConfigSavedEventPayload,
+} from '../../core/server/services/stripe-checkout-config/events';
+import {
   OfferCodeChangeEvent,
   type OfferCodeChangeEventPayload,
 } from '../../core/server/services/offers/domain/events/offer-code-change-event';
@@ -244,6 +248,7 @@ function createInitCoreDeps<
     },
     recordAppInstallationChanges: sinon.stub().resolves(),
     recordGiftLinkChanges: sinon.stub().resolves(),
+    recordStripeCheckoutConfigChanges: sinon.stub().resolves(),
   };
   return {
     ...deps,
@@ -890,6 +895,59 @@ describe('register-event-subscribers', function () {
       sinon.match.same(context),
       sinon.match.same(removedPayload),
     );
+  });
+
+  it('forwards Stripe Checkout config saved events to recordStripeCheckoutConfigChanges in transaction and defaults absent context', async function () {
+    const eventBus = new EventBus<Knex.Transaction, RequestContext>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+      testHelpers: true,
+    });
+    const deps = createInitCoreDeps();
+
+    registerInInitCore({ eventBus, ...deps });
+
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
+    const context: RequestContext = { actor: { id: 'user-1', type: 'user' } };
+    const previousConfig = { design: null, shipping: null, phone: null };
+    const nextConfig = {
+      design: {
+        buttonColor: '#15171a',
+        backgroundColor: '#ffffff',
+        borderStyle: 'rounded' as const,
+        fontFamily: 'inter' as const,
+      },
+      shipping: null,
+      phone: null,
+    };
+
+    const payload: StripeCheckoutConfigSavedEventPayload = {
+      type: 'StripeCheckoutConfigSaved',
+      verb: 'edited',
+      previous: previousConfig,
+      next: nextConfig,
+      configId: 'config-1',
+    };
+    await eventBus.emitInTransaction(StripeCheckoutConfigSavedEvent, payload, {
+      transacting: trx,
+      context,
+    });
+    sinon.assert.calledOnceWithExactly(
+      deps.recordStripeCheckoutConfigChanges,
+      sinon.match.same(trx),
+      sinon.match.same(context),
+      sinon.match.same(payload),
+    );
+
+    await eventBus.emitInTransaction(StripeCheckoutConfigSavedEvent, payload, {
+      transacting: trx,
+    });
+    sinon.assert.calledTwice(deps.recordStripeCheckoutConfigChanges);
+    assert.deepEqual(deps.recordStripeCheckoutConfigChanges.secondCall.args, [
+      trx,
+      { actor: null },
+      payload,
+    ]);
   });
 
   it('forwards segment change events to recordSegmentChanges in transaction and defaults absent context', async function () {
@@ -1911,6 +1969,7 @@ describe('register-event-subscribers', function () {
       assert.ok(definedNames.includes('gift_link.added'));
       assert.ok(definedNames.includes('gift_link.reset'));
       assert.ok(definedNames.includes('gift_links.removed'));
+      assert.ok(definedNames.includes('stripe_checkout_config.saved'));
       assert.ok(definedNames.includes('segment.added'));
       assert.ok(definedNames.includes('segment.edited'));
       assert.ok(definedNames.includes('segment.deleted'));

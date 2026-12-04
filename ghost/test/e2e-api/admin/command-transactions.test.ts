@@ -836,4 +836,32 @@ describe('Commands and transactions', function () {
       assert.equal(await recordedCount(), recordedBefore);
     });
   });
+
+  // A Stripe Checkout config save records History in the same transaction.
+  describe('Stripe Checkout settings: History', function () {
+    it('rolls the config, requirements, and bindings back when writing History through the booted EventBus fails', async function () {
+      await createField('Delivery address', 'address');
+      await createField('Recipient name');
+      const tables = ['stripe_checkout_config', ...REQUIREMENTS, BINDINGS];
+      const before = await snapshot(tables);
+      const recordedBefore = await recordedCount();
+      await knex.raw(`
+        CREATE TRIGGER fail_stripe_checkout_config_action
+        BEFORE INSERT ON actions FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'stripe checkout config action write failed'
+      `);
+
+      try {
+        await assert.rejects(
+          stripeCheckoutConfig.default.service.config.edit(context, SHIPPING),
+          /stripe checkout config action write failed/,
+        );
+      } finally {
+        await knex.raw('DROP TRIGGER fail_stripe_checkout_config_action');
+      }
+
+      assert.deepEqual(await snapshot(tables), before);
+      assert.equal(await recordedCount(), recordedBefore);
+    });
+  });
 });

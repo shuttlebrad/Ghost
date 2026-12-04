@@ -3,6 +3,7 @@ import type { GhostEventBus } from './shared/event-bus';
 import type { OnAppInstallationUpdated } from './server/services/app-installations/changes';
 import type { OnGiftLinkUpdated } from './server/services/gift-links/changes';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
+import type { OnStripeCheckoutConfigUpdated } from './server/services/stripe-checkout-config/changes';
 import {
   AppChangesApprovedEvent,
   AppInstalledEvent,
@@ -13,6 +14,7 @@ import {
   GiftLinkResetEvent,
   GiftLinksRemovedEvent,
 } from './server/services/gift-links/events';
+import { StripeCheckoutConfigSavedEvent } from './server/services/stripe-checkout-config/events';
 import { StartAutomationsPollEvent } from './shared/events/start-automations-poll-event';
 import {
   SendGiftDeliveryEvent,
@@ -173,6 +175,7 @@ export interface RegisterInInitCoreDependencies {
   modelListeners: ModelListenersEventHandlers;
   recordAppInstallationChanges: OnAppInstallationUpdated;
   recordGiftLinkChanges: OnGiftLinkUpdated;
+  recordStripeCheckoutConfigChanges: OnStripeCheckoutConfigUpdated;
 }
 
 export interface LinkRedirectRepositoryEventHandlers {
@@ -400,6 +403,7 @@ export function registerInInitCore({
   modelListeners,
   recordAppInstallationChanges,
   recordGiftLinkChanges,
+  recordStripeCheckoutConfigChanges,
 }: RegisterInInitCoreDependencies): void {
   eventBus.register(SettingsEditedEvent, {
     afterCommit: [
@@ -434,6 +438,15 @@ export function registerInInitCore({
       inTransaction: [recordGiftLinkHistory],
     });
   }
+
+  const recordStripeCheckoutConfigHistory = (
+    trx: Parameters<OnStripeCheckoutConfigUpdated>[0],
+    context: Parameters<OnStripeCheckoutConfigUpdated>[1] | undefined,
+    change: Parameters<OnStripeCheckoutConfigUpdated>[2],
+  ) => recordStripeCheckoutConfigChanges(trx, context ?? { actor: null }, change);
+  eventBus.register(StripeCheckoutConfigSavedEvent, {
+    inTransaction: [recordStripeCheckoutConfigHistory],
+  });
 }
 
 /**

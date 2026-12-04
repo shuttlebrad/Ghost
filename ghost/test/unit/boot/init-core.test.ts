@@ -25,6 +25,8 @@ function createCoreHarness() {
   const recordAppInstallationChanges = sinon.stub().returns(recordAppInstallationHistory);
   const recordGiftLinkHistory = sinon.stub();
   const recordGiftLinkChanges = sinon.stub().returns(recordGiftLinkHistory);
+  const recordStripeCheckoutConfigHistory = sinon.stub();
+  const recordStripeCheckoutConfigChanges = sinon.stub().returns(recordStripeCheckoutConfigHistory);
   const initCore = loadBootFunction('initCore', {
     './server/services/adapter-manager': { default: { init() {} } },
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
@@ -40,6 +42,7 @@ function createCoreHarness() {
     './server/lib/action-log/action-log': { ActionLog: MockActionLog },
     './server/lib/action-log/app-installations': { recordAppInstallationChanges },
     './server/lib/action-log/gift-links': { recordGiftLinkChanges },
+    './server/lib/action-log/stripe-checkout-config': { recordStripeCheckoutConfigChanges },
     './server/auth': { isBetterAuth: false },
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
@@ -60,6 +63,7 @@ function createCoreHarness() {
     registerInInitCore,
     recordAppInstallationHistory,
     recordGiftLinkHistory,
+    recordStripeCheckoutConfigHistory,
     eventBus,
     signingKeys,
     i18n,
@@ -228,6 +232,7 @@ it('registers core settings event subscribers immediately after settings.init an
     modelListeners: sinon.match.same(boot.modelListeners),
     recordAppInstallationChanges: sinon.match.same(boot.recordAppInstallationHistory),
     recordGiftLinkChanges: sinon.match.same(boot.recordGiftLinkHistory),
+    recordStripeCheckoutConfigChanges: sinon.match.same(boot.recordStripeCheckoutConfigHistory),
   });
   sinon.assert.callOrder(boot.i18n.init, boot.registerInInitCore, boot.giftLinks.init);
 });

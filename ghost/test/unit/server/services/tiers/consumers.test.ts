@@ -207,6 +207,7 @@ describe('Tiers consumers', function () {
 
   describe('Stripe Checkout previews', function () {
     it('read each tier through the API published when the preview runs', async function () {
+      initTestEventBus();
       require(metafieldsPath);
       const metafields = require.cache[metafieldsPath];
       assert.ok(metafields);

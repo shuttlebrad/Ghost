@@ -530,15 +530,21 @@ module.exports = function MembersAPI({
   };
 
   /**
-   * Handles `email.suppressed` events by disabling email for the matching member.
+   * Disables email for the member an `email.suppressed` event names, inside the transaction
+   * that stores the suppression. The member's row is locked before it is read, as row locking
+   * requires of a caller that passes its own transaction to an edit.
    * @param {import('../../../../shared/events/email-suppressed-event').EmailSuppressedEventPayload} event
+   * @param {{transacting: import('knex').Knex.Transaction}} options
    */
-  async function handleEmailSuppressed(event) {
-    const member = await memberRepository.get({ email: event.emailAddress });
+  async function handleEmailSuppressed(event, { transacting }) {
+    const member = await memberRepository.get(
+      { email: event.emailAddress },
+      { transacting, forUpdate: true },
+    );
     if (!member) {
       return;
     }
-    await memberRepository.update({ email_disabled: true }, { id: member.id });
+    await memberRepository.update({ email_disabled: true }, { id: member.id, transacting });
   }
 
   return {

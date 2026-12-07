@@ -26,7 +26,7 @@ describe('register-event-subscribers (completeness)', function () {
     sinon.restore();
   });
 
-  it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
+  it('accounts for every defined typed event, and gives every transactional one an inTransaction subscriber', function () {
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
     assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
@@ -44,6 +44,7 @@ describe('register-event-subscribers (completeness)', function () {
     registerInInitServices(createInitServicesDeps({ eventBus }).deps);
 
     const registeredNames = new Set<string>();
+    const registeredInTransactionNames = new Set<string>();
     for (const call of registerSpy.getCalls()) {
       const [eventDef, rawPhases] = call.args;
       const phases = rawPhases as {
@@ -53,6 +54,9 @@ describe('register-event-subscribers (completeness)', function () {
       if (phases.afterCommit?.length || phases.inTransaction?.length) {
         registeredNames.add(eventDef.name);
       }
+      if (phases.inTransaction?.length) {
+        registeredInTransactionNames.add(eventDef.name);
+      }
     }
 
     for (const name of definedNames) {
@@ -61,6 +65,16 @@ describe('register-event-subscribers (completeness)', function () {
         EVENTS_WITHOUT_SUBSCRIBERS.has(name),
         `Event "${name}" must be either registered with a subscriber or listed in EVENTS_WITHOUT_SUBSCRIBERS`,
       );
+    }
+
+    // A transactional event is emitted so that a write joins the emitter's transaction.
+    for (const def of definedEvents) {
+      if (def.transactional) {
+        assert.ok(
+          registeredInTransactionNames.has(def.name!),
+          `Transactional event "${def.name}" must register at least one inTransaction subscriber`,
+        );
+      }
     }
 
     const definedSet = new Set(definedNames);

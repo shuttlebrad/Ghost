@@ -42,7 +42,7 @@ class MailgunEmailSuppressionList {
    * @param {object} deps
    * @param {import('bookshelf').Model} deps.Suppression
    * @param {IMailgunAPIClient} deps.apiClient
-   * @param {{emit: Function}} [deps.eventBus]
+   * @param {{emitInTransaction: Function}} [deps.eventBus]
    */
   constructor(deps) {
     this.Suppression = deps.Suppression;
@@ -171,29 +171,38 @@ class MailgunEmailSuppressionList {
    * @param {{email: string, emailId: string | null, timestamp: Date}} event
    */
   async #recordSuppression(reason, event) {
-    try {
-      await this.Suppression.add({
-        email: event.email,
-        email_id: event.emailId,
-        reason: reason,
-        created_at: event.timestamp,
-      });
-    } catch (err) {
-      if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
-        logging.error(err);
-        return;
+    await this.Suppression.transaction(async (transacting) => {
+      try {
+        await this.Suppression.add(
+          {
+            email: event.email,
+            email_id: event.emailId,
+            reason: reason,
+            created_at: event.timestamp,
+          },
+          { transacting },
+        );
+      } catch (err) {
+        if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
+          logging.error(err);
+          return;
+        }
+        // Suppression already exists — still emit so any drifted
+        // member state (e.g. email_disabled=false) gets corrected.
+        logging.info(
+          `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
+        );
       }
-      // Suppression already exists — still dispatch so any drifted
-      // member state (e.g. email_disabled=false) gets corrected.
-      logging.info(
-        `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
+      await this.eventBus.emitInTransaction(
+        EmailSuppressedEvent,
+        {
+          emailAddress: event.email,
+          emailId: event.emailId,
+          reason: reason,
+          timestamp: event.timestamp || new Date(),
+        },
+        { transacting },
       );
-    }
-    this.eventBus.emit(EmailSuppressedEvent, {
-      emailAddress: event.email,
-      emailId: event.emailId,
-      reason: reason,
-      timestamp: event.timestamp || new Date(),
     });
   }
 

@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { registerInInitServices } from '../../../core/register-event-subscribers';
 import {
@@ -36,24 +38,40 @@ describe('register-event-subscribers (initServices)', function () {
     );
   });
 
-  it('registers EmailSuppressedEvent and forwards the original payload to membersApi', async function () {
+  it('registers EmailSuppressedEvent in transaction, forwards payload to membersApi, and skips afterCommit on rejection', async function () {
     const { deps, eventBus, logger } = createInitServicesDeps();
 
     registerInInitServices(deps);
 
+    const trx = { executionPromise: Promise.resolve() } as unknown as Knex.Transaction;
     const payload: EmailSuppressedEventPayload = {
       emailAddress: 'member@example.com',
       emailId: 'email-1',
       reason: 'bounce',
       timestamp: new Date('2026-01-01T00:00:00.000Z'),
     };
-    eventBus.emit(EmailSuppressedEvent, payload);
+    await eventBus.emitInTransaction(EmailSuppressedEvent, payload, { transacting: trx });
     await eventBus.forTests().allSettled();
 
-    sinon.assert.notCalled(logger.warn);
     sinon.assert.calledOnceWithExactly(
       deps.membersApi.handleEmailSuppressed as sinon.SinonStub,
       sinon.match.same(payload),
+      {
+        transacting: sinon.match.same(trx),
+      },
     );
+
+    const afterCommitSpy = sinon.stub();
+    eventBus.register(EmailSuppressedEvent, { afterCommit: [afterCommitSpy] });
+    const failure = new Error('member update failed');
+    (deps.membersApi.handleEmailSuppressed as sinon.SinonStub).rejects(failure);
+
+    await assert.rejects(
+      () => eventBus.emitInTransaction(EmailSuppressedEvent, payload, { transacting: trx }),
+      (err) => err === failure,
+    );
+    await eventBus.forTests().allSettled();
+    sinon.assert.notCalled(afterCommitSpy);
+    sinon.assert.notCalled(logger.warn);
   });
 });

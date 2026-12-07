@@ -31,12 +31,15 @@ function row(data: Row) {
   return { get: (key: keyof Row) => data[key] };
 }
 
-function createSuppressionModel() {
+function createSuppressionModel(trx: unknown = { id: 'trx' }) {
   return {
     findOne: sinon.stub().resolves(null),
     findAll: sinon.stub().resolves({ models: [] }),
     add: sinon.stub().resolves(),
     destroy: sinon.stub().resolves(),
+    transaction: sinon
+      .stub()
+      .callsFake((fn: (transaction: unknown) => Promise<unknown>) => fn(trx)),
   };
 }
 
@@ -367,7 +370,8 @@ describe('MailgunEmailSuppressionList', function () {
 
   describe('init', function () {
     let subscribe: sinon.SinonStub;
-    let eventBus: { emit: sinon.SinonStub };
+    let eventBus: { emitInTransaction: sinon.SinonStub };
+    let trx: { id: string };
     let sharedSuppression: ReturnType<typeof createSuppressionModel>;
 
     function handlerFor(Event: unknown, index = 0): Handler {
@@ -389,9 +393,13 @@ describe('MailgunEmailSuppressionList', function () {
     beforeEach(function () {
       // Capture handlers rather than installing them on the shared bus.
       subscribe = sandbox.stub(DomainEvents, 'subscribe');
-      eventBus = { emit: sinon.stub() };
+      eventBus = { emitInTransaction: sinon.stub().resolves() };
+      trx = { id: 'suppression-trx' };
       // The shared model is a Bookshelf model class, so the replacement is a function.
-      sharedSuppression = Object.assign(function SharedSuppression() {}, createSuppressionModel());
+      sharedSuppression = Object.assign(
+        function SharedSuppression() {},
+        createSuppressionModel(trx),
+      );
       sandbox.replace(models, 'Suppression', sharedSuppression);
     });
 
@@ -410,7 +418,7 @@ describe('MailgunEmailSuppressionList', function () {
         subscribe.getCalls().map((call) => call.args[0]),
         [EmailBouncedEvent, SpamComplaintEvent],
       );
-      sinon.assert.notCalled(eventBus.emit);
+      sinon.assert.notCalled(eventBus.emitInTransaction);
     });
 
     it('subscribes again on every init', async function () {
@@ -423,15 +431,15 @@ describe('MailgunEmailSuppressionList', function () {
       assert.notEqual(handlerFor(SpamComplaintEvent, 0), handlerFor(SpamComplaintEvent, 1));
     });
 
-    it('stores a spam complaint, then emits EmailSuppressedEvent with its time', async function () {
+    it('stores a spam complaint, then emits EmailSuppressedEvent in transaction with its time', async function () {
       await list.init({ eventBus });
       const timestamp = new Date('2020-01-01T00:00:00Z');
       const order: string[] = [];
       sharedSuppression.add.callsFake(async () => {
         order.push('add');
       });
-      eventBus.emit.callsFake(() => {
-        order.push('emit');
+      eventBus.emitInTransaction.callsFake(async () => {
+        order.push('emitInTransaction');
       });
 
       await handlerFor(SpamComplaintEvent)(
@@ -443,19 +451,29 @@ describe('MailgunEmailSuppressionList', function () {
         }),
       );
 
-      sinon.assert.calledOnceWithExactly(sharedSuppression.add, {
-        email: 'a@example.com',
-        email_id: 'email-id',
-        reason: 'spam',
-        created_at: timestamp,
-      });
-      assert.deepEqual(order, ['add', 'emit']);
-      sinon.assert.calledOnceWithExactly(eventBus.emit, EmailSuppressedEvent, {
-        emailAddress: 'a@example.com',
-        emailId: 'email-id',
-        reason: 'spam',
-        timestamp,
-      });
+      sinon.assert.calledOnce(sharedSuppression.transaction);
+      sinon.assert.calledOnceWithExactly(
+        sharedSuppression.add,
+        {
+          email: 'a@example.com',
+          email_id: 'email-id',
+          reason: 'spam',
+          created_at: timestamp,
+        },
+        { transacting: sinon.match.same(trx) },
+      );
+      assert.deepEqual(order, ['add', 'emitInTransaction']);
+      sinon.assert.calledOnceWithExactly(
+        eventBus.emitInTransaction,
+        EmailSuppressedEvent,
+        {
+          emailAddress: 'a@example.com',
+          emailId: 'email-id',
+          reason: 'spam',
+          timestamp,
+        },
+        { transacting: sinon.match.same(trx) },
+      );
     });
 
     it('handlers use the model current when the event arrives', async function () {
@@ -472,24 +490,33 @@ describe('MailgunEmailSuppressionList', function () {
     });
 
     for (const code of [605, 607]) {
-      it(`stores and emits a suppression for a bounce with Mailgun suppression code ${code}`, async function () {
+      it(`stores and emits a suppression in transaction for a bounce with Mailgun suppression code ${code}`, async function () {
         await list.init({ eventBus });
         const event = bounce({ code, message: 'suppressed' });
 
         await handlerFor(EmailBouncedEvent)(event);
 
-        sinon.assert.calledOnceWithExactly(sharedSuppression.add, {
-          email: 'a@example.com',
-          email_id: 'email-id',
-          reason: 'bounce',
-          created_at: event.timestamp,
-        });
-        sinon.assert.calledOnceWithExactly(eventBus.emit, EmailSuppressedEvent, {
-          emailAddress: 'a@example.com',
-          emailId: 'email-id',
-          reason: 'bounce',
-          timestamp: event.timestamp,
-        });
+        sinon.assert.calledOnceWithExactly(
+          sharedSuppression.add,
+          {
+            email: 'a@example.com',
+            email_id: 'email-id',
+            reason: 'bounce',
+            created_at: event.timestamp,
+          },
+          { transacting: sinon.match.same(trx) },
+        );
+        sinon.assert.calledOnceWithExactly(
+          eventBus.emitInTransaction,
+          EmailSuppressedEvent,
+          {
+            emailAddress: 'a@example.com',
+            emailId: 'email-id',
+            reason: 'bounce',
+            timestamp: event.timestamp,
+          },
+          { transacting: sinon.match.same(trx) },
+        );
       });
     }
 
@@ -505,7 +532,7 @@ describe('MailgunEmailSuppressionList', function () {
         await handlerFor(EmailBouncedEvent)(bounce(error));
 
         sinon.assert.notCalled(sharedSuppression.add);
-        sinon.assert.notCalled(eventBus.emit);
+        sinon.assert.notCalled(eventBus.emitInTransaction);
       });
     }
 
@@ -517,17 +544,22 @@ describe('MailgunEmailSuppressionList', function () {
       );
 
       sinon.assert.notCalled(sharedSuppression.add);
-      sinon.assert.notCalled(eventBus.emit);
+      sinon.assert.notCalled(eventBus.emitInTransaction);
     });
 
     for (const code of ['ER_DUP_ENTRY', 'SQLITE_CONSTRAINT']) {
-      it(`still emits when the row already exists (${code})`, async function () {
+      it(`still emits in transaction when the row already exists (${code})`, async function () {
         await list.init({ eventBus });
         sharedSuppression.add.rejects(Object.assign(new Error('duplicate'), { code }));
 
         await handlerFor(EmailBouncedEvent)(bounce({ code: 605, message: 'suppressed' }));
 
-        sinon.assert.calledOnce(eventBus.emit);
+        sinon.assert.calledOnceWithExactly(
+          eventBus.emitInTransaction,
+          EmailSuppressedEvent,
+          sinon.match({ emailAddress: 'a@example.com', reason: 'bounce' }),
+          { transacting: sinon.match.same(trx) },
+        );
         sinon.assert.calledOnce(loggedInfo);
         assert.match(loggedInfo.firstCall.args[0], /Re-dispatching .* \(bounce\): a@example\.com/);
         sinon.assert.notCalled(loggedError);
@@ -544,7 +576,19 @@ describe('MailgunEmailSuppressionList', function () {
       );
 
       sinon.assert.calledOnceWithExactly(loggedError, failure);
-      sinon.assert.notCalled(eventBus.emit);
+      sinon.assert.notCalled(eventBus.emitInTransaction);
+    });
+
+    it('propagates emitInTransaction rejections out of the suppression transaction', async function () {
+      await list.init({ eventBus });
+      const failure = new Error('member update failed');
+      eventBus.emitInTransaction.rejects(failure);
+
+      await assert.rejects(
+        () => handlerFor(EmailBouncedEvent)(bounce({ code: 605, message: 'suppressed' })),
+        (err) => err === failure,
+      );
+      sinon.assert.notCalled(loggedError);
     });
 
     it('validates emitted EmailSuppressedEvent payloads on a real EventBus without warnings', async function () {
@@ -553,11 +597,11 @@ describe('MailgunEmailSuppressionList', function () {
         logger: busLogger,
         afterCommit: (_tx, fn) => fn(),
       });
-      const received: unknown[] = [];
+      const received: Array<{ trx: unknown; payload: unknown }> = [];
       realBus.register(EmailSuppressedEvent, {
-        afterCommit: [
-          (payload) => {
-            received.push(payload);
+        inTransaction: [
+          (receivedTrx, _context, payload) => {
+            received.push({ trx: receivedTrx, payload });
           },
         ],
       });
@@ -576,16 +620,22 @@ describe('MailgunEmailSuppressionList', function () {
 
       assert.equal(received.length, 2);
       assert.deepEqual(received[0], {
-        emailAddress: 'spam@example.com',
-        emailId: 'email-1',
-        reason: 'spam',
-        timestamp: spamTime,
+        trx,
+        payload: {
+          emailAddress: 'spam@example.com',
+          emailId: 'email-1',
+          reason: 'spam',
+          timestamp: spamTime,
+        },
       });
       assert.deepEqual(received[1], {
-        emailAddress: 'a@example.com',
-        emailId: 'email-id',
-        reason: 'bounce',
-        timestamp: new Date('2020-01-01T00:00:00Z'),
+        trx,
+        payload: {
+          emailAddress: 'a@example.com',
+          emailId: 'email-id',
+          reason: 'bounce',
+          timestamp: new Date('2020-01-01T00:00:00Z'),
+        },
       });
       sinon.assert.notCalled(busLogger.warn);
       sinon.assert.notCalled(busLogger.error);

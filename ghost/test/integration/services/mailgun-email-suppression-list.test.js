@@ -481,8 +481,7 @@ describe('MailgunEmailSuppressionList', function () {
       await getEventBusForTests().allSettled();
 
       sinon.assert.calledOnce(updateStub);
-      const suppression = await models.Suppression.findOne({ email: member.get('email') });
-      assert.equal(suppression.get('reason'), 'bounce');
+      assert.equal(await models.Suppression.findOne({ email: member.get('email') }), null);
     } finally {
       updateStub.restore();
     }

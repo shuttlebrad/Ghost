@@ -60,9 +60,10 @@ depend on being called this way, and must keep it when they are ported:
 Events to read as examples:
 
 - [`email.suppressed`](../../ghost/core/shared/events/email-suppressed-event.ts)
-  is emitted with `emit` by the email suppression list once it has stored a
-  bounce or a spam complaint. The members API disables email for the member
-  from it.
+  is emitted with `emitInTransaction` by the email suppression list, in the
+  transaction that stores a bounce or a spam complaint. The members API
+  disables email for the member as an `inTransaction` subscriber, so a
+  suppression is never stored without the member being updated.
 - [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
   is emitted with `emit` by the comments service, which does not know that
   the members events service updates the member's last-seen time from it.
@@ -130,7 +131,8 @@ under `eventBusAccessors`.
   [`ghost/test/utils/register-event-subscribers.ts`](../../ghost/test/utils/register-event-subscribers.ts).
   [`completeness.test.ts`](../../ghost/test/unit/register-event-subscribers/completeness.test.ts)
   fails when a defined event has no subscriber and is not listed there as
-  having none.
+  having none, and when a transactional event has no `inTransaction`
+  subscriber.
 
 ## Porting a legacy event
 

@@ -29,8 +29,9 @@ describe('EmailSuppressionData', function () {
 });
 
 describe('EmailSuppressedEvent', function () {
-  it('defines the email.suppressed schema', function () {
+  it('defines the transactional email.suppressed schema', function () {
     assert.equal(EmailSuppressedEvent.name, 'email.suppressed');
+    assert.equal(EmailSuppressedEvent.transactional, true);
 
     const validSpam = EmailSuppressedEvent.schema.safeParse({
       emailAddress: 'test@test.com',

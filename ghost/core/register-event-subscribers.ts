@@ -63,7 +63,9 @@ export function registerInInitServices({
   membersApi,
 }: RegisterInInitServicesDependencies): void {
   eventBus.register(EmailSuppressedEvent, {
-    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
+    inTransaction: [
+      (trx, _context, event) => membersApi.handleEmailSuppressed(event, { transacting: trx }),
+    ],
   });
 
   eventBus.register(MemberCommentEvent, {

@@ -96,6 +96,7 @@ export class JobsService {
   readonly #queueByType = new Map<string, string>();
   readonly #queues = new Map<string, QueueDeclaration>();
   readonly #notReplayed = new Set<string>();
+  readonly #retriedAfterFailure = new Set<string>();
   #leaseTimer?: ReturnType<typeof setTimeout>;
   #staleCheckDueAt = 0;
   #leaseTick?: Promise<void>;
@@ -128,11 +129,21 @@ export class JobsService {
     if (JobClass.replayAfterRestart !== true) {
       this.#notReplayed.add(type);
     }
+    if (JobClass.retryAfterFailure === true) {
+      this.#retriedAfterFailure.add(type);
+    }
     this.#registry.set(type, (payload) => handler(new JobClass(JSON.parse(payload))));
   }
 
   handles(type: string): boolean {
     return this.#registry.has(type);
+  }
+
+  // True for a job type registered here that sets retryAfterFailure. Only the
+  // outbox tracker acts on it, so it has an effect only where the outbox keeps
+  // rows until their jobs settle.
+  retriesAfterFailure(type: string): boolean {
+    return this.#retriedAfterFailure.has(type);
   }
 
   #declareQueue(type: string, options?: JobHandlingOptions): void {
@@ -372,6 +383,7 @@ export class JobsService {
     this.#queueByType.clear();
     this.#queues.clear();
     this.#notReplayed.clear();
+    this.#retriedAfterFailure.clear();
   }
 
   #buildEnvelope(job: Job): DispatchEnvelope {

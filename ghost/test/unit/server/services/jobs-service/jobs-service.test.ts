@@ -253,6 +253,38 @@ describe('JobsService', function () {
     });
   });
 
+  describe('retriesAfterFailure', function () {
+    class RetriedJob extends Job {
+      static type = 'retried';
+      static retryAfterFailure = true;
+    }
+    class NotRetriedJob extends Job {
+      static type = 'not-retried';
+      static retryAfterFailure = false;
+    }
+
+    it('is true only for a registered job type that sets retryAfterFailure', function () {
+      const service = makeService();
+      service.handle(RetriedJob, async () => {});
+      service.handle(NotRetriedJob, async () => {});
+      service.handle(GreetJob, async () => {});
+
+      assert.equal(service.retriesAfterFailure('retried'), true);
+      assert.equal(service.retriesAfterFailure('not-retried'), false);
+      assert.equal(service.retriesAfterFailure(GreetJob.type), false);
+      assert.equal(service.retriesAfterFailure('unregistered'), false);
+    });
+
+    it('forgets the retried job types when handlers are cleared', function () {
+      const service = makeService();
+      service.handle(RetriedJob, async () => {});
+
+      service.clearHandlers();
+
+      assert.equal(service.retriesAfterFailure('retried'), false);
+    });
+  });
+
   describe('keepsJobsUntilSettled', function () {
     it('is true only when the outbox keeps rows until their jobs settle', function () {
       assert.equal(makeService({ outbox: makeOutbox() }).keepsJobsUntilSettled(), true);

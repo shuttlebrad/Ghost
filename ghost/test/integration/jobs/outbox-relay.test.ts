@@ -298,6 +298,75 @@ describe.runIf(isMySQL)('Jobs outbox + relay (MySQL)', function () {
     });
   });
 
+  describe('JobsOutbox.find', function () {
+    it("reads a row's job type and when it was first dispatched", async function () {
+      const id = newId();
+      const createdAt = new Date('2024-01-01T00:00:00Z');
+      await knex(TABLE).insert({
+        id,
+        envelope: JSON.stringify(envelopeFor('find-me')),
+        created_at: createdAt,
+        available_at: createdAt,
+      });
+
+      const found = await outbox.find(id);
+
+      assert.deepEqual(found, { type: 'find-me', createdAt });
+    });
+
+    it('resolves undefined for a row that has gone', async function () {
+      assert.equal(await outbox.find(newId()), undefined);
+    });
+  });
+
+  describe('JobsOutbox.retryLater', function () {
+    it('puts a submitted row back under a new id, due after the delay, keeping created_at', async function () {
+      const id = newId();
+      const other = newId();
+      const createdAt = new Date('2024-01-01T00:00:00Z');
+      await knex(TABLE).insert({
+        id,
+        envelope: JSON.stringify(envelopeFor('retry-me')),
+        created_at: createdAt,
+        available_at: createdAt,
+        submitted_at: new Date(),
+      });
+      await outbox.insert({ id: other, envelope: envelopeFor() });
+      const before = Date.now();
+
+      const retryId = await outbox.retryLater(id, { delayMs: 60_000 });
+
+      assert.ok(retryId, 'the new id is returned');
+      assert.notEqual(retryId, id);
+      assert.equal(await rowById(id), undefined, 'no row is left under the old id');
+      const row = await knex(TABLE).where('id', retryId).first();
+      assert.equal(row.submitted_at, null);
+      assert.deepEqual(JSON.parse(row.envelope), envelopeFor('retry-me'));
+      assert.equal(new Date(row.created_at).getTime(), createdAt.getTime());
+      const dueIn = new Date(row.available_at).getTime() - before;
+      assert.ok(dueIn > 58_000 && dueIn <= 61_000, `due in about a minute, was ${dueIn}ms`);
+      assert.equal(await countRows(), 2, 'the other row is untouched');
+      assert.ok(await rowById(other));
+    });
+
+    it('is not claimed before its delay has passed', async function () {
+      const id = newId();
+      await outbox.insert({ id, envelope: envelopeFor() });
+      await outbox.retryLater(id, { delayMs: 60_000 });
+      const backend = makeBackend();
+
+      const outcome = await outbox.processNext(backend.enqueue, { retryDelayMs: 10 });
+
+      assert.deepEqual(outcome, { status: 'idle' });
+      assert.equal(backend.calls.length, 0);
+    });
+
+    it('resolves undefined, and adds no row, for a row that has gone', async function () {
+      assert.equal(await outbox.retryLater(newId(), { delayMs: 60_000 }), undefined);
+      assert.equal(await countRows(), 0);
+    });
+  });
+
   describe('JobsOutbox.processNext', function () {
     it('forwards the exact id and envelope, then marks the row submitted on confirmed acceptance', async function () {
       const id = newId();
@@ -1170,6 +1239,65 @@ describe.runIf(isMySQL)('Jobs outbox + relay (MySQL)', function () {
 
       assert.ok(await waitFor(() => delivered.length === 1), 'the job runs');
       assert.ok(await waitFor(async () => (await countRows()) === 0), 'and its row is gone');
+    });
+
+    it('runs a job that sets retryAfterFailure again after it throws, then removes its row', async function () {
+      class RetriedGreetJob extends GreetJob {
+        static type = 'e2e-greet-retried';
+        static retryAfterFailure = true;
+      }
+      const attempts: string[] = [];
+      const firstIdRead = Promise.withResolvers<void>();
+      const service = initWithOutbox(true);
+      service.handle(RetriedGreetJob, async (job: GreetJob) => {
+        attempts.push(job.name);
+        if (attempts.length === 1) {
+          await firstIdRead.promise;
+          throw new Error('fails the first time');
+        }
+      });
+      await service.start();
+      await service.dispatch(new RetriedGreetJob({ name: 'Ada' }));
+      assert.ok(await waitFor(() => attempts.length === 1), 'the job ran');
+      const [{ id: firstId }] = await knex(TABLE).select('id');
+      firstIdRead.resolve();
+
+      assert.ok(
+        await waitFor(async () => (await countUnsubmitted()) === 1),
+        'its row is put back to be handed over again',
+      );
+      const [row] = await knex(TABLE).select('id', 'available_at');
+      assert.notEqual(row.id, firstId, 'under a new id, which no backend has seen settle');
+      assert.ok(
+        new Date(row.available_at).getTime() > Date.now() + 20_000,
+        'and is not due for about thirty seconds',
+      );
+      assert.equal(attempts.length, 1, 'so the job has not run again yet');
+
+      // Stands in for the wait.
+      await knex(TABLE).update({ available_at: new Date(Date.now() - 1000) });
+
+      assert.ok(await waitFor(() => attempts.length === 2), 'the job runs a second time');
+      assert.deepEqual(attempts, ['Ada', 'Ada']);
+      assert.ok(
+        await waitFor(async () => (await countRows()) === 0),
+        'and its row is gone once that run completes',
+      );
+    });
+
+    it('removes the row of a job that throws and does not set retryAfterFailure', async function () {
+      const attempts: string[] = [];
+      const service = initWithOutbox(true);
+      service.handle(GreetJob, async (job: GreetJob) => {
+        attempts.push(job.name);
+        throw new Error('fails');
+      });
+      await service.start();
+
+      await service.dispatch(new GreetJob({ name: 'Ada' }));
+
+      assert.ok(await waitFor(() => attempts.length === 1), 'the job ran and threw');
+      assert.ok(await waitFor(async () => (await countRows()) === 0), 'and its row is removed');
     });
 
     it('keeps the row until its job settles when keepUntilSettled is on', async function () {

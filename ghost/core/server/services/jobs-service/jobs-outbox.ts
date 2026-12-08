@@ -1,3 +1,4 @@
+import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { DispatchEnvelope } from '@tryghost/adapter-base-jobs';
@@ -49,6 +50,14 @@ export type ProcessOutcome =
 const ClaimedRow = z.object({ id: z.string(), envelope: z.string(), created_at: DbDate });
 
 const SubmittedRow = z.object({ id: z.string(), envelope: z.string() });
+
+const SettledRow = z.object({ envelope: z.string(), created_at: DbDate });
+
+export interface SettledRowInfo {
+  // Null when the stored envelope cannot be read.
+  type: string | null;
+  createdAt: Date;
+}
 
 // The job type of a submitted row, or null when its envelope cannot be read.
 function typeOf(stored: string): string | null {
@@ -157,6 +166,36 @@ export class JobsOutbox {
 
   async remove(id: string): Promise<void> {
     await this.#knex(TABLE).where('id', id).delete();
+  }
+
+  // What a settlement needs to know about its row. Undefined when the row has
+  // already gone.
+  async find(id: string): Promise<SettledRowInfo | undefined> {
+    const raw = await this.#knex(TABLE).select('envelope', 'created_at').where('id', id).first();
+    if (!raw) {
+      return undefined;
+    }
+    const { envelope, created_at: createdAt } = SettledRow.parse(raw);
+    return { type: typeOf(envelope), createdAt };
+  }
+
+  // Puts the row of a job that failed back to be handed over once delayMs has
+  // passed, and resolves its new id, or undefined when the row has already
+  // gone. The row gets a new id because a backend may remember the old one as
+  // settled: enqueueing a settled id again only reports that settlement again
+  // (see enqueue in the jobs backend base class), so the job would never run.
+  // A new id is a job the backend has not seen. created_at is kept, so the
+  // row's age still counts from the first dispatch.
+  async retryLater(id: string, { delayMs }: { delayMs: number }): Promise<string | undefined> {
+    const retryId = new ObjectID().toHexString();
+    const updated = await this.#knex(TABLE)
+      .where('id', id)
+      .update({
+        id: retryId,
+        submitted_at: null,
+        available_at: floorToSecond(new Date(Date.now() + delayMs)),
+      });
+    return updated > 0 ? retryId : undefined;
   }
 
   // Keeps the rows of jobs a live process still holds from going stale

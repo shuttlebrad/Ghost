@@ -6,6 +6,11 @@ export interface JobConstructor<T extends Job = Job, D = never> {
   // restart cut it short. Any other type has its retained outbox rows dropped
   // instead of handed over again.
   readonly replayAfterRestart?: boolean;
+  // True for a job type that is safe to run again from the start after its
+  // handler threw. Where the outbox keeps rows until their jobs settle, such a
+  // job is handed over again later instead of lost; see OutboxTracker. Any
+  // other type, and every type elsewhere, is not run again after it throws.
+  readonly retryAfterFailure?: boolean;
   readonly name?: string;
   new (data: D): T;
 }

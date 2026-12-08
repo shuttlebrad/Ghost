@@ -51,7 +51,12 @@ export function init({ knex, config }: JobsServiceInitOptions): JobsService {
     });
     // With rows deleted at hand-off, there is nothing left for a settlement to remove
     const tracker = outboxConfig.keepUntilSettled
-      ? new OutboxTracker({ store, logging })
+      ? new OutboxTracker({
+          store,
+          logging,
+          sentry,
+          retries: (type) => getInstance().retriesAfterFailure(type),
+        })
       : undefined;
     outbox = {
       store,

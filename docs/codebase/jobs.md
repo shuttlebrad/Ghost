@@ -110,9 +110,9 @@ tests should follow the [email service testing guidance](../../ghost/core/server
 Site import tests wait for the completion email, which is sent after the stored
 upload has been deleted. The importer's `site_content_import.completed` event
 records successful imports; generic job completion only records that the handler
-settled, which it also does for an import failure it reported. There are no
-automatic retries and no collection of uploads orphaned by a shutdown between
-dispatch and execution. The exception is a site with
+settled, which it also does for an import failure it reported. By default
+there are no automatic retries and no collection of uploads orphaned by a
+shutdown between dispatch and execution. The exception is a site with
 `services:jobs:outbox:keepUntilSettled` on: its outbox keeps each row until the
 job settles, so a job that a restart or crash cut short runs again, from the
 start, once its lease runs out (`services:jobs:outbox:leaseMs`, two minutes by
@@ -130,6 +130,39 @@ stalls or loses the database for longer than the lease can still be running a
 job when another process starts it again. A type that sets
 `replayAfterRestart` has to be safe to run twice at the same time, not only
 twice in a row.
+
+### Retrying a job that throws
+
+A job whose handler throws is logged, reported to Sentry and not run again.
+A job type that sets `static retryAfterFailure = true` is run again instead,
+but only on a site with `services:jobs:outbox:keepUntilSettled` on, where the
+job's outbox row is still there to hand over again. Everywhere else the static
+does nothing, so a type that sets it still has to cope with a failure that is
+final.
+
+- **The wait grows with the row's age.** `jobs_outbox` has no attempt count,
+  so [`OutboxTracker`](../../ghost/core/server/services/jobs-service/outbox-tracker.ts)
+  waits as long as the job has existed, between 30 seconds and an hour: about
+  30 seconds, then one minute, two, four and so on, then hourly. The relay
+  picks a retry up at its next poll after the wait.
+- **It stops after 24 hours.** A job that fails once its row is that old is
+  removed. Each failed attempt is logged by the jobs service as `job.failed`.
+  A retry is logged as `jobs_outbox.retry_scheduled`, and the last failure as
+  `jobs_outbox.retries_exhausted`, which also goes to Sentry tagged
+  `final_failure`.
+- **Each retry has a new dispatch id.** A backend may remember an id it has
+  settled and not run it again, so the row is put back under a new id. The
+  log line for a retry names both ids.
+- **Only a throw is retried.** A handler that returns `'interrupted'`, or a
+  job a restart cut short, has not settled; whether it runs again is decided
+  by `replayAfterRestart`, as above. A type that must survive both sets both.
+- **The handler must be safe to run again from the start**, and should throw
+  only when another attempt could succeed. A job that will fail every time is
+  retried for the full 24 hours.
+- **A retry can follow a run that completed.** If a process stalls for longer
+  than the lease while its job is running, another process starts the job
+  again; if the stalled run then throws, its retry is scheduled even when the
+  other run completes.
 
 ## Scheduling
 

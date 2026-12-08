@@ -40,6 +40,9 @@ export function createInitServicesDeps(
     lastSeenAtUpdater: {
       handleMemberComment: sinon.stub().resolves(),
     },
+    membersApi: {
+      handleEmailSuppressed: sinon.stub().resolves(),
+    },
     ...overrides,
   };
 

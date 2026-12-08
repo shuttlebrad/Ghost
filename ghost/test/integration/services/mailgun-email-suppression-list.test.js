@@ -4,10 +4,18 @@ const assert = require('node:assert/strict');
 const DomainEvents = require('@tryghost/domain-events');
 const ObjectId = require('bson-objectid').default;
 const { randomUUID } = require('node:crypto');
+const DatabaseInfo = require('@tryghost/database-info');
+const logging = require('@tryghost/logging');
 
 const MailgunClient = require('../../../core/server/lib/mailgun/mailgun-client');
 const emailAnalytics = require('../../../core/server/services/email-analytics');
 const models = require('../../../core/server/models');
+// Required, not imported, so the test dispatches the event class the service subscribed to.
+const {
+  SpamComplaintEvent,
+} = require('../../../core/server/services/email-service/events/spam-complaint-event');
+
+const isMySQL = DatabaseInfo.isMySQL(models.Base.knex);
 
 describe('MailgunEmailSuppressionList', function () {
   let agent;
@@ -342,10 +350,8 @@ describe('MailgunEmailSuppressionList', function () {
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
     await DomainEvents.allSettled();
 
-    const memberAfter = await models.Member.findOne({ id: memberId }, { require: true });
-    assert.equal(
-      memberAfter.get('email_disabled'),
-      true,
+    assert.ok(
+      await waitForEmailDisabled(memberId),
       'Member should be disabled even when the Suppression record already existed',
     );
 
@@ -379,10 +385,9 @@ describe('MailgunEmailSuppressionList', function () {
     await emailAnalytics.getNewsletters().fetchLatestOpenedEvents();
     await DomainEvents.allSettled();
 
-    const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
-    assert.equal(memberAfter.get('email_disabled'), true);
     const suppression = await models.Suppression.findOne({ email: member.get('email') });
     assert.equal(suppression.get('reason'), 'bounce');
+    assert.ok(await waitForEmailDisabled(member.id), 'The member should have email disabled');
   });
 
   it('Does not suppress an address after repeated policy rejections', async function () {
@@ -447,7 +452,142 @@ describe('MailgunEmailSuppressionList', function () {
     assert.equal(memberAfter.get('email_disabled'), false);
     assert.equal(await models.Suppression.findOne({ email: member.get('email') }), null);
   });
+
+  // The jobs outbox, which stores a delivery in the emitter's transaction, needs MySQL.
+  describe.runIf(isMySQL)('Suppression and delivery are stored together', function () {
+    const knex = models.Base.knex;
+    let emailSuppressionList;
+    let emit;
+
+    beforeAll(function () {
+      emailSuppressionList = require('../../../core/server/services/email-suppression-list');
+    });
+
+    afterEach(function () {
+      emit?.restore();
+      emit = undefined;
+    });
+
+    // Runs the real emit, then `afterEmit` while the handler's transaction is still open.
+    function interceptEmit(afterEmit) {
+      const eventOutbox = emailSuppressionList.eventOutbox;
+      const realEmit = eventOutbox.emit.bind(eventOutbox);
+      emit = sinon.stub(eventOutbox, 'emit').callsFake(async (event, payload, options) => {
+        await realEmit(event, payload, options);
+        await afterEmit(options.transacting);
+      });
+    }
+
+    async function complain(member) {
+      DomainEvents.dispatch(
+        SpamComplaintEvent.create({
+          email: member.get('email'),
+          memberId: member.id,
+          emailId: fixtureManager.get('email_batches', 0).email_id,
+          timestamp: new Date(2000, 0, 1),
+        }),
+      );
+      await DomainEvents.allSettled();
+    }
+
+    async function storedFor(executor, email) {
+      return {
+        suppressions: await executor('suppressions').where({ email }).select('id'),
+        deliveries: await deliveriesFor(executor, email),
+      };
+    }
+
+    it('Commits the suppression and its delivery in one transaction, then disables the member', async function () {
+      const member = await addMember(`stored-together-${randomUUID()}@example.com`);
+      const email = member.get('email');
+      let inside;
+      let outside;
+      interceptEmit(async (transacting) => {
+        inside = await storedFor(transacting, email);
+        // Another connection sees nothing until the transaction commits.
+        outside = await storedFor(knex, email);
+      });
+
+      await complain(member);
+
+      sinon.assert.calledOnce(emit);
+      assert.equal(inside.suppressions.length, 1, 'the suppression is written in the transaction');
+      assert.equal(inside.deliveries.length, 1, 'the delivery is written in the transaction');
+      assert.equal(inside.deliveries[0].subscriber, 'members.disable-email');
+      assert.equal(inside.deliveries[0].event, 'email.suppressed');
+      assert.deepEqual(outside, { suppressions: [], deliveries: [] });
+
+      const suppression = await models.Suppression.findOne({ email });
+      assert.equal(suppression.get('reason'), 'spam');
+      assert.ok(await waitForEmailDisabled(member.id), 'The member should have email disabled');
+      assert.ok(
+        await waitFor(async () => (await deliveriesFor(knex, email)).length === 0),
+        'The delivery row is removed once its job has been handed over or has settled',
+      );
+    });
+
+    it('Stores neither when the transaction fails after the delivery is written', async function () {
+      const member = await addMember(`stored-neither-${randomUUID()}@example.com`);
+      const email = member.get('email');
+      const failure = new Error('failed after the delivery was written');
+      const loggedError = sinon.stub(logging, 'error');
+      let inside;
+      try {
+        interceptEmit(async (transacting) => {
+          inside = await storedFor(transacting, email);
+          throw failure;
+        });
+
+        await complain(member);
+
+        sinon.assert.calledWith(loggedError, failure);
+      } finally {
+        loggedError.restore();
+      }
+
+      assert.equal(inside.suppressions.length, 1);
+      assert.equal(inside.deliveries.length, 1);
+      assert.deepEqual(await storedFor(knex, email), { suppressions: [], deliveries: [] });
+      // Long enough for a delivery to have run, had one been stored.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+      const memberAfter = await models.Member.findOne({ id: member.id }, { require: true });
+      assert.equal(memberAfter.get('email_disabled'), false);
+    });
+  });
 });
+
+async function waitFor(check, { timeoutMs = 5000, intervalMs = 25 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) {
+      return true;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, intervalMs);
+    });
+  }
+  return false;
+}
+
+// The member's email is disabled by a job that runs after the suppression commits.
+async function waitForEmailDisabled(memberId) {
+  return await waitFor(async () => {
+    const member = await models.Member.findOne({ id: memberId }, { require: true });
+    return Boolean(member.get('email_disabled'));
+  });
+}
+
+// The jobs_outbox rows that hold an email.suppressed delivery for `email`.
+async function deliveriesFor(executor, email) {
+  const rows = await executor('jobs_outbox').select('envelope');
+  return rows
+    .map(({ envelope }) => JSON.parse(envelope).payload.job)
+    .filter((job) => job.type === 'deliver-event')
+    .map((job) => JSON.parse(job.payload))
+    .filter((delivery) => delivery.payload.emailAddress === email);
+}
 
 async function addMember(email) {
   return await models.Member.add({

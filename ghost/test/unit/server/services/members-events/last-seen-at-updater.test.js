@@ -17,6 +17,7 @@ const {
 const EventEmitter = require('events');
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
+const { createInitServicesDeps } = require('../../../../utils/register-event-subscribers');
 
 describe('LastSeenAtUpdater', function () {
   let events;
@@ -287,10 +288,7 @@ describe('LastSeenAtUpdater', function () {
         testHelpers: true,
       });
       eventBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({
-        eventBus,
-        lastSeenAtUpdater: updater,
-      });
+      registerInInitServices(createInitServicesDeps({ eventBus, lastSeenAtUpdater: updater }).deps);
       sinon.stub(updater, 'updateLastCommentedAt');
       eventBus.emit(MemberCommentEvent, {
         memberId: '1',
@@ -327,10 +325,7 @@ describe('LastSeenAtUpdater', function () {
         testHelpers: true,
       });
       eventBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({
-        eventBus,
-        lastSeenAtUpdater: updater,
-      });
+      registerInInitServices(createInitServicesDeps({ eventBus, lastSeenAtUpdater: updater }).deps);
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');
       eventBus.emit(MemberCommentEvent, {
         memberId: '1',

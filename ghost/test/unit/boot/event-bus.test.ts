@@ -102,6 +102,7 @@ describe('Boot event bus wiring', function () {
       eventBus: sinon.match.same(busInstance),
       eventOutbox: sinon.match.instanceOf(EventOutbox),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
+      membersApi: sinon.match.any,
     });
   });
 });

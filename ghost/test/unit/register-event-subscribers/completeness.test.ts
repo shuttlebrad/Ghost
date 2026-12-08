@@ -26,6 +26,7 @@ describe('register-event-subscribers (completeness)', function () {
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
     assert.ok(definedNames.includes('member.commented'), 'the scan finds defined typed events');
+    assert.ok(definedNames.includes('email.suppressed'), 'the scan finds outbox events');
 
     const { eventBus } = createRegistrationEventBus();
     const { deps } = createInitServicesDeps({ eventBus });
@@ -45,6 +46,7 @@ describe('register-event-subscribers (completeness)', function () {
     for (const call of outboxRegisterSpy.getCalls()) {
       registeredNames.add(call.args[0].name);
     }
+    assert.ok(registeredNames.has('email.suppressed'), 'outbox subscribers count as registered');
 
     for (const name of definedNames) {
       assert.notEqual(

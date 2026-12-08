@@ -2000,7 +2000,7 @@ services:
           CommonJS root and service.js expose one MailgunEmailSuppressionList object with init,
           getSuppressionData, getBulkSuppressionData and three removal methods. Methods use their
           receiver; Suppression and apiClient are mutable public fields. The deep helper exports
-          EmailSuppressionData and EmailSuppressedEvent; members imports the latter directly.
+          EmailSuppressionData.
           Reads return suppressed/info with spam or fail reasons, and bulk results preserve
           input order with an empty-array shortcut. Root tests pin one instance shared by
           index.js and service.js. Provider tests pin single reads and the bulk contract: one
@@ -2040,7 +2040,9 @@ services:
           Admin removal resolves the root at request time and checks its boolean result. Boot
           injects it into newsletter analytics storage for provider complaint/unsubscribe cleanup.
           EmailEventProcessor dispatches bounce/complaint events; this root persists suppression
-          then emits EmailSuppressedEvent, whose members subscriber disables the address.
+          and, in the same transaction, emits email.suppressed through the event outbox boot
+          passes to init. Boot registers the members API handler that disables the address as
+          that event's outbox subscriber.
           Integration tests cover this chain with fetched provider events stubbed and pin that
           Members retains the root object; the boot harness pins analytics receiving it before
           its init. HTTP tests cover local projection/removal; storage unit tests inject cleanup
@@ -2066,8 +2068,8 @@ services:
           - test/unit/server/services/members/members-api/services/members-bread-service.test.js
       startup:
         summary: >-
-          Boot imports the root and calls init in the required service batch after core
-          settings/models and Stripe. Members and newsletter analytics capture it earlier in
+          Boot imports the root and calls init with its event outbox in the required service
+          batch after core settings/models and Stripe. Members and newsletter analytics capture it earlier in
           that batch. init is async but contains no await: it refreshes the model and registers
           both subscriptions synchronously, then resolves undefined. Queries/removals have no
           readiness guard; only event handling requires init. Root tests pin reads and removal
@@ -2126,8 +2128,9 @@ services:
           timer, transport handle, pending-work registry or disposal API exists. The installed
           SDK forwards the timeout to its HTTP client. DomainEvents dispatch does not await
           consumers and catches/logs rejected handlers; allSettled tracks test delivery only.
-          Suppression persistence and member disabling are separate writes with no shared
-          transaction. Integration tests explicitly settle events, not production shutdown.
+          The suppression row and the job that delivers email.suppressed are written in one
+          transaction. Member disabling is a separate write, which the jobs service runs after
+          that commit. Integration tests explicitly settle events, not production shutdown.
         sources:
           - core/server/services/email-suppression-list/mailgun-email-suppression-list.js
           - core/server/lib/mailgun/mailgun-client.js
@@ -2140,8 +2143,8 @@ services:
         summary: >-
           Reads log query/mapping failures and return unsuppressed; one bulk failure defaults
           the whole result. Bounce handling accepts only integer 605/607; complaints always
-          attempt a row. Duplicate-key errors still dispatch, while other insert failures log
-          and stop. removeEmail awaits bounce, complaint and unsubscribe removal, then deletes
+          attempt a row. Duplicate-key errors still emit, while other insert failures log
+          and stop, and a failed emit rolls the row back. removeEmail awaits bounce, complaint and unsubscribe removal, then deletes
           the row; thrown failures return false. Provider false results are ignored, so failed
           remote cleanup can still yield local deletion and true. Individual cleanup methods
           return undefined after fulfilled calls, false after caught throws. Provider tests pin

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 // @ts-expect-error This module lacks type definitions.
 import emailSuppressionList from '../../../../../core/server/services/email-suppression-list/email-suppression-list';
-const { EmailSuppressionData, EmailSuppressedEvent } = emailSuppressionList;
+const { EmailSuppressionData } = emailSuppressionList;
 
 describe('EmailSuppressionData', function () {
   it('Has null info when not suppressed', function () {
@@ -24,17 +24,5 @@ describe('EmailSuppressionData', function () {
     assert(data.suppressed === true);
     assert(data.info.reason === 'spam');
     assert(data.info.timestamp === now);
-  });
-});
-
-describe('EmailSuppressedEvent', function () {
-  it('Exposes a create factory method', function () {
-    const event = EmailSuppressedEvent.create({
-      emailAddress: 'test@test.com',
-      emailId: '1234567890abcdef',
-      reason: 'spam',
-    });
-    assert(event instanceof EmailSuppressedEvent);
-    assert(event.timestamp);
   });
 });

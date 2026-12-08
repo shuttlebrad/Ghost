@@ -497,7 +497,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     webhooks.listen(),
     comments.init(site),
     linkTracking.init(),
-    emailSuppressionList.init(),
+    emailSuppressionList.init({ eventOutbox }),
     mediaInliner.init(),
     contentImport.init(),
     donationService.init(),
@@ -524,10 +524,12 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   debug('Begin: Register event subscribers');
   const { registerInInitServices } = require('./register-event-subscribers');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  assert(members.api, 'Members service should be initialized');
   registerInInitServices({
     eventBus: site.eventBus,
     eventOutbox,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+    membersApi: members.api,
   });
   debug('End: Register event subscribers');
 

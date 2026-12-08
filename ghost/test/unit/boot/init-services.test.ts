@@ -30,6 +30,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const webhooks = sinon.stub();
   const registerEventSubscribers = sinon.stub();
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
+  const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const register = sinon.stub();
   const signingKeys = {};
   const start = sinon.stub().resolves();
@@ -94,6 +95,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/member-attribution': { default: { init: memberAttribution } },
       './server/services/staff': { default: { init: staff } },
       './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
+      './server/services/members': { ...genericService, api: membersApi },
       './server/services/link-tracking': { init: linkTracking },
       './server/services/member-welcome-emails': { default: { init: memberWelcomeEmails } },
       './server/services/webhooks': { listen: webhooks },
@@ -150,6 +152,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     EventOutbox,
     jobsService,
     lastSeenAtUpdater,
+    membersApi,
     registerEventSubscribers,
     register,
     signingKeys,
@@ -472,6 +475,7 @@ it('registers event subscribers after services initialize and before jobs start'
     eventBus: sinon.match.same(boot.eventBus),
     eventOutbox: sinon.match.instanceOf(boot.EventOutbox),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
+    membersApi: sinon.match.same(boot.membersApi),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });
@@ -485,4 +489,7 @@ it('builds one event outbox from the jobs service and the event bus for subscrib
   assert.equal(eventOutbox.options.jobsService, boot.jobsService);
   assert.equal(eventOutbox.options.eventBus, boot.eventBus);
   assert.equal(boot.register.firstCall.args[0].eventOutbox, eventOutbox);
+  // The suppression list emits through the same outbox its subscriber is registered on.
+  sinon.assert.calledOnce(boot.emailSuppressionList.init);
+  assert.equal(boot.emailSuppressionList.init.firstCall.args[0].eventOutbox, eventOutbox);
 });

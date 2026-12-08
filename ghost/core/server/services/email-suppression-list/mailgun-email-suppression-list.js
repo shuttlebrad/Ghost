@@ -1,4 +1,5 @@
-const { EmailSuppressionData, EmailSuppressedEvent } = require('./email-suppression-list');
+const { EmailSuppressionData } = require('./email-suppression-list');
+const { EmailSuppressedEvent } = require('../../../shared/events/email-suppressed-event');
 const { SpamComplaintEvent } = require('../email-service/events/spam-complaint-event');
 const { EmailBouncedEvent } = require('../email-service/events/email-bounced-event');
 const DomainEvents = require('@tryghost/domain-events');
@@ -142,8 +143,13 @@ class MailgunEmailSuppressionList {
     }
   }
 
-  async init() {
+  /**
+   * @param {object} deps
+   * @param {Pick<import('../../lib/event-outbox/event-outbox').EventOutbox, 'emit'>} deps.eventOutbox
+   */
+  async init({ eventOutbox }) {
     this.Suppression = models.Suppression;
+    this.eventOutbox = eventOutbox;
     const handleEvent = (reason) => async (event) => {
       if (reason === 'bounce') {
         if (!Number.isInteger(event.error?.code)) {
@@ -155,33 +161,46 @@ class MailgunEmailSuppressionList {
         }
       }
       try {
-        await this.Suppression.add({
-          email: event.email,
-          email_id: event.emailId,
-          reason,
-          created_at: event.timestamp,
+        // One transaction, so the suppression is stored only if the event is too.
+        await this.Suppression.transaction(async (transacting) => {
+          try {
+            // In a savepoint, so a row the database rejects undoes only the insert and
+            // the transaction around it can still store the event.
+            await transacting.transaction((savepoint) =>
+              this.Suppression.add(
+                {
+                  email: event.email,
+                  email_id: event.emailId,
+                  reason,
+                  created_at: event.timestamp,
+                },
+                { transacting: savepoint },
+              ),
+            );
+          } catch (err) {
+            if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
+              throw err;
+            }
+            // Suppression already exists — still emit so any drifted
+            // member state (e.g. email_disabled=false) gets corrected.
+            logging.info(
+              `Re-emitting email.suppressed for existing suppression (${reason}): ${event.email}`,
+            );
+          }
+          await this.eventOutbox.emit(
+            EmailSuppressedEvent,
+            {
+              emailAddress: event.email,
+              emailId: event.emailId,
+              reason,
+              timestamp: event.timestamp,
+            },
+            { transacting },
+          );
         });
       } catch (err) {
-        if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
-          logging.error(err);
-          return;
-        }
-        // Suppression already exists — still dispatch so any drifted
-        // member state (e.g. email_disabled=false) gets corrected.
-        logging.info(
-          `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
-        );
+        logging.error(err);
       }
-      DomainEvents.dispatch(
-        EmailSuppressedEvent.create(
-          {
-            emailAddress: event.email,
-            emailId: event.emailId,
-            reason,
-          },
-          event.timestamp,
-        ),
-      );
     };
     DomainEvents.subscribe(EmailBouncedEvent, handleEvent('bounce'));
     DomainEvents.subscribe(SpamComplaintEvent, handleEvent('spam'));

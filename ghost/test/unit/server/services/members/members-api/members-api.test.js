@@ -143,6 +143,59 @@ describe('MembersAPI', function () {
     sinon.restore();
   });
 
+  describe('handleEmailSuppressed', function () {
+    const event = {
+      emailAddress: 'jamie@example.com',
+      emailId: 'email_1',
+      reason: 'bounce',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    };
+
+    it('disables email for the member with the suppressed address', async function () {
+      MemberRepository.prototype.get.resolves({ id: 'member_1' });
+
+      await membersAPI.handleEmailSuppressed(event);
+
+      sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
+        email: 'jamie@example.com',
+      });
+      sinon.assert.calledOnceWithExactly(
+        MemberRepository.prototype.update,
+        { email_disabled: true },
+        { id: 'member_1' },
+      );
+    });
+
+    it('makes the same write when it runs again for the same event', async function () {
+      MemberRepository.prototype.get.resolves({ id: 'member_1' });
+
+      await membersAPI.handleEmailSuppressed(event);
+      await membersAPI.handleEmailSuppressed(event);
+
+      sinon.assert.calledTwice(MemberRepository.prototype.update);
+      assert.deepEqual(
+        MemberRepository.prototype.update.firstCall.args,
+        MemberRepository.prototype.update.secondCall.args,
+      );
+    });
+
+    it('does nothing when no member has the address', async function () {
+      MemberRepository.prototype.get.resolves(null);
+
+      await membersAPI.handleEmailSuppressed(event);
+
+      sinon.assert.notCalled(MemberRepository.prototype.update);
+    });
+
+    it('rejects when the member cannot be updated, so the delivery fails', async function () {
+      const failure = new Error('update failed');
+      MemberRepository.prototype.get.resolves({ id: 'member_1' });
+      MemberRepository.prototype.update.rejects(failure);
+
+      await assert.rejects(membersAPI.handleEmailSuppressed(event), (error) => error === failure);
+    });
+  });
+
   it('redeems a gift for an existing member during magic link exchange', async function () {
     const existingMember = {
       id: 'member_1',

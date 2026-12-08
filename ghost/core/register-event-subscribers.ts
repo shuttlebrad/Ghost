@@ -1,9 +1,12 @@
+import type { EventOutbox } from './server/lib/event-outbox/event-outbox';
 import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
 import type { GhostEventBus } from './site-dependencies';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
+  /** For a subscriber that must run if the change its event reports was saved. */
+  eventOutbox: Pick<EventOutbox, 'register'>;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
 }
 

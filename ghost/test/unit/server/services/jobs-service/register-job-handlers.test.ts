@@ -13,6 +13,7 @@ import UpdateCheckJob from '../../../../../core/server/services/update-check/job
 import ProcessWebmentionJob from '../../../../../core/server/services/mentions/process-webmention-job';
 import SendWebmentionsJob from '../../../../../core/server/services/mentions/send-webmentions-job';
 import SendEmailJob from '../../../../../core/server/services/email-service/jobs/send-email-job';
+import DeliverEventJob from '../../../../../core/server/lib/event-outbox/deliver-event-job';
 
 const registerJobHandlers =
   require('../../../../../core/server/services/jobs-service/register-job-handlers').default;
@@ -34,6 +35,7 @@ describe('register-job-handlers', function () {
   let updateCheck: sinon.SinonStub;
   let signingKeys: { check: sinon.SinonStub };
   let authCleanup: { clearExpired: sinon.SinonStub };
+  let eventOutbox: { deliver: sinon.SinonStub };
 
   // Handlers are looked up by their job type rather than registration order,
   // so adding a handler does not silently shift which one a test exercises.
@@ -68,6 +70,7 @@ describe('register-job-handlers', function () {
     updateCheck = sinon.stub().resolves();
     signingKeys = { check: sinon.stub().resolves() };
     authCleanup = { clearExpired: sinon.stub().resolves() };
+    eventOutbox = { deliver: sinon.stub().resolves() };
 
     registerJobHandlers({
       gifts: { startFetch: sinon.stub().resolves() },
@@ -88,6 +91,7 @@ describe('register-job-handlers', function () {
       updateCheck,
       signingKeys,
       authCleanup,
+      eventOutbox,
     });
   });
 
@@ -281,6 +285,33 @@ describe('register-job-handlers', function () {
     await handlerFor('clear-expired-auth-rows')({});
 
     sinon.assert.calledOnceWithExactly(authCleanup.clearExpired);
+  });
+
+  it('runs deliver-event with the injected event outbox on the shared default lane', async function () {
+    const job = new DeliverEventJob({
+      eventId: 'event-id',
+      event: 'thing.happened',
+      subscriber: 'things.react',
+      payload: { id: 'thing-id' },
+    });
+
+    await handlerFor('deliver-event')(job);
+
+    sinon.assert.calledOnceWithExactly(eventOutbox.deliver, job);
+    assert.equal(registrationFor('deliver-event').args[2], undefined);
+  });
+
+  it('propagates deliver-event failures', async function () {
+    const failure = new Error('subscriber failed');
+    eventOutbox.deliver.rejects(failure);
+    const job = new DeliverEventJob({
+      eventId: 'event-id',
+      event: 'thing.happened',
+      subscriber: 'things.react',
+      payload: { id: 'thing-id' },
+    });
+
+    await assert.rejects(handlerFor('deliver-event')(job), (error) => error === failure);
   });
 
   it('runs process-webmention with the injected mentions controller', async function () {

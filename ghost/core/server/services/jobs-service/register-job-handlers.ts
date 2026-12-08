@@ -27,6 +27,8 @@ import SendEmailJob from '../email-service/jobs/send-email-job';
 import CheckSigningKeysJob from '../signing-keys/check-signing-keys-job';
 import type { SigningKeyService } from '../signing-keys/signing-key-service';
 import ClearExpiredAuthRowsJob from '../../auth/better-auth/clear-expired-auth-rows-job';
+import DeliverEventJob from '../../lib/event-outbox/deliver-event-job';
+import type { EventOutbox } from '../../lib/event-outbox/event-outbox';
 
 // Webmention processing fetches external pages and is triggered by
 // unauthenticated requests, so webmention jobs run in their own lane where a
@@ -73,6 +75,7 @@ interface RegisterJobHandlersDependencies {
   authCleanup: {
     clearExpired(): Promise<void>;
   };
+  eventOutbox: Pick<EventOutbox, 'deliver'>;
 }
 
 export default function registerJobHandlers({
@@ -94,6 +97,7 @@ export default function registerJobHandlers({
   updateCheck,
   signingKeys,
   authCleanup,
+  eventOutbox,
 }: RegisterJobHandlersDependencies): void {
   // Each email analytics pipeline fetches on its own five-minute tick and the
   // wrapper skips a tick while its previous fetch is still running. The second
@@ -156,6 +160,10 @@ export default function registerJobHandlers({
 
   jobsService.handle(ClearExpiredAuthRowsJob, async () => {
     await authCleanup.clearExpired();
+  });
+
+  jobsService.handle(DeliverEventJob, async (job) => {
+    await eventOutbox.deliver(job);
   });
 
   jobsService.handle(

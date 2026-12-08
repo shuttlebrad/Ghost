@@ -37,6 +37,7 @@ describe('Boot event bus wiring', function () {
     const provideEventBus = sinon.stub().returns(busInstance);
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const registerInInitServices = sinon.stub();
+    class EventOutbox {}
 
     const config = {
       get: (key: string) => {
@@ -58,6 +59,7 @@ describe('Boot event bus wiring', function () {
         './shared/flush': { flushLogsAndMetrics: async () => {} },
         './shared/sentry': { initQueryTracing() {} },
         './register-event-subscribers': { registerInInitServices },
+        './server/lib/event-outbox/event-outbox': { EventOutbox },
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
         './server/notify': { notifyServerReady() {} },
         'node:assert/strict': assert,
@@ -98,6 +100,7 @@ describe('Boot event bus wiring', function () {
     sinon.assert.callOrder(provideEventBus, busInstance.clearSubscribers, registerInInitServices);
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
+      eventOutbox: sinon.match.instanceOf(EventOutbox),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
     });
   });

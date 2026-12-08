@@ -39,6 +39,14 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const reschedule = sinon.stub().resolves();
   const jobsService = { start };
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
+  // Records what boot builds its event outbox from.
+  class EventOutbox {
+    readonly options: { jobsService: unknown; eventBus: unknown };
+
+    constructor(options: { jobsService: unknown; eventBus: unknown }) {
+      this.options = options;
+    }
+  }
   const genericService = {
     init: async () => {},
     listen() {},
@@ -93,6 +101,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
       './server/services/media-inliner': { default: { init: media, service: {} } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
+      './server/lib/event-outbox/event-outbox': { EventOutbox },
       './register-event-subscribers': {
         registerInInitServices: registerEventSubscribers,
       },
@@ -138,6 +147,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     slack,
     slackStop,
     eventBus,
+    EventOutbox,
+    jobsService,
     lastSeenAtUpdater,
     registerEventSubscribers,
     register,
@@ -459,7 +470,19 @@ it('registers event subscribers after services initialize and before jobs start'
 
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
+    eventOutbox: sinon.match.instanceOf(boot.EventOutbox),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
+});
+
+it('builds one event outbox from the jobs service and the event bus for subscribers and job handlers', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  const { eventOutbox } = boot.registerEventSubscribers.firstCall.args[0];
+  assert.ok(eventOutbox instanceof boot.EventOutbox);
+  assert.equal(eventOutbox.options.jobsService, boot.jobsService);
+  assert.equal(eventOutbox.options.eventBus, boot.eventBus);
+  assert.equal(boot.register.firstCall.args[0].eventOutbox, eventOutbox);
 });

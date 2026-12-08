@@ -28,13 +28,21 @@ describe('register-event-subscribers (completeness)', function () {
     assert.ok(definedNames.includes('member.commented'), 'the scan finds defined typed events');
 
     const { eventBus } = createRegistrationEventBus();
+    const { deps } = createInitServicesDeps({ eventBus });
     const registerSpy = sinon.spy(eventBus, 'register');
+    const outboxRegisterSpy = sinon.spy(deps.eventOutbox, 'register');
 
     // Call every boot registration phase here so completeness covers every phase.
-    registerInInitServices(createInitServicesDeps({ eventBus }).deps);
+    registerInInitServices(deps);
 
+    // An event counts as registered when it has a subscriber on the bus or on the outbox.
     const registeredNames = new Set<string>();
     for (const call of registerSpy.getCalls()) {
+      registeredNames.add(call.args[0].name);
+    }
+    // The outbox here is a real one, so a subscriber name registered twice for an event
+    // has already thrown from the registration above.
+    for (const call of outboxRegisterSpy.getCalls()) {
       registeredNames.add(call.args[0].name);
     }
 

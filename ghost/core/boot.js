@@ -415,6 +415,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { automationsService } = require('./server/services/automations');
   const automationsApi = require('./server/services/automations/automations-api');
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
+  const { EventOutbox } = require('./server/lib/event-outbox/event-outbox');
 
   const assert = require('node:assert/strict');
   const metrics = require('@tryghost/metrics');
@@ -424,6 +425,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const settingsCache = require('./shared/settings-cache');
   const internalKeys = require('./server/services/internal-keys').default.service;
   const { checkouts } = require('./server/services/stripe-checkout-config').default.service;
+
+  // Built on every boot, so each boot registers its subscribers on an outbox with none.
+  const eventOutbox = new EventOutbox({ jobsService, eventBus: site.eventBus });
 
   // Initialize things that other services depend on first.
   const apiUrl = urlUtils.urlFor('api', { type: 'admin' }, true);
@@ -522,6 +526,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
   registerInInitServices({
     eventBus: site.eventBus,
+    eventOutbox,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
   });
   debug('End: Register event subscribers');
@@ -560,6 +565,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     updateCheck,
     signingKeys: signingKeys.service,
     authCleanup: require('./server/auth/better-auth/cleanup'),
+    eventOutbox,
   });
   await jobsService.start();
   debug('End: Register job handlers');

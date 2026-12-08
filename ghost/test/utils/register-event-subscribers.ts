@@ -1,6 +1,7 @@
 import sinon from 'sinon';
 import { EventBus } from '#foundation/events';
 import type { RegisterInInitServicesDependencies } from '../../core/register-event-subscribers';
+import { EventOutbox } from '../../core/server/lib/event-outbox/event-outbox';
 
 type RegistrationLogger = { error: sinon.SinonStub; warn: sinon.SinonStub };
 
@@ -31,6 +32,11 @@ export function createInitServicesDeps(
   const { eventBus, logger } = createRegistrationEventBus();
   const deps: RegisterInInitServicesDependencies = {
     eventBus,
+    // A real outbox, so a subscriber name registered twice for an event fails the test.
+    eventOutbox: new EventOutbox({
+      jobsService: { dispatch: sinon.stub().resolves() },
+      eventBus: overrides.eventBus ?? eventBus,
+    }),
     lastSeenAtUpdater: {
       handleMemberComment: sinon.stub().resolves(),
     },

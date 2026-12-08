@@ -65,7 +65,7 @@ interface Subscriber {
  * `emit` dispatches one job per subscriber in the emitter's transaction, so the change
  * and its deliveries are saved or rolled back together, and the jobs service runs each
  * delivery after the commit. What that guarantees depends on how the jobs service is
- * configured: see `docs/codebase/jobs.md`.
+ * configured: see "Events that must not be lost" in `docs/codebase/events.md`.
  */
 export class EventOutbox {
   readonly #jobsService: EventOutboxOptions['jobsService'];
@@ -140,12 +140,13 @@ export class EventOutbox {
    * locked would then stay locked for as long as that system took to answer, and for
    * the length of its outage when it did not.
    *
-   * Nothing is lost by that. A delivery is not marked as done here: the jobs service
-   * removes the stored job only once this method has returned without throwing. If the
-   * process stops before then, or the subscriber throws, the stored job is still there
-   * and runs again, where the jobs service is set up to keep it (see
-   * `docs/codebase/jobs.md`). The price is that a subscriber can run more than once for
-   * one emit, which is why it must be safe to repeat and is given `eventId` to help.
+   * It is still correct without one. A delivery is not marked as done here: the jobs
+   * service removes the stored job only once this method has returned without throwing.
+   * If the process stops before then, or the subscriber throws, the stored job is still
+   * there and runs again, where the jobs service is set up to keep it (see "What it
+   * guarantees" in `docs/codebase/events.md`). The price is that a subscriber can run
+   * more than once for one emit, which is why it must be safe to repeat and is given
+   * `eventId` to help.
    */
   async deliver(job: DeliverEventJob): Promise<void> {
     const subscriber = this.#subscribers.get(job.event)?.get(job.subscriber);

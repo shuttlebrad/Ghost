@@ -76,6 +76,14 @@ Then check that:
   `register-job-handlers.test.ts`, and an integration test that dispatches it
   and waits for its observable result. See [Testing](#testing).
 
+To run a reaction to a change only if the change was saved, without writing a
+job for it, emit an event through the
+[event outbox](events.md#events-that-must-not-be-lost). Each of its deliveries
+is a [`DeliverEventJob`](../../ghost/core/server/lib/event-outbox/deliver-event-job.ts),
+so everything this guide says about a job's delivery applies to it. That job
+type sets both `replayAfterRestart` and
+[`retryAfterFailure`](#retrying-a-job-that-throws).
+
 A new service that dispatches jobs is a standard service root: it
 default-exports `defineService`, and `ghost/core/boot.js` binds it and awaits
 its `init()` rather than leaving that to the first request. See
